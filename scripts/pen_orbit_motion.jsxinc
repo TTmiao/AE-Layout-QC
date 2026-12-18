@@ -1,0 +1,98 @@
+// Orbit Studio • optional keyframe exercise. Only the generated V01 is eligible.
+// The script never saves. Use Undo to remove the entire exercise.
+(function () {
+    var stress=__STRESS__, project=app.project, folder=File($.fileName).parent;
+    var comp, layers={}, i, count=0;
+    function check(test, label) { if (!test) throw Error("Orbit Motion | " + label); }
+    function node(key) {
+        var layer=layers[":"+key];
+        check(layer && !layer.locked && !layer.threeDLayer, "Missing, 3D or locked: " + key);
+        return layer;
+    }
+    function ease(prop, from, to, axes) {
+        var start=[], end=[];
+        prop.setValueAtTime(0,from);
+        prop.setValueAtTime(.8,to);
+        for (var j=0;j<axes;j++) {
+            start.push(new KeyframeEase(0,32));
+            end.push(new KeyframeEase(0,77));
+        }
+        prop.setTemporalEaseAtKey(1,start,start);
+        prop.setTemporalEaseAtKey(2,end,end);
+        prop.setLabelAtKey(2,11);
+    }
+    function intro(t, distance) {
+        ease(t.position,distance,[0,0],1);
+        ease(t.opacity,0,100,1);
+    }
+    function mixedKeys(layer) {
+        layer.startTime=.2;
+        var t=layer.transform, r=t.rotation, h=t.opacity, p=t.position;
+        p.setValueAtTime(.2,[0,65]);
+        p.setValueAtTime(.5,[80,35]);
+        p.setValueAtTime(.9,[0,0]);
+        p.setSpatialTangentsAtKey(2,[-40,20,0],[22,-18,0]);
+        p.setRovingAtKey(2,true);
+        p.setLabelAtKey(2,10);
+        h.setValueAtTime(.2,0);
+        h.setValueAtTime(.3,50);
+        h.setValueAtTime(.4,100);
+        for (var j=1;j<4;j++) {
+            h.setInterpolationTypeAtKey(j,KeyframeInterpolationType.HOLD,KeyframeInterpolationType.HOLD);
+        }
+        ease(t.scale,[70,70],[100,100],3);
+        r.setValueAtTime(.2,28);
+        r.setValueAtTime(.4,-7);
+        r.setValueAtTime(.9,0);
+        r.setTemporalEaseAtKey(2,[new KeyframeEase(-5,55)],[new KeyframeEase(-6,42)]);
+        r.setInterpolationTypeAtKey(2,KeyframeInterpolationType.BEZIER,KeyframeInterpolationType.HOLD);
+        r.setLabelAtKey(2,13);
+    }
+
+    check(project.file && !project.dirty && project.file.fsName===File(folder.fsName+"/Pen_V01.aep").fsName,
+          "Open the unmodified Pen_V01.aep next to this script");
+    for (i=1;i<=project.numItems;i++) {
+        var item=project.item(i);
+        if (item instanceof CompItem && item.comment==="PenQC.Orbit") { comp=item;count++; }
+    }
+    check(count===1 && comp.width===1440 && comp.height===900 && comp.name==="Orbit Studio", "Wrong board");
+    for (i=1;i<=comp.numLayers;i++) {
+        var l=comp.layer(i), parts=/^PenArt\|([a-zA-Z0-9_-]+)\|node$/.exec(l.comment);
+        if (parts) {
+            var t=l.transform;
+            check(!t.position.numKeys && !t.rotation.numKeys && !t.scale.numKeys && !t.opacity.numKeys,
+                "This exercise requires a fresh import");
+            layers[":"+parts[1]]=l;
+        }
+    }
+    check(node("Title").text.sourceText.value.fontSize===106 && node("Value").text.sourceText.value.text==="36",
+          "Expected the first Orbit poster");
+    for (i=0;i<36;i++) node("Orbit"+i);
+    node("Plot");node("Data");node("Caption");node("Kicker");
+
+    app.beginUndoGroup("Orbit | Motion exercise");
+    try {
+        var title=node("Title").transform, plot=node("Plot").transform, value=node("Value").transform;
+        intro(title,[0,80]);
+        ease(title.scale,[95,95],[100,100],3);
+        ease(plot.rotation,-47,0,1);
+        ease(plot.scale,[87,87],[100,100],3);
+        ease(plot.opacity,0,100,1);
+        for (i=0;i<36;i++) ease(node("Orbit"+i).transform.rotation,52-i*4,0,1);
+        if (stress) mixedKeys(node("Value"));
+        else {
+            intro(value,[0,50]);
+            ease(value.scale,[82,82],[100,100],3);
+            ease(value.rotation,-8,0,1);
+        }
+        intro(node("Kicker").transform,[32,0]);
+        intro(node("Caption").transform,[0,42]);
+        ease(node("Data").transform.opacity,0,100,1);
+        node("Caption").startTime=.1;
+        node("Data").startTime=.12;
+        comp.openInViewer();
+        comp.time=.4;
+    } finally {
+        app.endUndoGroup();
+    }
+})();

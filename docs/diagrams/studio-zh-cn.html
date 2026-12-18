@@ -3,76 +3,123 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>复杂外观 · 拆开组件，保留可编辑图层 — AE Layout QC</title>
+<title>改版保留动效，静态修改回到 Pen — AE Layout QC</title>
 <style>
 body {margin:0;background:#111214;color:#f4f4f2;font-family:Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif}
 main {max-width:1280px;margin:0 auto}
 figure {margin:0;overflow-x:auto}
-svg {display:block;width:100%;min-width:1280px;height:auto}
+svg {display:block;width:100%;min-width:920px;height:auto}
+figure:focus-visible {outline:2px solid #ff9055;outline-offset:-2px}
 h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 </style>
 </head>
 <body>
 <main>
-<h1>复杂外观 · 拆开组件，保留可编辑图层</h1>
-<figure tabindex="0"><svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840" role="img" aria-labelledby="studio-zh-cn-title studio-zh-cn-desc" lang="zh-CN">
-<title id="studio-zh-cn-title">复杂外观 · 拆开组件，保留可编辑图层</title>
-<desc id="studio-zh-cn-desc">在已保存的快照中展开组件，把基础路径和效果交给 AE，只为复杂的单个填充输出透明图。</desc>
+<h1>改版保留动效，静态修改回到 Pen</h1>
+<figure tabindex="0"><svg xmlns="http://www.w3.org/2000/svg" width="1280" height="868" viewBox="0 0 1280 868" role="img" aria-labelledby="studio-zh-cn-title studio-zh-cn-desc" lang="zh-CN">
+<title id="studio-zh-cn-title">改版保留动效，静态修改回到 Pen</title>
+<desc id="studio-zh-cn-desc">从左上顺时针阅读。先核对节点，再同步并复核动效。将 AE 静态修改合并到 Pen 副本，冲突时保留双方文件。</desc>
 <defs><pattern id="studio-zh-cn-grid" width="32" height="32" patternUnits="userSpaceOnUse">
 <path d="M0 32V0H32" fill="none" stroke="#202225" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 </pattern></defs>
-<rect x="0" y="0" width="1280" height="840" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<rect x="0" y="0" width="1280" height="840" rx="0" fill="url(#studio-zh-cn-grid)" stroke="none" stroke-width="1.2"/>
-<rect x="24" y="24" width="1232" height="792" rx="0" fill="none" stroke="#45484c" stroke-width="1.2"/>
-<text x="64" y="79" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="2" fill="#ff9055">PEN  /  AFTER EFFECTS</text>
-<text x="1216" y="79" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="400" letter-spacing="0" fill="#bdc1c5">AE LAYOUT QC    ·    0.5.0</text>
-<text x="64" y="137" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="38" font-weight="700" letter-spacing="0" fill="#f4f4f2">复杂外观 · 拆开组件，保留可编辑图层</text>
-<path d="M64 174H1216" fill="none" stroke="#45484c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="64" y="214" width="352" height="268" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="90" y="251" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="600" letter-spacing="0" fill="#ff9055">01</text>
-<text x="90" y="408" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="26" font-weight="600" letter-spacing="0" fill="#f4f4f2">展开组件</text>
-<text x="90" y="446" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="400" letter-spacing="0" fill="#bdc1c5">读取实测坐标和覆盖文字</text>
-<path d="M424 346h30m-9-7 9 7-9 7" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="464" y="214" width="352" height="268" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="490" y="251" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="600" letter-spacing="0" fill="#ff9055">02</text>
-<text x="490" y="408" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="26" font-weight="600" letter-spacing="0" fill="#f4f4f2">分离外观</text>
-<text x="490" y="446" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="400" letter-spacing="0" fill="#bdc1c5">只为复杂填充输出透明图</text>
-<path d="M824 346h30m-9-7 9 7-9 7" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="864" y="214" width="352" height="268" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="890" y="251" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="600" letter-spacing="0" fill="#ff9055">03</text>
-<text x="890" y="408" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="26" font-weight="600" letter-spacing="0" fill="#f4f4f2">重建 AE 图层</text>
-<text x="890" y="446" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="400" letter-spacing="0" fill="#bdc1c5">曲线、文字、遮罩可编辑</text>
-<rect x="133" y="264" width="212" height="92" rx="5" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
-<rect x="151" y="283" width="79" height="53" rx="3" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<rect x="247" y="283" width="79" height="53" rx="3" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<path d="M161 299h32m-32 9h51m-51 9h39M257 299h49m-49 9h31m-31 9h52" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M185 277l6-6 6 6-6 6Z M280 277l6-6 6 6-6 6Z" fill="#ff9055" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="532" y="313" width="217" height="45" rx="3" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
-<path d="M534 350L570 332 600 343 645 324 687 340 747 318V356H534Z" fill="#432B21" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="532" y="258" width="217" height="43" rx="3" fill="#202326" stroke="#45484c" stroke-width="1.2"/>
-<text x="640" y="285" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="0" fill="#f4f4f2">Aa    /    12.80 MHz</text>
-<path d="M938 260v96h206 M938 308h206 M1040 260v96" fill="none" stroke="#45484c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M948 333L982 303 1011 317 1047 278 1096 330 1134 281" fill="none" stroke="#ff9055" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="1034" y="271" width="92" height="66" rx="10" fill="#192328" stroke="#bdc1c5" stroke-width="1.2"/>
-<path d="M1036 292l11-13 49 51 27-36" fill="none" stroke="#966246" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-<text x="1080" y="308" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="21" font-weight="600" letter-spacing="0" fill="#f4f4f2">6.40</text>
-<path d="M1040 482v47H640v22m-7-8 7 8 7-8" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M640 560l152 71-152 71-152-71Z" fill="#241E1B" stroke="#ff9055" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-<text x="640" y="627" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#f4f4f2">重开复检</text>
-<text x="640" y="655" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">一致吗？</text>
-<path d="M488 631H394m8-7-8 7 8 7" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M792 631H886m-8-7 8 7-8 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<text x="442" y="612" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
-<text x="839" y="612" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="600" letter-spacing="0" fill="#ff9055">是</text>
-<rect x="64" y="575" width="320" height="112" rx="6" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="224" y="620" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="22" font-weight="600" letter-spacing="0" fill="#f4f4f2">保留上次验收版</text>
-<text x="224" y="654" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">定位冲突节点，再同步</text>
-<rect x="896" y="575" width="320" height="112" rx="6" fill="#29211D" stroke="#ff9055" stroke-width="1.2"/>
-<text x="1056" y="620" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="22" font-weight="600" letter-spacing="0" fill="#f4f4f2">切换到新版本</text>
-<text x="1056" y="654" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">对比毛玻璃和投影</text>
-<path d="M64 744H1216" fill="none" stroke="#45484c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-<text x="64" y="785" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">检查项    /    实例路径、遮罩边缘、动效曲线、局部图片与保存前后画面</text>
-<text x="1216" y="785" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="500" letter-spacing="0" fill="#ff9055">FIG. 05</text>
+<rect x="0" y="0" width="1280" height="868" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<rect x="0" y="0" width="1280" height="868" rx="0" fill="url(#studio-zh-cn-grid)" stroke="none" stroke-width="1.2"/>
+<rect x="24" y="24" width="1232" height="820" rx="0" fill="none" stroke="#45484c" stroke-width="1.2"/>
+<text x="68" y="72" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="2" fill="#ff9055">PEN     /     AFTER EFFECTS</text>
+<text x="1212" y="72" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="400" letter-spacing="0" fill="#bdc1c5">AE LAYOUT QC    ·    0.6.0</text>
+<text x="68" y="126" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="38" font-weight="700" letter-spacing="0" fill="#f4f4f2">改版保留动效，静态修改回到 Pen</text>
+<text x="1212" y="123" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="400" letter-spacing="0" fill="#bdc1c5">FIG. 06    /    ROUND TRIP</text>
+<path d="M68 157H1212 M68 770H1212" fill="none" stroke="#45484c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M18 24h12M24 18v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M18 844h12M24 838v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1250 24h12M1256 18v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1250 844h12M1256 838v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="68" y="188" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="90" y="221" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">01   PEN</text>
+<text x="90" y="354" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">保存设计稿</text>
+<text x="90" y="388" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">选画板，查看新增与改动</text>
+<rect x="468" y="188" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="490" y="221" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">02   ID</text>
+<text x="490" y="354" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">核对图层关系</text>
+<text x="490" y="388" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">同 ID 保留，重画后手动重连</text>
+<rect x="868" y="188" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="890" y="221" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">03   AE</text>
+<text x="890" y="354" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">同步并复检</text>
+<text x="890" y="388" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">验图层、关键帧与第 3 秒画面</text>
+<rect x="868" y="510" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="890" y="543" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">04   AE</text>
+<text x="890" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">校对和修改</text>
+<text x="890" y="710" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">拖动对照，改字后保存工程</text>
+<rect x="468" y="510" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="490" y="543" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">05   DIFF</text>
+<text x="490" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">核对两端改动</text>
+<text x="490" y="710" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">逐字段对照上次同步的快照</text>
+<rect x="68" y="510" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="90" y="543" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">06   PEN</text>
+<text x="90" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">回传到独立副本</text>
+<text x="90" y="710" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">保留原稿，以副本原名再同步</text>
+<path d="M422 302h35m-9-7 9 7-9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M457 624h-35m9-7-9 7 9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M822 302h35m-9-7 9 7-9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M857 624h-35m9-7-9 7 9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1040 426v73m-7-10 7 10 7-10" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M68 624H46V302h14" fill="none" stroke="#bdc1c5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+<path d="M53 296l7 6-7 6" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M92 463h23 M103.5 452v22" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<text x="133" y="470" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="700" letter-spacing="0" fill="#ff9055">字段冲突</text>
+<text x="273" y="470" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">暂停回传，检查冲突字段。原稿和 AE 工程都保留。</text>
+<rect x="147" y="238" width="186" height="82" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<path d="M235 254h75m-75 12h41 M235 295h61m-61 9h41" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M235 277h27" fill="none" stroke="#ff9055" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(0 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(15 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(30 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(45 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(60 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(75 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(90 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(105 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(120 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(135 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(150 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(165 192 279)" />
+<rect x="503" y="244" width="98" height="28" rx="4" fill="#111214" stroke="#45484c" stroke-width="1.2"/>
+<rect x="679" y="244" width="98" height="28" rx="4" fill="#30221C" stroke="#ff9055" stroke-width="1.2"/>
+<rect x="503" y="288" width="98" height="28" rx="4" fill="#111214" stroke="#45484c" stroke-width="1.2"/>
+<rect x="679" y="288" width="98" height="28" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<text x="552" y="264" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">Title</text>
+<text x="728" y="264" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">TitleNew</text>
+<text x="552" y="308" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">Value</text>
+<text x="728" y="308" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">Counter</text>
+<path d="M608 258h62m-7-5 7 5-7 5" fill="none" stroke="#ff9055" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M608 302h62" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+<path d="M663 297l7 5-7 5" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M932 245v70h216 M932 280h216 M1036 245v70" fill="none" stroke="#45484c" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M945 303h62 M1035 253h99" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M945 303C1007 303 1035 253 1134 253" fill="none" stroke="#ff9055" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M945 296l7 7-7 7-7-7Z M1134 246l7 7-7 7-7-7Z" fill="#ff9055" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1039 239v81 M1034 239h10l-5 8Z" fill="none" stroke="#f4f4f2" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="945" y="560" width="190" height="82" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<rect x="1040" y="562" width="93" height="78" rx="0" fill="#2c211c" stroke="none" stroke-width="1.2"/>
+<path d="M961 578h61m-61 15h32m-32 16h51M1055 578h62m-62 15h35m-35 16h54" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1086" y="600" width="25" height="20" rx="1" fill="#804629" stroke="#ff9055" stroke-width="1.2"/>
+<path d="M1040 553V649" fill="none" stroke="#f4f4f2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1027 594l-6 7 6 7m26-14 6 7-6 7" fill="none" stroke="#ff9055" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="507" y="560" width="84" height="30" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<rect x="507" y="611" width="84" height="30" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<rect x="687" y="585" width="86" height="31" rx="4" fill="#30221C" stroke="#ff9055" stroke-width="1.2"/>
+<text x="549" y="581" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="500" letter-spacing="0" fill="#f4f4f2">PEN</text>
+<text x="549" y="632" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="500" letter-spacing="0" fill="#f4f4f2">AE</text>
+<text x="730" y="606" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="500" letter-spacing="0" fill="#f4f4f2">COPY</text>
+<path d="M592 575H612L638 600 M592 626H612L638 600" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M638 600H679m-7-5 7 5-7 5" fill="none" stroke="#ff9055" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M639 593l7 7-7 7-7-7Z" fill="#ff9055" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="155" y="561" width="139" height="67" rx="4" fill="#111214" stroke="#45484c" stroke-width="1.2"/>
+<rect x="173" y="575" width="139" height="67" rx="4" fill="#252326" stroke="#bdc1c5" stroke-width="1.2"/>
+<path d="M193 591h39 M193 615h97m-97 10h63" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M271 593l6 6 12-14" fill="none" stroke="#ff9055" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="68" y="813" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">留在 AE    /    关键帧、效果、自建层</text>
+<text x="1212" y="813" text-anchor="end" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#f4f4f2">回到 Pen    /    文字、实色和支持的静态位置</text>
 </svg></figure>
 </main>
 </body>

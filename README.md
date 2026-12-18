@@ -1,4 +1,4 @@
-[English](README.en.md)　·　**简体中文**　·　[使用手册](docs/guide.zh-CN.md)　·　[Pen → AE](docs/guide.zh-CN.md#pen-desktop)　·　[离线样例](examples/README.md)
+[English](README.en.md)　·　**简体中文**　·　[使用手册](docs/guide.zh-CN.md)　·　[Pen ↔ AE](references/studio.md)　·　[离线样例](examples/README.md)
 
 ![AE Layout QC · 图文、尺寸、行框和网格四层分解示意](docs/assets/cover.png)
 
@@ -40,15 +40,19 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 几何、动效检查只用 Python 标准库。像素、对比度检查和全部测试还需要 NumPy 和 Pillow。建议在自己的虚拟环境中运行 `python -m pip install -r requirements.txt`。
 
-## 从 Pen 一键同步到 AE
+## Pen ↔ After Effects
 
-### 自由画板与组件 · v0.5.0
+### 自由画板 · v0.6.0
 
-在 Pen 改文字、换图、移动毛玻璃窗口，在 AE 继续用原来的动画。新版能展开本地组件、重建可编辑的路径和圆角遮罩。试试频谱练习稿，38 个节点里只有波形下的多色填充使用独立透明图。面板列出局部图片和近似效果，便于逐项复核。
+在 Pen 把标题移进新组，换了图、重画了文字，也可以接着用 AE 的入场动画。用 **改动** 看差异，**绑定** 把新对象连回原图层，或把已有的变换关键帧复制给新对象。面板会给出候选和理由，由你选定配对。
 
-[安装、海报与频谱练习](references/studio.md) · [演示与安装包](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.5.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
 
-![按画板 ID 更新定位和动画层，重开检查后切换版本](docs/diagrams/studio-zh-cn.svg)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+
+![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
+
+Windows 实测。首次导入使用空工程。文字、路径和分组可独立编辑，复杂填充按节点拆成透明图。跨动画组保留局部曲线，屏幕轨迹可能变化。动画、第三方效果和 AE 自建层留在 AE。
 
 ### 信息板模板
 

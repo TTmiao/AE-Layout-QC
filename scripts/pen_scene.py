@@ -104,6 +104,16 @@ def asset_path(url):
     return path.as_posix()
 
 
+def media_index(assets):
+    """Pen removes leading ./ and normalizes separators when resolving a file."""
+    result = {}
+    for url, checksum in assets.items():
+        key = asset_path(url).casefold()
+        require(key not in result or result[key] == checksum, "Ambiguous image alias: " + url)
+        result[key] = checksum
+    return result
+
+
 def center(bounds, angle, parent=None):
     """Pen rotates counterclockwise about top left, AE clockwise about a pivot."""
     x, y = bounds["x"], bounds["y"]
@@ -158,13 +168,13 @@ def item(n, parent, assets):
             "Complex image at " + key,
         )
         url = asset_path(fill["url"])
-        require(fill["url"] in assets, "Missing image at " + key)
+        require(url.casefold() in assets, "Missing image at " + key)
         mode = fill.get("mode", "cover")
         require(mode in ("cover", "contain", "stretch"), "Image sizing at " + key)
         out.update(
             kind="image",
             url=url,
-            checksum=assets[fill["url"]],
+            checksum=assets[url.casefold()],
             fit=mode,
             radius=num(n.get("cornerRadius", 0), "image corner", 0),
         )
@@ -234,6 +244,7 @@ def compile_scene(data):
     for n in nodes[1:]:
         groups[n["parent"]].append(n)
     by_id, result = {}, []
+    media = media_index(data["assets"])
 
     def walk(n, depth):
         key = n["id"]
@@ -242,7 +253,7 @@ def compile_scene(data):
         node = item(
             source,
             by_id[n["parent"]]["b"] if depth else None,
-            data["assets"],
+            media,
         )
         node.update(extra)
         if depth:
@@ -307,20 +318,69 @@ def changes(before, after):
     )
 
 
-def revision_plan(scene, prior=None, archive=()):
+def pairs(entries):
+    """Explicit old=new pairs. Do not infer identity from a title or position."""
+    result = []
+    for entry in entries or ():
+        require(isinstance(entry, str) and entry.count("=") == 1, "Use oldID=newID for each mapping")
+        a, b = (part.strip() for part in entry.split("="))
+        require(KEY.fullmatch(a) and KEY.fullmatch(b) and a != b, "Invalid layer mapping")
+        result.append([a, b])
+    return result
+
+
+def revision_plan(scene, prior=None, archive=(), bind=(), reuse=(), follow=False):
     active = {n["id"]: n for n in scene["nodes"]}
     former = {n["id"]: n for n in (prior or {}).get("nodes", [])}
     parked = {n["id"]: n for n in archive}
     require(not (former.keys() & parked.keys()), "Duplicate archived layer")
     previous = {**parked, **former}
+    bindings, copies = pairs(bind), pairs(reuse)
+    both = bindings + copies
+    require(
+        len({k for k, v in bindings}) == len(bindings) and len({v for k, v in both}) == len(both),
+        "Each binding and new target must be unique",
+    )
+    rename = dict(bindings)
+    for source, dest in both:
+        require(
+            source in previous and dest in active and dest not in previous,
+            "Map an earlier layer to a new ID: " + source + "=" + dest,
+        )
+        require(
+            source != scene.get("board") and dest != scene.get("board"), "Cannot rebind an artboard"
+        )
+        if source in rename:
+            require(
+                source not in active
+                and rename[source] == dest
+                and previous[source]["kind"] == active[dest]["kind"],
+                "Rebind a missing ID of the same type: " + source,
+            )
+        else:
+            require(source in former and source in active, "Reuse an active motion layer: " + source)
+
+    def remap(n):
+        row = dict(n, id=rename.get(n["id"], n["id"]), parent=rename.get(n["parent"], n["parent"]))
+        if row.get("clips"):
+            row["clips"] = [dict(c, id=rename.get(c["id"], c["id"])) for c in row["clips"]]
+        return row
+
+    earlier = {rename.get(k, k): remap(n) for k, n in previous.items()}
+    cross = []
     for key, n in active.items():
-        old = previous.get(key)
+        old = earlier.get(key)
         if not old:
             continue
         require(n["kind"] == old["kind"], "Node type changed at " + key)
-        require(n["parent"] == old["parent"], "Cross-group change at " + key)
-    return dict(
-        restore=[k for k in active if k in parked],
-        added=[k for k in active if k not in previous],
-        parked=[n for k, n in previous.items() if k not in active],
+        if n["parent"] != old["parent"]:
+            cross.append(key)
+    archived = {rename.get(i, i) for i in parked}
+    plan = dict(
+        restore=[k for k in active if k in archived],
+        added=[k for k in active if k not in earlier],
+        parked=[n for k, n in earlier.items() if k not in active],
     )
+    if cross or both:
+        plan.update(cross=cross, bindings=bindings, copies=copies, follow=bool(follow))
+    return plan

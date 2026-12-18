@@ -12,7 +12,9 @@
         open:[[9,4,3,4,3,17,16,17,16,11],[10,3,17,3,17,10],[17,3,8,12]],
         undo:[[2,3,2,9,8,9],[2,9,4,5,8,3,12,3,16,6,17,10,16,14,13,17,7,17]],
         layers:[[1,6,10,2,19,6,10,10,1,6],[1,10,10,14,19,10],[1,14,10,18,19,14]],
-        check:[[3,10,8,15,17,5]]
+        link:[[8,6,11,3,14,2,17,4,18,7,14,11],[6,9,2,13,2,15,5,18,8,18,11,15],[6,14,14,6]],
+        receive:[[17,10,2,10],[8,4,2,10,8,16],[17,4,17,16]],
+        split:[[7,4,2,4,2,16,7,16],[13,4,18,4,18,16,13,16],[10,1,10,19]]
     };
     function color(control, rgb, back) {
         var g=control.graphics;
@@ -44,13 +46,13 @@
         var x=parent.add("button",undefined,text),over=false;
         x.helpTip=help; x.preferredSize=[text?94:38,primary?40:32];
         x.minimumSize=[text?76:38,primary?40:32];
-        if(text)x.alignment=["fill","center"];else x.maximumSize.width=38;
+        if(text)x.alignment=["fill","center"];else{x.maximumSize.width=38;x.alignment=["right","center"];}
         x.onDraw=function(){
             var g=this.graphics, w=this.size[0], h=this.size[1];
             var bg=primary?(over?active:brand):(over?[.26,.28,.31]:surface);
             var fg=primary?[.065,.15,.14]:ink;
             if(!this.enabled||working){bg=surface;fg=[.49,.52,.55];}
-            var sz=g.measureString(text,g.font),start=Math.round((w-(text?28+sz[0]:20))/2);
+            var text=this.text,sz=g.measureString(text,g.font),start=Math.round((w-(text?28+sz[0]:20))/2);
             g.newPath();g.rectPath(0,0,w,h);g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR,bg));
             drawIcon(g,icon,start,Math.floor((h-20)/2),fg);
             if(text)g.drawString(text,g.newPen(g.PenType.SOLID_COLOR,fg,1),start+28,
@@ -65,134 +67,393 @@
         x.characters=width;x.preferredSize.height=28;x.alignment=["fill","center"];
         return x;
     }
-    var working=false;
-    win.orientation="column";win.margins=16;win.spacing=12;win.alignChildren=["fill","top"];
-    win.minimumSize=[342,430];
+    var working=false,pending=null,lastPen="",wired=false;
+    win.orientation="column";win.margins=16;win.spacing=11;win.alignChildren=["fill","top"];
+    win.minimumSize=[350,500];
     if(!docked)color(win,dark,true);
-    var top=group(win,false,10);
-    var mark=top.add("group"); mark.preferredSize=[30,30];
-    mark.onDraw=function(){drawIcon(this.graphics,"pen",4,5,brand);};
+    var top=group(win,false,9);
+    var mark=top.add("group");mark.preferredSize=[27,30];
+    mark.onDraw=function(){drawIcon(this.graphics,"pen",2,5,brand);};
     var heading=label(top,"PEN    /    AE",ink,true);
-    try {heading.graphics.font=ScriptUI.newFont("Segoe UI","BOLD",16);}catch(ignore){}
-    label(top,"LAYOUT QC    0.4",sub);
-    var inputs=group(win,true,7);
-    var pick=group(inputs,false);
-    var sourceTitle=label(pick,"排版稿",sub,true);sourceTitle.characters=19;
+    try{heading.graphics.font=ScriptUI.newFont("Segoe UI","BOLD",16);}catch(ignore){}
+    label(top,"LAYOUT QC    0.6",sub).alignment=["right","center"];
+    var inputs=group(win,true,8),pick=group(inputs,false);
+    var sourceTitle=label(pick,"设计稿",sub,true);sourceTitle.characters=22;
     var type=pick.add("dropdownlist",undefined,["自由画板","信息板模板"]);
-    type.preferredSize.width=138;type.selection=cfg.mode===3?0:1;
-    var paths=group(inputs,false);
-    var doc=field(paths,cfg.file,23);
-    doc.helpTip=cfg.file||"保存 Pen 后选择本地 .pen 文档";
+    type.preferredSize.width=128;type.selection=cfg.mode===3?0:1;
+    var paths=group(inputs,false),doc=field(paths,cfg.file,26);
+    doc.helpTip=cfg.file||"请选择保存在本机的 .pen 设计稿";
     var choose=button(paths,"folder","","选择 Pen 设计稿");
     var ids=group(inputs,false);
-    label(ids,"画板 ID",sub);var board=field(ids,cfg.board,16);
-    board.helpTip="单个画板可留空，多个画板请填写顶层 Frame ID";
+    label(ids,"画板 ID",sub);var board=field(ids,cfg.board,17);
+    board.helpTip="单画板可留空，多画板请点右侧图标选择";
+    var browse=button(ids,"layers","","从保存稿选择顶层画板");
     var settings=group(inputs,true,0);settings.orientation="stack";
     var timing=group(settings,false),mode=timing.add("dropdownlist",undefined,["智能重排","锁定时间","新行静止"]);
     mode.selection=cfg.mode===3?0:cfg.mode;
     mode.alignment=["fill","center"];label(timing,"入场",sub);
-    var seconds=field(timing,String(cfg.duration),4); seconds.maximumSize.width=62;label(timing,"秒",sub);
+    var seconds=field(timing,String(cfg.duration),4);seconds.maximumSize.width=62;label(timing,"秒",sub);
     var explainer=group(settings,false);
-    label(explainer,"保留关键帧   ·   可编辑文字   ·   另存版本",brand,true);
-    var note=label(inputs,"",sub);note.minimumSize.width=260;
+    var connection=label(explainer,"Pen  /  待选稿",brand,true);
+    connection.characters=20;
+    var aeStatus=label(explainer,"AE",sub);aeStatus.characters=17;aeStatus.alignment=["right","center"];
     var buttons=group(win,false,6);
-    var inspect=button(buttons,"diff","差异","查看相对当前验收版的增删和改动");
-    var show=button(buttons,"open","打开","在空工程中打开当前已验收的 AE 版本");
-    var back=button(buttons,"undo","回退","回到前一个验收版本，保留 Pen 原稿");
-    var actions=group(win,true,6);
-    var go=button(actions,"send","同步到 AE","保留现有动画，另存并重开复检",true);
-    var lower=group(win,false);var state=label(lower,"就绪",brand,true);
-    var destination=label(lower,"",sub);destination.characters=25;
-    var summary=win.add("edittext",undefined,"请先保存两端。首次导入请使用空工程。",
-                        {multiline:true,readonly:true,scrolling:true});
-    summary.preferredSize=[316,98];summary.minimumSize=[220,78];summary.alignment=["fill","fill"];
-    var watch="PenQCWait_"+new Date().getTime()+"_"+Math.floor(Math.random()*100000);
-    var task=null;
-    function describe() {
-        var canvas=type.selection.index===0;
-        var current=trim(doc.text),briefName=current?File.decode(File(current).name):"选择排版稿";
-        sourceTitle.text=briefName.length>22?briefName.slice(0,9)+"…"+briefName.slice(-11):briefName;
-        sourceTitle.helpTip=current;timing.visible=!canvas;explainer.visible=canvas;
-        mode.enabled=!canvas;seconds.enabled=!canvas && mode.selection.index!==2;
-        note.text=canvas?"自由画板保留入场时刻，时长由 AE 控制。":
+    var inspect=button(buttons,"diff","改动","预览相对当前验收版的改动及重连建议");
+    var show=button(buttons,"open","打开","在空工程中打开当前已验收的版本");
+    var back=button(buttons,"undo","历史","浏览并返回任一验收版，原 Pen 文件保留");
+    var extra=group(win,false,6);
+    var mapping=button(extra,"link","绑定","重连重画对象、复用关键帧或允许跟随新组");
+    var compare=button(extra,"split","对照","上次 Pen 快照和当前 AE 第 3 秒对照，生成本地网页");
+    var pull=button(extra,"receive","回传","AE 到 Pen，生成独立副本，受支持的变化合并到新稿");
+    var actions=group(win,true,7);
+    var go=button(actions,"send","同步到 AE","Pen 到 AE，保留已有关键帧，另存并重开复检",true);
+    var note=label(actions,"",sub);note.minimumSize.width=275;note.characters=36;
+    var line=group(win,false,8),state=label(line,"就绪",brand,true);
+    state.characters=14;
+    var destination=label(line,"",sub);destination.characters=20;destination.alignment=["right","center"];
+    var progress=win.add("progressbar",undefined,0,100);
+    progress.preferredSize.height=4;progress.alignment=["fill","top"];
+    var summary=win.add("edittext",undefined,"先保存两端，再查看改动。首次同步请使用空工程。",{multiline:true,readonly:true,scrolling:true});
+    summary.preferredSize=[332,98];summary.minimumSize=[230,78];summary.alignment=["fill","fill"];
+    var watch="PenQCWait_"+new Date().getTime()+"_"+Math.floor(Math.random()*100000),task=null;
+    function trim(v){return v.replace(/^\s+|\s+$/g,"");}
+    function brief(s,max){return s.length<=max?s:s.slice(0,Math.ceil(max*.42))+"…"+s.slice(-Math.floor(max*.51));}
+    function shortName(file){try{return File.decode(file.name);}catch(ignore){return file.name;}}
+    function describe(){
+        var canvas=type.selection.index===0,current=trim(doc.text),file=current?File(current):null;
+        sourceTitle.text=brief(file?shortName(file):"选择设计稿",23);sourceTitle.helpTip=current;
+        timing.visible=!canvas;explainer.visible=canvas;mode.enabled=!canvas;
+        seconds.enabled=!canvas&&mode.selection.index!==2;
+        mapping.enabled=pull.enabled=compare.enabled=canvas;
+        back.text=canvas?"历史":"回退";
+        back.helpTip=canvas?"浏览已验证的 AE 版本，选择并回退":"回到上一版 AE 工程";
+        var project=app.project, penState="待选稿", aeState="空工程";
+        if(wired&&lastPen===current)penState="已实测";
+        else if(file&&file.exists)penState="保存稿可读";
+        if(project.dirty)aeState="待保存";
+        else if(project.file)aeState="已保存";
+        else if(project.numItems)aeState="未命名";
+        connection.text="Pen   /   "+penState;
+        aeStatus.text="AE "+app.version.split(".")[0]+"   /   "+aeState;
+        note.text=canvas?(pending?("绑定 "+pending.bind.length+"    复用 "+pending.reuse.length+
+                  (pending.follow?"    跟随新组":"")+"    ·    本次生效"):"可编辑文字    /    保留动效    /    自动另存"):
             ["按阅读顺序移动时间。","已有行保留时间，新行套用模板。","新增行不设入场动画。"][mode.selection.index];
-        destination.text=app.project.file?File.decode(app.project.file.name):"AE   /   空工程";
+        color(note,pending?brand:sub,false);
+        destination.text=app.project.file?brief(shortName(app.project.file),21):"AE   /   空工程";
         destination.helpTip=app.project.file?app.project.file.fsName:"";
     }
-    doc.onChange=type.onChange=mode.onChange=describe;
-    describe();
+    function refresh(){pending=null;wired=false;doc.helpTip=trim(doc.text);describe();}
+    doc.onChange=board.onChange=type.onChange=refresh;
+    mode.onChange=describe;win.onActivate=describe;describe();
     function busy(value){
-        working=value;inputs.enabled=buttons.enabled=actions.enabled=!value;
+        working=value;inputs.enabled=buttons.enabled=extra.enabled=actions.enabled=!value;
     }
     function stop(){
         if(task!==null){app.cancelTask(task);task=null;}
-        delete $.global[watch]; busy(false);describe();
+        delete $.global[watch];busy(false);describe();
     }
     function report(text,problem){
         state.text=problem?"需处理":"完成";
-        color(state,problem?warning:brand,false);summary.text=text;
+        color(state,problem?warning:brand,false);summary.text=text;progress.value=problem?0:100;
     }
-    function monitor(ticket){
-        var result=new File(cfg.cache+"/"+ticket+".txt"),start=new Date().getTime();
-        $.global[watch]=function(){
-            if(result.exists){
-                result.encoding="UTF-8";
-                if(!result.open("r"))return;
-                try{var msg=result.read();report(msg,msg.indexOf("未完成")>=0);}
-                finally{result.close();stop();}
-                result.remove();
-            }else if(new Date().getTime()-start>360000){
-                stop();report("等待超时，请核对 AE 当前工程和结果。",true);
-            }
-        };
-        task=app.scheduleTask("$.global."+watch+"()",500,true);
-    }
-    function encode(text) {
+    function encode(text){
         var hex="";
         for(var i=0;i<text.length;i++)hex+=("0000"+text.charCodeAt(i).toString(16)).slice(-4);
         return hex;
     }
-    function trim(value){return value.replace(/^\s+|\s+$/g,"");}
-    function request(action) {
+    function decode(hex){
+        if(!/^([0-9a-f]{4})+$/.test(hex))throw Error("无效的本地结果");
+        var s="";for(var i=0;i<hex.length;i+=4)s+=String.fromCharCode(parseInt(hex.substr(i,4),16));
+        return s.replace(/[\r\n\t]/g," ");
+    }
+    function modal(title,caption){
+        var d=new Window("dialog",title);
+        d.orientation="column";d.alignChildren=["fill","top"];d.margins=20;d.spacing=13;
+        color(d,dark,true);
+        label(d,caption,brand,true);
+        return d;
+    }
+    function selectOne(rows,history){
+        if(!rows.length){report(history?"没有可用的验收版本。":"没有可选择的顶层画板。",true);return;}
+        var d=modal(history?"AE 版本历史":"选择画板",history?"保留所有历史文件，只切换当前 AE 工程。":"选择 Pen 保存稿里的顶层画板。");
+        var list=d.add("listbox",undefined,[]),i,idx=0;
+        list.preferredSize=[412,216];
+        for(i=0;i<rows.length;i++){
+            var r=rows[i];
+            list.add("item",history?r[1]+"      "+(r[3]==="1"?"当前    ":"          ")+
+                (r[2]==="-"?"初次创建":"来自 "+r[2])+(r[4]==="1"?"    ·    回传稿":""):
+                brief(decode(r[2]),26)+"      /      "+r[1]);
+            if(history?r[3]==="1":r[1]===trim(board.text))idx=i;
+        }
+        var row=group(d,false),cancel=row.add("button",undefined,"取消",{name:"cancel"});
+        var yes=row.add("button",undefined,history?"切换版本":"选择",{name:"ok"});
+        cancel.alignment=["left","center"];yes.alignment=["right","center"];
+        list.onChange=function(){yes.enabled=!!list.selection&&(!history||rows[list.selection.index][3]!=="1");};
+        list.selection=idx;list.onChange();
+        list.onDoubleClick=function(){if(yes.enabled)d.close(1);};
+        if(d.show()!==1||!list.selection)return;
+        var item=rows[list.selection.index];
+        if(history){if(item[3]!=="1")request("rollback",item[1]);}
+        else{board.text=item[1];refresh();report("已选择  "+decode(item[2])+"  /  "+item[1],false);}
+    }
+    function mapDialog(meta){
+        var d=modal("动效绑定","重连沿用原图层，复用只复制变换关键帧。");
+        var links=[],stamp=meta.token[0][1],i;
+        d.spacing=10;
+        var kinds=group(d,false,24);
+        var reconnect=kinds.add("radiobutton",undefined,"重连重画对象");
+        var duplicate=kinds.add("radiobutton",undefined,"复用已有关键帧");
+        reconnect.value=true;
+        var lists=group(d,false,14);
+        function pane(caption){
+            var stack=group(lists,true,6);
+            label(stack,caption,sub);
+            var query=field(stack,"",23);
+            query.helpTip="按图层名或 ID 搜索。清空输入框可恢复完整列表。";
+            var list=stack.add("listbox",undefined,[]);
+            list.preferredSize=[284,134];
+            return {input:query,list:list};
+        }
+        var left=pane("目标   /   搜索本次新增的 Pen 图层"),right=pane("来源   /   搜索原 AE 图层");
+        var target=left.list,source=right.list,allFresh=meta["new"]||[],fresh=[],pool=[],updating=false;
+        var hints=meta.hint||[],recommendations={};
+        for(i=0;i<hints.length;i++){
+            var item=hints[i],key=":"+item[2];
+            if(!recommendations[key])recommendations[key]={};
+            recommendations[key][":"+item[1]]=item;
+        }
+        function matches(a,field){
+            var query=trim(field.text).toLowerCase();
+            return !query || (a[1]+" "+decode(a[4])).toLowerCase().indexOf(query)!==-1;
+        }
+        function title(x){
+            var name=decode(x[4]),id=x[1];
+            var text=name===id?id:name+"    ·    "+id;
+            return brief(text,30)+"    /    "+x[2]+(x[3]==="1"?"    归档":"");
+        }
+        var feedback=label(d,"",brand);feedback.characters=60;
+        var ops=group(d,false),add=button(ops,"link","加入列表","此时还不会同步"),remove=button(ops,"undo","移除配对","选择一项后移除");
+        var pairs=d.add("listbox",undefined,[]);pairs.preferredSize=[582,70];
+        var follow=d.add("checkbox",undefined,"跟随新组的动画，保留原局部曲线");
+        follow.helpTip="上级动画会影响画面中的最终运动轨迹。默认在发现动态父级时拦截。";
+        label(d,"跨组    "+brief(crossText(meta.cross||[]),47),sub);
+        function crossText(items){
+            var text=[];for(var k=0;k<items.length;k++)text.push(items[k][1]);
+            return text.length?text.join("、"):"无";
+        }
+        var bottom=group(d,false);
+        var cancel=bottom.add("button",undefined,"取消",{name:"cancel"});
+        var clear=bottom.add("button",undefined,"清除设置"),apply=button(bottom,"send","用于本次同步","返回面板并保留本次配对",true);
+        apply.onClick=function(){d.close(1);};
+        function redraw(){
+            pairs.removeAll();
+            for(var i=0;i<links.length;i++)pairs.add("item",(links[i][0]==="bind"?"重连":"复用")+"      "+links[i][1]+"   →   "+links[i][2]);
+            if(links.length)pairs.selection=links.length-1;
+            remove.enabled=links.length>0;
+        }
+        if(pending&&pending.reviewHash===stamp){links=pending.links.slice(0);follow.value=pending.follow;}
+        redraw();
+        function chooseSource(){
+            if(updating)return;
+            updating=true;
+            var bind=reconnect.value,t=target.selection?fresh[target.selection.index]:null;
+            var all=bind?(meta.old||[]):(meta.donors||[]);
+            var best=-1,score=-1,tied=false,reasons="",matchesByID=t&&recommendations[":"+t[1]];
+            source.removeAll();pool=[];
+            for(var k=0;t&&k<all.length;k++){
+                var a=all[k];
+                if((bind&&a[2]!==t[2])||!matches(a,right.input))continue;
+                var prefix="",h=bind&&matchesByID&&matchesByID[":"+a[1]];
+                if(h){
+                    prefix="参考 "+h[3]+"    ";
+                    if(Number(h[3])>score){score=Number(h[3]);best=pool.length;tied=h[4]==="1";reasons=decode(h[5]);}
+                }
+                pool.push(a);source.add("item",prefix+title(a));
+            }
+            source.enabled=!!pool.length;
+            if(best!==-1&&!tied)source.selection=best;
+            add.enabled=!!source.selection;
+            if(!t)feedback.text=allFresh.length?"未找到目标，请修改搜索词。":"暂无新增图层，仍可选择跟随新组。";
+            else if(!pool.length)feedback.text="未找到来源，请检查图层类型或搜索词。";
+            else if(!bind)feedback.text="请选择已设关键帧的来源，核对图层 ID 后再加入。";
+            else if(tied)feedback.text="有多个同分候选，请手选。";
+            else feedback.text=best>=0?"推荐依据    "+reasons:"请手选原图层。";
+            updating=false;
+        }
+        function chooseTarget(){
+            if(updating)return;
+            updating=true;
+            var featured=-1;
+            target.removeAll();fresh=[];
+            for(var k=0;k<allFresh.length;k++){
+                var a=allFresh[k];
+                if(!matches(a,left.input))continue;
+                if(featured===-1&&recommendations[":"+a[1]])featured=fresh.length;
+                fresh.push(a);target.add("item",title(a));
+            }
+            target.enabled=!!fresh.length;
+            if(fresh.length)target.selection=Math.max(featured,0);
+            updating=false;
+            chooseSource();
+        }
+        reconnect.onClick=duplicate.onClick=function(){right.input.text="";chooseSource();};
+        left.input.onChanging=chooseTarget;
+        right.input.onChanging=target.onChange=chooseSource;
+        source.onChange=function(){
+            if(updating)return;
+            add.enabled=!!source.selection;
+            if(source.selection&&target.selection){
+                var a=pool[source.selection.index][1],b=fresh[target.selection.index][1];
+                feedback.text=brief(a+"   →   "+b,62);feedback.helpTip=a+"   →   "+b;
+            }
+        };
+        chooseTarget();
+        add.onClick=function(){
+            if(!source.selection||!target.selection)return;
+            var a=pool[source.selection.index][1],b=fresh[target.selection.index][1],kind=reconnect.value?"bind":"reuse";
+            for(var k=0;k<links.length;k++){
+                var l=links[k];
+                if(l[2]===b||kind==="bind"&&l[0]===a){feedback.text="配对已存在，请先移除。";return;}
+            }
+            links.push([kind,a,b]);redraw();feedback.text="已加入配对。点“用于本次同步”后再同步。";
+        };
+        remove.onClick=function(){if(pairs.selection){links.splice(pairs.selection.index,1);redraw();}};
+        clear.onClick=function(){links=[];follow.value=false;redraw();};
+        if(d.show()!==1)return;
+        pending=null;
+        if(links.length||follow.value){
+            pending={bind:[],reuse:[],reviewHash:stamp,follow:follow.value,links:links};
+            for(i=0;i<links.length;i++){
+                var entry=links[i];
+                pending[entry[0]].push(entry[1]+"="+entry[2]);
+            }
+        }
+        describe();
+        report(pending?"已设置本次同步，点击“同步到 AE”执行。\n"+pending.bind.concat(pending.reuse).join("    "):"已清除本次绑定设置。",false);
+    }
+    function finish(action,text){
+        var msg=text.replace(/^\uFEFF/,"").replace(/\r/g,""),lines=msg.split("\n");
+        if(lines[0]!=="PENQC/6"){report(msg,true);return;}
+        var meta={},i=1;
+        for(;i<lines.length&&lines[i]!=="END";i++){
+            var parts=lines[i].split(" "),kind=parts[0];
+            if(!/^(old|new|donors|hint|cross|board|revision|token|copy|report)$/.test(kind))throw Error("未知结果类型");
+            if(!meta[kind])meta[kind]=[];
+            meta[kind].push(parts);
+        }
+        if(i>=lines.length)throw Error("结果不完整");
+        var details=lines.slice(i+1).join("\n");
+        report(details,false);
+        if(action==="boards"){selectOne(meta.board||[],false);return;}
+        if(action==="status"){selectOne(meta.revision||[],true);return;}
+        if(action==="mapping"){mapDialog(meta);return;}
+        if(action==="sync"||action==="rollback"||action==="pull")pending=null;
+        if(action==="sync"&&details.indexOf("重开通过")>=0){lastPen=trim(doc.text);wired=true;}
+        if(action==="pull"&&meta.copy){
+            var copy=File(decode(meta.copy[0][1]));
+            if(!copy.exists||copy.parent.fsName!==File(trim(doc.text)).parent.fsName||
+               !/^Pen-from-AE-V[0-9]{2}-[0-9a-f]{8}\.pen$/.test(copy.name))throw Error("请核对回传副本路径");
+            doc.helpTip=doc.text=copy.fsName;
+            report("已切换到新稿。请保存副本后同步。\n"+details,false);
+        }
+        if(action==="compare"&&meta.report){
+            var file=File(decode(meta.report[0][1]));
+            if(!file.exists||file.parent.fsName!==Folder(File(trim(doc.text)).parent.fsName+"/核验").fsName||
+               !/^V[0-9]{2}_live-[0-9a-f]{12}\.html$/.test(file.name))throw Error("请核对报告路径");
+            var d=modal("画面对照","上次同步的 Pen 快照   /   当前 AE 工程");
+            var area=d.add("edittext",undefined,details,{multiline:true,readonly:true,scrolling:true});
+            area.preferredSize=[420,140];
+            var row=group(d,false);
+            row.add("button",undefined,"关闭",{name:"cancel"});
+            var locate=button(row,"folder","文件夹","打开核验目录");
+            var view=button(row,"split","查看对照","在系统默认浏览器中打开这份离线报告",true);
+            view.onClick=function(){d.close(1);};
+            // Use a distinct result for locating the file. Window close and Escape cancel.
+            locate.onClick=function(){d.close(3);};
+            var selection=d.show();
+            if(selection===3)file.parent.execute();
+            if(selection===1){
+                if(!file.exists||file.alias||!file.execute())report("请在核验目录中手动打开对照页。\n"+details,true);
+            }
+        }
+        describe();
+    }
+    function readResult(file){
+        file.encoding="UTF-8";
+        if(!file.open("r"))return null;
+        try{return file.read();}finally{file.close();}
+    }
+    function monitor(ticket,action){
+        var result=File(cfg.cache+"/"+ticket+".txt"),events=File(cfg.cache+"/"+ticket+".progress");
+        var start=new Date().getTime();
+        $.global[watch]=function(){
+            var ms=new Date().getTime()-start;
+            if(result.exists){
+                var msg=readResult(result);
+                if(msg===null)return;
+                stop();result.remove();if(events.exists)events.remove();
+                try{finish(action,msg);}catch(e){report("请核对本地结果。\n"+String(e)+" · "+e.line,true);}
+            }else if(ms>600000){
+                stop();report("等待超时，先核对 AE 当前工程、状态和核验目录。",true);
+            }else{
+                state.text="处理中    "+Math.floor(ms/1000)+" s";
+                if(events.exists){
+                    var data=readResult(events)||"",a=data.replace(/\r/g,"").split("\n");
+                    var step=/^([0-9]+) (.+)$/.exec(a[a.length-2]||"");
+                    if(step&&Number(step[1])>progress.value){
+                        progress.value=Number(step[1]);summary.text=step[2]+"\n"+doc.text;
+                    }
+                }
+            }
+        };
+        task=app.scheduleTask("$.global."+watch+"()",400,true);
+    }
+    function request(action,target){
         if(working)return;
         var source=trim(doc.text),id=trim(board.text),value=trim(seconds.text),canvas=type.selection.index===0;
         if(!/\.pen$/i.test(source)||!File(source).exists){report("请选择已保存的本地 .pen 文档。",true);return;}
+        if(action==="boards")id="";
         if(!/^[A-Za-z0-9_-]{0,128}$/.test(id)){report("请检查顶层画板 ID。",true);return;}
         if(canvas||mode.selection.index===2||action!=="sync")value=String(cfg.duration);
         if(!/^\d+(\.\d+)?$/.test(value)||Number(value)<1||Number(value)>3){
             report("信息板入场时长应在 1 至 3 秒。",true);return;
         }
-        if(action==="rollback"&&!confirm("打开上一版 AE 工程？将保留 Pen 原稿。"))return;
+        if(action==="rollback"&&!target&&!confirm("打开上一版 AE 工程？将保留 Pen 原稿。"))return;
         var option=canvas?"canvas":["smart","locked","manual"][mode.selection.index];
-        var payload=encode([action,source,id,option,value].join("\n"));
-        if(payload.length>6400){report("本地文件路径过长。",true);return;}
-        busy(true);state.text="处理中";color(state,brand,false);
-        summary.text="正在检查稿件与工程，请保持两端打开。";
+        var next=(action==="sync"&&canvas)?pending:null;
+        var payload=encode([action,source,id,option,value,next?next.bind.join(","):"",next?next.reuse.join(","):"",
+            next&&next.follow?"1":"",target||"",next?next.reviewHash:""].join("\n"));
+        if(payload.length>6400){report("文件路径或配对列表过长。批量配对请使用命令行。",true);return;}
+        busy(true);state.text="处理中";progress.value=2;color(state,brand,false);
+        summary.text="读取设计稿和工程状态…";
         try{
             var runner="import runpy;runpy.run_path(bytes.fromhex('"+cfg.helper+"').decode('utf8'),run_name='__main__')";
             var cmd='"'+cfg.python+'" -I -B -c "'+runner+'" launch '+payload;
             var reply=system.callSystem(cmd),key=/PENQC_([a-f0-9]{32})/.exec(reply);
             if(!key)throw Error("请检查 Python 路径和 AE 脚本读写权限。");
-            monitor(key[1]);
+            monitor(key[1],action);
         }catch(e){stop();report(String(e),true);}
     }
     choose.onClick=function(){
-        var picked=File.openDialog("选择排版稿","*.pen");
+        var picked=File.openDialog("选择 Pen 保存稿","*.pen");
         if(picked){
             if(doc.text!==picked.fsName)board.text="";
-            doc.helpTip=doc.text=picked.fsName;
-            summary.text="多画板请指定画板 ID，推荐先查看差异。";describe();
+            doc.text=picked.fsName;refresh();summary.text="点击画板图标选择画板，或直接查看改动。";
         }
     };
+    browse.onClick=function(){request("boards");};
     inspect.onClick=function(){request("diff");};
     show.onClick=function(){request("open");};
-    back.onClick=function(){request("rollback");};
+    back.onClick=function(){request(type.selection.index===0?"status":"rollback");};
+    mapping.onClick=function(){request("mapping");};
+    compare.onClick=function(){request("compare");};
+    pull.onClick=function(){request("pull");};
     go.onClick=function(){request("sync");};
     win.onClose=function(){stop();};
     win.onResizing=win.onResize=function(){this.layout.resize();};
     win.layout.layout(true);
     if(!docked){
-        if($.global.PenQCStudio && $.global.PenQCStudio.visible)$.global.PenQCStudio.close();
+        if($.global.PenQCStudio&&$.global.PenQCStudio.visible)$.global.PenQCStudio.close();
         $.global.PenQCStudio=win;win.center();win.show();
     }
 })(this);

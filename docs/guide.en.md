@@ -137,7 +137,16 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Choose a workflow first.** For posters, component-based dashboards and free-form layers, [build two sample designs and test new artwork with the same title animation](../references/studio.md#english). Choose **自由画板** in the panel, or add `--mode canvas` to the panel or hotkey command. The list template instructions below apply to **信息板模板**.
+**Choose a workflow.** Posters, components and free-form designs use **自由画板** (free canvas). [Follow the Orbit exercise](../references/studio.md#orbit-exercise) to try regrouping, reconnecting, copying animation and returning a revision. Save your work and generate a new panel after upgrading. Add `--mode canvas` to the panel or hotkey command.
+
+| Goal | Panel steps |
+| --- | --- |
+| Keep animation | Select file and board → 改动 (changes) → 同步到 AE (sync). If a redraw has a new ID, use 绑定 to reconnect it first. |
+| Return a static edit | Save AE → 回传 (return) → check the Pen copy → sync it under the generated name. Resolve conflicting fields first. |
+| Inspect a frame | 对照 → 查看对照 → choose a hotspot. Compare the last synced Pen snapshot with AE at 3 seconds. |
+| Restore a project | 历史 (history) → choose a verified version → 切换版本 (switch). Pen stays unchanged. |
+
+The instructions below cover **信息板模板** (list template) only. This mode provides row timing options. Free-canvas bindings, frame comparison and return buttons are disabled.
 
 **Save the Pen document, then click 同步到 AE in AE or press Ctrl+Alt+F9 in Pen.** Set up the panel first. The optional shortcut and manual commands follow. Skip the earlier `config.json` and `measure --isolated` steps for this workflow.
 
@@ -169,9 +178,9 @@ python -B scripts/pen_shortcut.py panel --out "$run/PenSync.jsx" --file "$doc" -
 ```
 
 1. In AE, choose **File → Scripts → Run Script File** and select the locally generated `PenSync.jsx`. For docking, copy it into AE's `Scripts/ScriptUI Panels` directory, restart AE and open it from **Window**.
-2. Check the document and board ID. Use **选择稿件** (choose document) to change files. Enter the ID again for a document with multiple frames. Leave it blank for a single frame. Choose **版本与差异** (version and differences). Expect an unbound board and three new rows. This compares saved row data. Full layout and motion checks run during sync.
+2. Check the document and board ID. Use the folder icon to change files and the stacked layers icon to select a board. Leave it blank for a single frame. Choose **改动** (changes). Expect an unbound board and three new rows. This compares saved row data. Full layout and motion checks run during sync.
 3. Keep **智能重排** (smart) and **2.5 seconds**. Click **同步到 AE** (sync to AE). Wait through capture, import, save, reopen and verification without editing or switching projects. The first successful import in an empty folder produces `Pen_V01.aep`. Open the second row precomp. Verify the native text 星光观测站（北区） fits on one line at its original size and play the entrance.
-4. For later edits, keep the current verified project open or use a new empty project. Save AE adjustments first, then save the Pen changes. The current version advances only after verification. Unchanged board data, assets and options skip a duplicate import. **回退上一版** (roll back) switches the AE project and version record only. Check the unchanged Pen source before syncing again.
+4. For later edits, keep the current verified project open or use a new empty project. Save AE adjustments first, then save the Pen changes. The current version advances only after verification. Unchanged board data, assets and options skip a duplicate import. **回退** (roll back) switches the AE project and version record only. Check the unchanged Pen source before syncing again.
 
 Keep `PenSync.jsx` local. It contains installation paths. Regenerate it under a new filename if Python or the scripts move. Use only trusted documents and scripts you have checked.
 

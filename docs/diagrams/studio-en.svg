@@ -1,59 +1,105 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="840" viewBox="0 0 1280 840" role="img" aria-labelledby="studio-en-title studio-en-desc" lang="en">
-<title id="studio-en-title">Materials  /  Keep the layers editable</title>
-<desc id="studio-en-desc">Expand component overrides from a snapshot. Keep paths, clips and type native. Export individual complex fills only.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="868" viewBox="0 0 1280 868" role="img" aria-labelledby="studio-en-title studio-en-desc" lang="en">
+<title id="studio-en-title">Revise the layout. Keep the motion.</title>
+<desc id="studio-en-desc">Read clockwise. Match IDs, sync and review motion. Return static edits to a Pen copy. A conflict preserves both files.</desc>
 <defs><pattern id="studio-en-grid" width="32" height="32" patternUnits="userSpaceOnUse">
 <path d="M0 32V0H32" fill="none" stroke="#202225" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
 </pattern></defs>
-<rect x="0" y="0" width="1280" height="840" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<rect x="0" y="0" width="1280" height="840" rx="0" fill="url(#studio-en-grid)" stroke="none" stroke-width="1.2"/>
-<rect x="24" y="24" width="1232" height="792" rx="0" fill="none" stroke="#45484c" stroke-width="1.2"/>
-<text x="64" y="79" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="2" fill="#ff9055">PEN  /  AFTER EFFECTS</text>
-<text x="1216" y="79" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="400" letter-spacing="0" fill="#bdc1c5">AE LAYOUT QC    ·    0.5.0</text>
-<text x="64" y="137" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="38" font-weight="700" letter-spacing="0" fill="#f4f4f2">Materials  /  Keep the layers editable</text>
-<path d="M64 174H1216" fill="none" stroke="#45484c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="64" y="214" width="352" height="268" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="90" y="251" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="600" letter-spacing="0" fill="#ff9055">01</text>
-<text x="90" y="408" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="26" font-weight="600" letter-spacing="0" fill="#f4f4f2">Resolve instances</text>
-<text x="90" y="446" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="400" letter-spacing="0" fill="#bdc1c5">Read bounds and overrides</text>
-<path d="M424 346h30m-9-7 9 7-9 7" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="464" y="214" width="352" height="268" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="490" y="251" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="600" letter-spacing="0" fill="#ff9055">02</text>
-<text x="490" y="408" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="26" font-weight="600" letter-spacing="0" fill="#f4f4f2">Split the artwork</text>
-<text x="490" y="446" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="400" letter-spacing="0" fill="#bdc1c5">Isolate complex paints</text>
-<path d="M824 346h30m-9-7 9 7-9 7" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="864" y="214" width="352" height="268" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="890" y="251" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="600" letter-spacing="0" fill="#ff9055">03</text>
-<text x="890" y="408" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="26" font-weight="600" letter-spacing="0" fill="#f4f4f2">Build in AE</text>
-<text x="890" y="446" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="400" letter-spacing="0" fill="#bdc1c5">Edit paths, type and masks</text>
-<rect x="133" y="264" width="212" height="92" rx="5" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
-<rect x="151" y="283" width="79" height="53" rx="3" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<rect x="247" y="283" width="79" height="53" rx="3" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<path d="M161 299h32m-32 9h51m-51 9h39M257 299h49m-49 9h31m-31 9h52" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M185 277l6-6 6 6-6 6Z M280 277l6-6 6 6-6 6Z" fill="#ff9055" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="532" y="313" width="217" height="45" rx="3" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
-<path d="M534 350L570 332 600 343 645 324 687 340 747 318V356H534Z" fill="#432B21" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="532" y="258" width="217" height="43" rx="3" fill="#202326" stroke="#45484c" stroke-width="1.2"/>
-<text x="640" y="285" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="0" fill="#f4f4f2">Aa    /    12.80 MHz</text>
-<path d="M938 260v96h206 M938 308h206 M1040 260v96" fill="none" stroke="#45484c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M948 333L982 303 1011 317 1047 278 1096 330 1134 281" fill="none" stroke="#ff9055" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-<rect x="1034" y="271" width="92" height="66" rx="10" fill="#192328" stroke="#bdc1c5" stroke-width="1.2"/>
-<path d="M1036 292l11-13 49 51 27-36" fill="none" stroke="#966246" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-<text x="1080" y="308" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="21" font-weight="600" letter-spacing="0" fill="#f4f4f2">6.40</text>
-<path d="M1040 482v47H640v22m-7-8 7 8 7-8" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M640 560l152 71-152 71-152-71Z" fill="#241E1B" stroke="#ff9055" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-<text x="640" y="627" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#f4f4f2">Reopen</text>
-<text x="640" y="655" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">Match?</text>
-<path d="M488 631H394m8-7-8 7 8 7" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<path d="M792 631H886m-8-7 8 7-8 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-<text x="442" y="612" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="600" letter-spacing="0" fill="#bdc1c5">NO</text>
-<text x="839" y="612" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="16" font-weight="600" letter-spacing="0" fill="#ff9055">YES</text>
-<rect x="64" y="575" width="320" height="112" rx="6" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
-<text x="224" y="620" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="22" font-weight="600" letter-spacing="0" fill="#f4f4f2">Keep the last version</text>
-<text x="224" y="654" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">Fix the conflicting node</text>
-<rect x="896" y="575" width="320" height="112" rx="6" fill="#29211D" stroke="#ff9055" stroke-width="1.2"/>
-<text x="1056" y="620" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="22" font-weight="600" letter-spacing="0" fill="#f4f4f2">Advance the version</text>
-<text x="1056" y="654" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">Review glass and shadows</text>
-<path d="M64 744H1216" fill="none" stroke="#45484c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-<text x="64" y="785" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="19" font-weight="400" letter-spacing="0" fill="#bdc1c5">CHECK    /    Instance paths, clip edges, animation, local art and reopened pixels</text>
-<text x="1216" y="785" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="500" letter-spacing="0" fill="#ff9055">FIG. 05</text>
+<rect x="0" y="0" width="1280" height="868" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<rect x="0" y="0" width="1280" height="868" rx="0" fill="url(#studio-en-grid)" stroke="none" stroke-width="1.2"/>
+<rect x="24" y="24" width="1232" height="820" rx="0" fill="none" stroke="#45484c" stroke-width="1.2"/>
+<text x="68" y="72" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="2" fill="#ff9055">PEN     /     AFTER EFFECTS</text>
+<text x="1212" y="72" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="400" letter-spacing="0" fill="#bdc1c5">AE LAYOUT QC    ·    0.6.0</text>
+<text x="68" y="126" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="38" font-weight="700" letter-spacing="0" fill="#f4f4f2">Revise the layout. Keep the motion.</text>
+<text x="1212" y="123" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="400" letter-spacing="0" fill="#bdc1c5">FIG. 06    /    ROUND TRIP</text>
+<path d="M68 157H1212 M68 770H1212" fill="none" stroke="#45484c" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M18 24h12M24 18v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M18 844h12M24 838v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1250 24h12M1256 18v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1250 844h12M1256 838v12" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="68" y="188" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="90" y="221" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">01   PEN</text>
+<text x="90" y="354" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">Save the design</text>
+<text x="90" y="388" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Select a board and review edits</text>
+<rect x="468" y="188" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="490" y="221" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">02   ID</text>
+<text x="490" y="354" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">Match layers</text>
+<text x="490" y="388" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Keep IDs or reconnect redraws</text>
+<rect x="868" y="188" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="890" y="221" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">03   AE</text>
+<text x="890" y="354" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">Sync and reopen</text>
+<text x="890" y="388" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Verify keys, layers and pixels</text>
+<rect x="868" y="510" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="890" y="543" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">04   AE</text>
+<text x="890" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">Review in AE</text>
+<text x="890" y="710" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Wipe, edit type and save</text>
+<rect x="468" y="510" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="490" y="543" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">05   DIFF</text>
+<text x="490" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">Compare edits</text>
+<text x="490" y="710" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Check fields against the snapshot</text>
+<rect x="68" y="510" width="344" height="228" rx="8" fill="#1b1d20" stroke="#45484c" stroke-width="1.2"/>
+<text x="90" y="543" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="600" letter-spacing="1" fill="#ff9055">06   PEN</text>
+<text x="90" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="25" font-weight="600" letter-spacing="0" fill="#f4f4f2">Return a copy</text>
+<text x="90" y="710" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Sync the copy under its new name</text>
+<path d="M422 302h35m-9-7 9 7-9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M457 624h-35m9-7-9 7 9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M822 302h35m-9-7 9 7-9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M857 624h-35m9-7-9 7 9 7" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1040 426v73m-7-10 7 10 7-10" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M68 624H46V302h14" fill="none" stroke="#bdc1c5" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+<path d="M53 296l7 6-7 6" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M92 463h23 M103.5 452v22" fill="none" stroke="#ff9055" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<text x="133" y="470" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="700" letter-spacing="0" fill="#ff9055">CONFLICT</text>
+<text x="273" y="470" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">Pause the return. Resolve the field and keep both files.</text>
+<rect x="147" y="238" width="186" height="82" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<path d="M235 254h75m-75 12h41 M235 295h61m-61 9h41" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M235 277h27" fill="none" stroke="#ff9055" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(0 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(15 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(30 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(45 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(60 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#ff9055" stroke-width="1" transform="rotate(75 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(90 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(105 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(120 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(135 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(150 192 279)" />
+<path d="M161 279a31 12 0 1 0 62 0a31 12 0 1 0 -62 0Z" fill="none" stroke="#a8b9c5" stroke-width="1" transform="rotate(165 192 279)" />
+<rect x="503" y="244" width="98" height="28" rx="4" fill="#111214" stroke="#45484c" stroke-width="1.2"/>
+<rect x="679" y="244" width="98" height="28" rx="4" fill="#30221C" stroke="#ff9055" stroke-width="1.2"/>
+<rect x="503" y="288" width="98" height="28" rx="4" fill="#111214" stroke="#45484c" stroke-width="1.2"/>
+<rect x="679" y="288" width="98" height="28" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<text x="552" y="264" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">Title</text>
+<text x="728" y="264" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">TitleNew</text>
+<text x="552" y="308" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">Value</text>
+<text x="728" y="308" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="400" letter-spacing="0" fill="#f4f4f2">Counter</text>
+<path d="M608 258h62m-7-5 7 5-7 5" fill="none" stroke="#ff9055" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M608 302h62" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 6"/>
+<path d="M663 297l7 5-7 5" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M932 245v70h216 M932 280h216 M1036 245v70" fill="none" stroke="#45484c" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M945 303h62 M1035 253h99" fill="none" stroke="#bdc1c5" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M945 303C1007 303 1035 253 1134 253" fill="none" stroke="#ff9055" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M945 296l7 7-7 7-7-7Z M1134 246l7 7-7 7-7-7Z" fill="#ff9055" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1039 239v81 M1034 239h10l-5 8Z" fill="none" stroke="#f4f4f2" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="945" y="560" width="190" height="82" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<rect x="1040" y="562" width="93" height="78" rx="0" fill="#2c211c" stroke="none" stroke-width="1.2"/>
+<path d="M961 578h61m-61 15h32m-32 16h51M1055 578h62m-62 15h35m-35 16h54" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="1086" y="600" width="25" height="20" rx="1" fill="#804629" stroke="#ff9055" stroke-width="1.2"/>
+<path d="M1040 553V649" fill="none" stroke="#f4f4f2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1027 594l-6 7 6 7m26-14 6 7-6 7" fill="none" stroke="#ff9055" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="507" y="560" width="84" height="30" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<rect x="507" y="611" width="84" height="30" rx="4" fill="#111214" stroke="#bdc1c5" stroke-width="1.2"/>
+<rect x="687" y="585" width="86" height="31" rx="4" fill="#30221C" stroke="#ff9055" stroke-width="1.2"/>
+<text x="549" y="581" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="500" letter-spacing="0" fill="#f4f4f2">PEN</text>
+<text x="549" y="632" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="500" letter-spacing="0" fill="#f4f4f2">AE</text>
+<text x="730" y="606" text-anchor="middle" font-family="Consolas, 'Liberation Mono', monospace" font-size="16" font-weight="500" letter-spacing="0" fill="#f4f4f2">COPY</text>
+<path d="M592 575H612L638 600 M592 626H612L638 600" fill="none" stroke="#bdc1c5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M638 600H679m-7-5 7 5-7 5" fill="none" stroke="#ff9055" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M639 593l7 7-7 7-7-7Z" fill="#ff9055" stroke="#ff9055" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="155" y="561" width="139" height="67" rx="4" fill="#111214" stroke="#45484c" stroke-width="1.2"/>
+<rect x="173" y="575" width="139" height="67" rx="4" fill="#252326" stroke="#bdc1c5" stroke-width="1.2"/>
+<path d="M193 591h39 M193 615h97m-97 10h63" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M271 593l6 6 12-14" fill="none" stroke="#ff9055" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+<text x="68" y="813" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">STAY IN AE    /    Keys, effects, custom layers</text>
+<text x="1212" y="813" text-anchor="end" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#f4f4f2">TO PEN    /    Text, solid colors, static offsets</text>
 </svg>

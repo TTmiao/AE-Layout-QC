@@ -1,4 +1,4 @@
-**English**　·　[简体中文](README.md)　·　[User guide](docs/guide.en.md)　·　[Pen → AE](docs/guide.en.md#pen-desktop)　·　[Offline examples](examples/README.md)
+**English**　·　[简体中文](README.md)　·　[User guide](docs/guide.en.md)　·　[Pen ↔ AE](references/studio.md#english)　·　[Offline examples](examples/README.md)
 
 ![AE Layout QC, an exploded view of content, measurements, row frames and a grid](docs/assets/cover.png)
 
@@ -40,15 +40,19 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 Geometry and motion checks use the Python standard library. Pixel analysis, contrast checks and the full test suite need NumPy and Pillow. Run `python -m pip install -r requirements.txt` in a virtual environment.
 
-## Sync a Pen layout to AE in one click
+## Pen ↔ After Effects
 
-### Free canvas and components · v0.5.0
+### Free canvas · v0.6.0
 
-Change the readings, replace an image and move a glass window in Pen. Keep the animated AE layers and edit the text, curves and masks. In the spectrum lab, only the multi-stop fill beneath the waveform becomes an isolated PNG. Review the panel's list of approximations and isolated artwork after sync.
+Move a headline into a new group, replace an image or redraw a title in Pen. **改动** previews the changes. Use **绑定** to reconnect the original AE layer or copy existing transform keys to a new layer. The panel suggests candidates and explains why. You choose the pairs.
 
-[Install and try the posters and spectrum lab](references/studio.md#english) · [Demo and release](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.5.0) · [Offline diagram](docs/diagrams/studio-en.html)
+Edit copy, text styles or a static position in AE. Save the project and click **回传** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
 
-![Update the layout separately from motion and reopen the AEP before advancing](docs/diagrams/studio-en.svg)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.0) · [Offline diagram](docs/diagrams/studio-en.html)
+
+![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
+
+Tested on Windows. Start with an empty AE project. Edit type, groups and paths separately. Complex fills may use isolated PNGs. A different animated parent can change screen motion even when the local curves match. Animation, third-party effects and AE-only layers stay in AE.
 
 ### Information panel template
 

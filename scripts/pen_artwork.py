@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -103,6 +104,73 @@ def resolve(raw, index):
     for n in result:
         n["hasChildren"] = n["id"] in parents
     return result
+
+
+def local_box(node, reference=None):
+    """Get() returns a rotated AABB, while AE needs local dimensions and the Pen pivot."""
+    raw = node["bounds"]
+    angle = -math.radians(num(node.get("rotation", 0), "rotation"))
+    if not angle:
+        return raw
+    sin, cos = math.sin(angle), math.cos(angle)
+    s, c = abs(sin), abs(cos)
+    det = c * c - s * s
+    a, b = raw["width"], raw["height"]
+    if abs(det) > 1e-4:
+        w, h = (c * a - s * b) / det, (c * b - s * a) / det
+    elif reference:
+        w, h = reference["width"], reference["height"]
+    elif type(node.get("width")) in (int, float) and type(node.get("height")) in (int, float):
+        w, h = node["width"], node["height"]
+    else:
+        return None
+    require(
+        w > 0 and h > 0 and abs(w * c + h * s - a) < 0.02 and abs(w * s + h * c - b) < 0.02,
+        "Cannot resolve the rotated size of " + node["id"],
+    )
+    return dict(
+        width=round(w, 6),
+        height=round(h, 6),
+        x=round(raw["x"] + (a - w * cos + h * sin) / 2, 6),
+        y=round(raw["y"] + (b - w * sin - h * cos) / 2, 6),
+    )
+
+
+def correct_angles(nodes, tree, board, work, call):
+    pending = []
+    for n in nodes:
+        box = local_box(n)
+        if box:
+            n["bounds"] = box
+        else:
+            pending.append(n)
+    if not pending:
+        return
+
+    # At a diagonal angle the AABB alone cannot distinguish height and width.
+    # Measure an independent unrotated snapshot and validate against the real one.
+    def flatten(value):
+        if isinstance(value, list):
+            return [flatten(v) for v in value]
+        if not isinstance(value, dict):
+            return value
+        return {k: 0 if k == "rotation" else flatten(v) for k, v in value.items()}
+
+    zero = flatten(tree)
+    sample = safe(work / "unrotated.pen")
+    write_new(sample, json.dumps(zero, ensure_ascii=False))
+    with snapshot(call, sample) as run:
+
+        def read():
+            raw = run("Measure diagonal layers", MEASURE % json.dumps(board))
+            records = [json.loads(line) for line in raw.splitlines() if line.strip()]
+            flat = {layer_id(n["id"]): b for n, p, b, _ in records if not n.get("rotation")}
+            return [local_box(n, flat.get(n["id"])) for n in pending]
+
+        boxes = wait_for(read)
+    for n, box in zip(pending, boxes):
+        require(box, "Provide local dimensions at " + n["id"])
+        n["bounds"] = box
 
 
 def material_sheet(nodes):
@@ -314,6 +382,7 @@ def capture(path, revision, board, server=None):
                 'Export([%s],"png","./%s",{scale:1})' % (json.dumps(board), preview.name),
             )
             image = wait_for(lambda: reference_png(preview / (board + ".png"), nodes[0]["bounds"]))
+        correct_angles(nodes, tree, board, work, call)
         export_materials(tree, nodes, root, work, call)
     current = {}
     check_assets(tree, root, current)

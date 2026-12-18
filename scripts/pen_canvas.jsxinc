@@ -1,9 +1,11 @@
 // Generated for a trusted local .pen in an isolated project. ES3 / After Effects.
 (function () {
     var job = __CANVAS_JOB__, S = job.scene, P = app.project, rev = S.revision;
-    var root = File($.fileName).parent.fsName, proof = root + "/核验/" + rev;
+    var script = File($.fileName), root = (job.inspect ? script.parent.parent.parent : script.parent).fsName;
+    var proof = root + "/核验/" + rev;
     var status = proof + (job.check ? "_reopen" : "") + "_status.txt";
     var evidence = proof + (job.check ? "_reopen" : "_AE");
+    if(job.inspect)evidence=script.fsName;
     var target = File(root + "/Pen_" + rev + ".aep"), tag = "PenQC." + S.board;
     var comp, table = {}, old = {}, before = [], usersBefore = [], folder;
     var owned = "PenArt|", time = 3, began = false, changed = false;
@@ -81,9 +83,17 @@
         else if (type==="image") l=comp.layers.add(importPicture(n));
         else l=comp.layers.addShape();
         if(parent)l.setParentWithJump(parent);
-        l.name=(role==="base"?"· ":role==="skin"?"↳ ":"")+n.title;
+        var prefix="";
+        if(role==="base")prefix="· ";
+        else if(role==="skin"||role==="art"||role==="glass")prefix="↳ ";
+        l.name=prefix+n.title;
         l.comment=owned+n.id+"|"+role;
-        l.label=role==="base"?14:type==="ctrl"?9:type==="text"?11:type==="image"?10:5;
+        // ExtendScript associates unparenthesized nested conditionals from the left.
+        if(role==="base")l.label=14;
+        else if(type==="ctrl")l.label=9;
+        else if(type==="text")l.label=11;
+        else if(type==="image")l.label=10;
+        else l.label=5;
         l.shy=role==="base" || (role==="skin" && type!=="image");
         var t=l.transform;
         t.anchorPoint.setValue([0,0]); t.position.setValue([0,0]);
@@ -91,12 +101,15 @@
         return l;
     }
     // AE parenting carries transforms but does not inherit opacity.
-    function inherit(l) {
+    function chain(l) {
         var p=l.parent, expression="value", name="";
         while (p) {
             name+=name?".parent":"parent"; expression+=" * "+name+".opacity/100"; if(!p.nullLayer)break;p=p.parent;
         }
-        if (!l.transform.opacity.expressionEnabled) l.transform.opacity.expression=expression;
+        return expression;
+    }
+    function inherit(l) {
+        if (inherited[":"+l.id] || !l.transform.opacity.expressionEnabled) l.transform.opacity.expression=chain(l);
         ensure(!l.transform.opacity.expressionError,"Invalid opacity chain " + l.name);
     }
     function importPicture(n) {
@@ -321,10 +334,12 @@
         d.fillColor=rgb(n.fill);d.applyStroke=false;d.fauxBold=false;d.fauxItalic=false;
         d.tracking=Math.round(n.spacing*1000/n.size);
         d.leading=n.size*n.leading;d.autoLeading=false;
-        d.justification=n.align==="center"?ParagraphJustification.CENTER_JUSTIFY:
-            n.align==="right"?ParagraphJustification.RIGHT_JUSTIFY:ParagraphJustification.LEFT_JUSTIFY;
+        if(n.align==="center")d.justification=ParagraphJustification.CENTER_JUSTIFY;
+        else if(n.align==="right")d.justification=ParagraphJustification.RIGHT_JUSTIFY;
+        else d.justification=ParagraphJustification.LEFT_JUSTIFY;
         src.setValue(d);
         d=src.value;
+        ensure(alignment(d)===n.align,"Text alignment changed at "+n.id);
         ensure(d.font===face && !d.fontObject.isSubstitute,"Substituted font at "+n.id);
         var ink=l.sourceRectAtTime(time,false),px,py;
         ensure(ink.width>0 && ink.height>0,"No visible text: "+n.id);
@@ -367,6 +382,13 @@
                 opacity:keys(t.opacity),range:[l.startTime,l.inPoint,l.outPoint,l.stretch],
                 effects:userFx(l)};
     }
+    function alignment(v){
+        var j=v.justification;
+        if(j===ParagraphJustification.CENTER_JUSTIFY)return "center";
+        if(j===ParagraphJustification.RIGHT_JUSTIFY)return "right";
+        if(j===ParagraphJustification.LEFT_JUSTIFY)return "left";
+        return "other";
+    }
     function getRow(n,parked) {
         var pair=table[":"+n.id];
         ensure(pair && pair.base && pair.node,"Missing layer: "+n.id);
@@ -376,6 +398,10 @@
                  pos:t.position.value.slice(0,2),angle:t.rotation.value,opacity:t.opacity.value,
                  motion:motion(l),anchor:l.transform.anchorPoint.value};
         ensure(l.parent===b && (!pair.skin || pair.skin.parent===l),"Changed parent at "+n.id);
+        if(b.parent){
+            var parentPair=table[":"+row.parent];
+            ensure(parentPair&&parentPair.node===b.parent,"Unregistered AE parent: "+n.id);
+        }
         row.graphics=[geometry(pair.node),geometry(pair.skin),geometry(pair.glass),geometry(pair.art)];
         ensure((!pair.glass||pair.glass.parent===l)&&(!pair.art||pair.art.parent===l),"Changed appearance parent: "+n.id);
         ensure(!!(pair.glass&&pair.glass.enabled)===!!(!parked&&n.visible&&n.fx&&n.fx.background_blur)
@@ -384,6 +410,8 @@
             var v=l.text.sourceText.value,box=l.sourceRectAtTime(time,false);
             row.text={content:v.text.replace(/\r/g,"\n"),post:v.font,size:v.fontSize,
                       color:v.fillColor,tracking:v.tracking,leading:v.leading,
+                      animated:!!(l.text.sourceText.numKeys||l.text.sourceText.expressionEnabled),
+                      autoLeading:v.autoLeading,align:alignment(v),
                       box:[box.left,box.top,box.width,box.height]};
         }
         return row;
@@ -394,6 +422,7 @@
             n=S.nodes[i];pair=table[":"+n.id];
             var row=getRow(n,false);
             ensure(pair.node.index<last && pair.node.enabled===n.visible, "Order or visibility at "+n.id);
+            ensure(!pair.node.transform.opacity.expressionError,"Opacity expression failed at "+n.id);
             if(pair.skin)ensure(pair.skin.enabled===n.visible,"Missing art at "+n.id);
             last=pair.node.index;rows.push(row);
         }
@@ -411,11 +440,24 @@
         for (i=0;i<was.length;i++) {
             u=was[i]; n=old[":"+u.id];pair=table[":"+u.id];seen[":"+u.id]=true;
             x=getRow(n,u.parked);
+            var returned=receipt[":"+u.id];
+            if(returned){
+                ensure(returned.base===u.base&&returned.layer===u.layer,"Invalid return proof at "+u.id);
+                u=returned;
+                var props=reset[":"+u.id];
+                for(var j=0;j<props.length;j++){
+                    var prop=props[j];
+                    ensure(near(x.motion[prop],u.motion[prop]),"Static transform changed since return: "+u.id);
+                }
+            }
             ensure(x.base===u.base && x.layer===u.layer && x.skin===u.skin,"Wrong layer at "+u.id);
             if(u.graphics)ensure(near(x.graphics,u.graphics),"AE appearance conflict at "+u.id);
             ensure((!pair.glass||(!pair.glass.locked&&!pair.glass.solo))&&(!pair.art||(!pair.art.locked&&!pair.art.solo)),"Locked appearance: "+u.id);
             ensure(!pair.node.locked && !pair.node.threeDLayer && !pair.node.solo &&
                    (!pair.skin || (!pair.skin.locked && !pair.skin.solo)), "Check locked, 3D or solo: "+u.id);
+            ensure(!pair.base.threeDLayer&&!pair.base.transform.scale.numKeys&&!pair.base.transform.scale.expressionEnabled
+                   && !pair.base.transform.anchorPoint.numKeys&&!pair.base.transform.anchorPoint.expressionEnabled,
+                   "Check protected base: "+u.id);
             ensure(!pair.node.transform.opacity.expressionError && !pair.base.transform.position.numKeys &&
                    !pair.base.transform.position.expressionEnabled && !pair.base.transform.rotation.numKeys &&
                    !pair.base.transform.rotation.expressionEnabled && !pair.base.transform.opacity.numKeys &&
@@ -425,7 +467,8 @@
             ensure(near(x.pos,u.pos) && near(x.angle,u.angle) && near(x.opacity,u.opacity)
                    && x.parent===u.parent && near(x.anchor,u.anchor) && x.enabled===u.enabled,
                    "AE layout conflict at "+u.id);
-            if(u.text)ensure(x.text.content===u.text.content && x.text.post===u.text.post &&
+            if(u.text)ensure(!x.text.animated && (!u.text.align||(x.text.align===u.text.align&&x.text.autoLeading===u.text.autoLeading)) &&
+                x.text.content===u.text.content && x.text.post===u.text.post &&
                 near(x.text.size,u.text.size) && near(x.text.color,u.text.color) &&
                 near(x.text.tracking,u.text.tracking) && near(x.text.leading,u.text.leading),
                 "AE text conflict at "+u.id);
@@ -433,11 +476,153 @@
         }
         for(i in table)if(table.hasOwnProperty(i))ensure(seen[i],"Unregistered binding "+i);
     }
+    // A map is explicit. Neither the visible name nor a layer index is an identity.
+    var rules=job.plan||{},rename={},inverse={},move={},fresh={},reset={},inherited={},receipt={};
+    function initialise(){
+        var i,row;
+        for(i=0;i<(rules.bindings||[]).length;i++){
+            row=rules.bindings[i];rename[":"+row[0]]=row[1];inverse[":"+row[1]]=row[0];
+        }
+        for(i=0;i<(rules.cross||[]).length;i++)move[":"+rules.cross[i]]=true;
+        for(i=0;i<(rules.adopt||[]).length;i++){
+            row=rules.adopt[i];reset[":"+row.id]=row.consume;
+        }
+        for(i=0;i<(rules.returns||[]).length;i++){
+            row=rules.returns[i];receipt[":"+row.id]=row;
+        }
+        for(i=0;i<S.nodes.length;i++)fresh[":"+S.nodes[i].id]=S.nodes[i];
+    }
+    function now(id){return rename[":"+id]||id;}
+    function was(id){return inverse[":"+id]||id;}
+    function motionLayers(l){
+        var a=l.transform;return [a.position,a.scale,a.rotation,a.opacity];
+    }
+    function keyed(l,strict){
+        var list=motionLayers(l),has=false;
+        for(var j=0;j<list.length;j++){
+            var prop=list[j],managed=j===3&&prop.expression===chain(l);
+            if(strict)ensure(!prop.expressionEnabled||managed,"Check custom expression at "+l.name);
+            has=has||prop.numKeys>0||(prop.expressionEnabled&&!managed);
+        }
+        return has;
+    }
+    function ancestors(n,source){
+        var list=[];
+        while(n&&n.parent){list.push(source?now(n.parent):n.parent);n=source?old[":"+n.parent]:fresh[":"+n.parent];}
+        return list;
+    }
+    function moving(a,b){
+        while(a.length&&b.length&&a[a.length-1]===b[b.length-1]){a.pop();b.pop();}
+        var both=a.concat(b);
+        for(var j=0;j<both.length;j++){
+            var z=table[":"+was(both[j])];
+            if(z&&keyed(z.node,true))return true;
+        }
+        return false;
+    }
+    function feasibility(){
+        var j,n,z,p,transfers=rules.copies||[];
+        for(j=0;j<S.nodes.length;j++){
+            n=S.nodes[j];p=old[":"+was(n.id)];if(!p)continue;
+            z=table[":"+p.id];
+            if(move[":"+n.id]){
+                ensure(!moving(ancestors(p,true),ancestors(n,false))||rules.follow,
+                    "Animated parent at "+n.id+". Inspect and enable Follow group.");
+            }
+            var root=n;
+            while(root&&!move[":"+root.id])root=root.parent?fresh[":"+root.parent]:null;
+            if(root){
+                ensure(!z.node.hasTrackMatte&&!z.node.isTrackMatte,"Check track matte at "+p.id);
+                keyed(z.node,true);
+                var layers=[z.node,z.skin,z.art,z.glass];
+                for(var h=0;h<layers.length;h++){
+                    var l=layers[h];
+                    if(!l||l.nullLayer)continue;
+                    var a=l.transform.opacity;
+                    ensure(a.expressionEnabled&&a.expression===chain(l),"Protected opacity on "+p.id);
+                    inherited[":"+l.id]=true;
+                }
+            }
+        }
+        for(j=0;j<transfers.length;j++){
+            z=table[":"+transfers[j][0]];
+            ensure(z&&keyed(z.node,true),"No reusable keyframes at "+transfers[j][0]);
+            var src=fresh[":"+transfers[j][0]],dst=fresh[":"+transfers[j][1]];
+            ensure(!moving(ancestors(src,false),ancestors(dst,false))||rules.follow,
+                "Different animated parents for "+src.id+" -> "+dst.id+". Review Follow group.");
+        }
+    }
+    function applyBindings(){
+        var idx,src,z,r,newId;
+        for(idx=0;idx<(rules.bindings||[]).length;idx++){
+            src=rules.bindings[idx][0];newId=rules.bindings[idx][1];z=table[":"+src];
+            ensure(z&&!table[":"+newId],"Conflicting binding at "+newId);
+            for(r in z)if(z.hasOwnProperty(r)){
+                var l=z[r],locked=l.locked;
+                if(locked)l.locked=false;
+                l.comment=owned+newId+"|"+r;
+                if(locked)l.locked=true;
+            }
+            table[":"+newId]=z;delete table[":"+src];
+        }
+        for(idx=0;idx<before.length;idx++){
+            var rec=before[idx],channels=reset[":"+rec.id]||[];
+            rec.id=now(rec.id);
+            var a=table[":"+rec.id].node.transform;
+            for(var j=0;j<channels.length;j++){
+                var prop=channels[j];
+                ensure(prop==="position"||prop==="rotation","Unknown returned transform");
+                var current=prop==="position"?a.position:a.rotation;
+                safeValue(current,prop==="position"?[0,0]:0,"returned "+prop);
+                rec.motion[prop]=keys(current);
+            }
+        }
+    }
+    function copyKeys(a,b){
+        if(!a.numKeys)return;
+        ensure(!b.numKeys,"Animated target already exists");
+        var j;
+        for(j=1;j<=a.numKeys;j++)b.setValueAtTime(a.keyTime(j),a.keyValue(j));
+        for(j=1;j<=a.numKeys;j++){
+            var ik=a.keyInInterpolationType(j),ok=a.keyOutInterpolationType(j);
+            // A key can ease in and hold out. Restore its active tangent before setting HOLD.
+            if(ik===KeyframeInterpolationType.BEZIER||ok===KeyframeInterpolationType.BEZIER)
+                b.setTemporalEaseAtKey(j,a.keyInTemporalEase(j),a.keyOutTemporalEase(j));
+            b.setInterpolationTypeAtKey(j,ik,ok);
+            if(ik===KeyframeInterpolationType.BEZIER&&ok===KeyframeInterpolationType.BEZIER){
+                b.setTemporalContinuousAtKey(j,a.keyTemporalContinuous(j));
+                b.setTemporalAutoBezierAtKey(j,a.keyTemporalAutoBezier(j));
+            }
+            if(a.isSpatial){
+                b.setSpatialTangentsAtKey(j,a.keyInSpatialTangent(j),a.keyOutSpatialTangent(j));
+                b.setSpatialContinuousAtKey(j,a.keySpatialContinuous(j));
+                b.setSpatialAutoBezierAtKey(j,a.keySpatialAutoBezier(j));
+                if(a.keyRoving(j))b.setRovingAtKey(j,true);
+            }
+            b.setLabelAtKey(j,a.keyLabel(j));
+        }
+        ensure(near(keys(a)[1],keys(b)[1]),"Copied keyframes differ: "+a.name);
+    }
+    function copyMotion(){
+        var i,j,mappings=rules.copies||[];
+        for(i=0;i<mappings.length;i++){
+            var a=motionLayers(table[":"+mappings[i][0]].node),b=motionLayers(table[":"+mappings[i][1]].node);
+            for(j=0;j<a.length;j++)copyKeys(a[j],b[j]);
+        }
+        for(i=0;i<before.length;i++){
+            var row=before[i],l=table[":"+row.id].node;
+            if(inherited[":"+l.id]){
+                ensure(l.transform.opacity.expression===chain(l),"Broken parent opacity");
+                row.motion.opacity[0]=chain(l);
+            }
+        }
+    }
     function buildNode(n) {
         var k=":"+n.id,z=table[k] || (table[k]={}),base=z.base,l=z.node,group=n.kind==="group";
         var p=n.parent?table[":"+n.parent].node:null;
         if(!base)base=z.base=layer(n,"base","ctrl",p);
         base.locked=false;
+        if(move[k]&&base.parent!==p&&p)base.setParentWithJump(p);
         ensure(base.parent===p,"Changed parent: "+n.id);
         safeValue(base.transform.position,n.pos,"layout position");
         safeValue(base.transform.rotation,n.angle,"layout rotation");
@@ -495,9 +680,10 @@
             comp=findComp(job.evidence.board);folder=comp.parentFolder;
             all=job.old.nodes.concat(job.old.parked);
             for(i=0;i<all.length;i++)old[":"+all[i].id]=all[i];
-            scan();checkOld();usersBefore=userLayers();
+            scan();checkOld();feasibility();usersBefore=userLayers();
         }else ensure(!P.file&&!P.numItems,"First sync requires an empty project");
         app.beginUndoGroup("Pen | Free canvas");began=true; changed=true;
+        if(job.old)applyBindings();
         if(!job.old){
             folder=P.items.addFolder("Pen · "+S.board);
             comp=P.items.addComp(S.nodes[0].title,S.width,S.height,1,10,30);
@@ -505,6 +691,7 @@
         }
         comp.width=S.width;comp.height=S.height;
         for(i=0;i<S.nodes.length;i++)buildNode(S.nodes[i]);
+        copyMotion();
         order();
         app.endUndoGroup();began=false;
         var report=audit();
@@ -517,6 +704,17 @@
     try {
         ensure(!P.dirty && !File(evidence+".json").exists && !File(evidence+".png").exists,
                "Save AE edits or use a new revision");
+        initialise();
+        if(job.inspect){
+            ensure(P.file && P.file.fsName===target.fsName,"Open the current revision");
+            comp=findComp(job.evidence.board);
+            ensure(comp.width===S.width&&comp.height===S.height,"Changed board size");
+            scan();
+            var live=audit();
+            if(job.inspect==="compare")comp.saveFrameToPng(time,File(evidence+".png"));
+            write(evidence+".json",string(live));
+            return;
+        }
         if(job.check){
             ensure(P.file && P.file.fsName===target.fsName,"Open the saved candidate");
             comp=findComp(0);scan();write(evidence+".json",string(audit()));
@@ -532,6 +730,10 @@
         var hint="";
         // No interactive work can intervene while this synchronous JSX is running.
         if(changed && P.dirty)hint=" Undo this import before continuing. Do not save over the previous AEP.";
+        if(job.inspect){
+            write(evidence+".json",string({error:e.toString()+" line "+e.line}));
+            return;
+        }
         write(status,"ERROR "+e.toString()+" line "+e.line+hint);
         if(!$.global.PenQCDispatch)throw e;
     }

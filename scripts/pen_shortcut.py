@@ -14,12 +14,12 @@ import time
 HERE = Path(__file__).resolve().parent
 SYNC = HERE / "pen_sync.py"
 MODES = ("smart", "locked", "manual", "canvas")
-ACTIONS = ("sync", "diff", "status", "rollback", "open")
+ACTIONS = ("sync", "diff", "status", "rollback", "open","boards","mapping","pull","compare")
 CHANGES = (("added", "新增"), ("removed", "移除"), ("moved", "移位"), ("changed", "修改"))
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def command(action, file, board, mode, duration):
+def command(action, file, board, mode, duration,bind="",reuse="",follow="",target="",reviewed=""):
     if action not in ACTIONS or mode not in MODES or not 1 <= float(duration) <= 3:
         raise ValueError("Expected a supported action, mode and 1–3 seconds")
     doc = Path(file)
@@ -28,12 +28,31 @@ def command(action, file, board, mode, duration):
         raise ValueError("Choose a saved local .pen file without links")
     if board and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", board):
         raise ValueError("Invalid board ID")
+    if action in ("pull","compare","mapping") and mode!="canvas":
+        raise ValueError("请切到自由画板模式")
+    if (bind or reuse or follow or reviewed) and (action!="sync" or mode!="canvas"):
+        raise ValueError("Apply mappings only during free canvas sync")
+    if target and not (action=="rollback" and mode=="canvas" and re.fullmatch(r"V[0-9]{2}",target)):
+        raise ValueError("Invalid rollback revision")
+    if follow not in ("","1") or reviewed and not re.fullmatch("[0-9a-f]{64}",reviewed):
+        raise ValueError("Invalid mapping preview")
+    if action=="boards":
+        mode="canvas"
     entry = HERE / "pen_canvas.py" if mode == "canvas" else SYNC
     argv = [sys.executable, "-B", "-X", "utf8", str(entry), action, str(doc)]
     if mode != "canvas":
         argv.extend(["--mode", mode, "--duration", str(float(duration))])
     if board:
         argv.append("--board=" + board)
+    if action=="pull":argv.append("--open-copy")
+    if target:argv.append("--target="+target)
+    if follow:argv.append("--follow")
+    if reviewed:argv.append("--reviewed="+reviewed)
+    for flag,entries in [("--bind=",bind),("--reuse=",reuse)]:
+        for pair in entries.split(",") if entries else []:
+            if not re.fullmatch("[A-Za-z0-9_-]{1,128}=[A-Za-z0-9_-]{1,128}",pair):
+                raise ValueError("Invalid layer pair")
+            argv.append(flag+pair)
     return argv
 
 
@@ -42,33 +61,80 @@ def request(payload):
     if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
         raise ValueError("Invalid panel request")
     parts = bytes.fromhex(payload).decode("utf-16-be").split("\n")
-    if len(parts) != 5:
+    if len(parts) not in (5,10):
         raise ValueError("Invalid panel fields")
     return command(*parts)
 
 
-def run(argv):
+def headers(data,action):
+    """Encode messages as typed fields. JSX never evaluates output as code."""
+    def escaped(value):
+        return str(value).encode("utf-16-be").hex()
+    rows=[]
+    if action=="pull" and data.get("copy"):
+        rows.append("copy "+escaped(data["copy"]))
+    if action=="compare" and data.get("report"):
+        rows.append("report "+escaped(data["report"]))
+    if action=="boards":
+        for row in data.get("boards",[]):
+            rows.append("board "+row["id"]+" "+escaped(row["name"]))
+    if action=="status":
+        for h in data.get("history",[]):
+            rows.append("revision "+h["revision"]+" "+(h["previous"] or "-")+" "+
+                        ("1" if h["revision"]==data.get("revision") else "0")+" "+
+                        ("1" if h["accepted"] else "0"))
+    if action=="mapping":
+        m=data["mapping"]
+        rows.append("token "+m["token"])
+        for kind in ("old","new","donors"):
+            for row in m[kind]:
+                rows.append(" ".join([kind,row["id"],row["kind"],"1" if row["parked"] else "0",escaped(row["name"])]))
+        for s in m["suggestions"]:
+            rows.append(" ".join(["hint",s["source"],s["target"],str(s["score"]),"1" if s["tied"] else "0",escaped(s["reason"])]))
+        for key in m["cross"]:rows.append("cross "+key)
+    return ["PENQC/6",*rows,"END"]
+
+
+def run(argv,rich=False,ticket=None):
     try:
-        result = subprocess.run(argv, cwd=HERE, capture_output=True, creationflags=FLAGS,
+        env=dict(os.environ,PENQC_TICKET=ticket or "")
+        result = subprocess.run(argv, cwd=HERE, capture_output=True, creationflags=FLAGS, env=env,
                                 stdin=subprocess.DEVNULL, check=False)
         data = json.loads(result.stdout)
         if not isinstance(data, dict):
             raise ValueError("Invalid response")
         state = data.get("status")
         if result.returncode or state not in ("pass", "unchanged"):
-            return "未完成 · " + str(data.get("message") or state or "检查同步日志")[:480]
+            issue=str(data.get("message") or state or "检查同步日志")[:480]
+            if "Follow group" in issue:
+                issue="上级分组有动画。查看绑定并确认跟随新组后再同步。\n"+issue
+            return "未完成 · "+issue
         lines = ["  ".join(filter(None, ["无变化" if state == "unchanged" else "完成",
                                           data.get("revision"), data.get("board")]))]
-        diff = data.get("diff") or {}
+        action=argv[5]
+        if rich:lines=headers(data,action)+lines
+        diff = data.get("diff") or {} if action in ("sync","diff") else {}
         if diff:
             lines.append("   ".join("%s %d" % (label, len(diff.get(key) or []))
                                     for key, label in CHANGES))
             if "diff" in argv:
                 for key, label in CHANGES:
                     if diff.get(key):
-                        lines.append(label + " · " + "、".join(diff[key])[:280])
+                        items=diff[key]
+                        detail="、".join(items[:12])
+                        if len(items)>12:
+                            detail+=f" 等 {len(items)} 项"
+                        lines.append(label+" · "+detail)
+        for hint in data.get("suggestions",[])[:6]:
+            lines.append("可重连 · "+hint["source"]+" → "+hint["target"]+"  "+hint["reason"]+(" · 同分" if hint["tied"] else ""))
+        if data.get("edits"):
+            lines.append("、".join(row["origin"] for row in data["edits"])[:320])
         if data.get("message"):
             lines.append(str(data["message"])[:480])
+        if action=="compare" and data.get("report"):
+            lines.append(str(data["report"]))
+        if action=="pull" and data.get("copy"):
+            lines.append("Pen · "+Path(data["copy"]).name)
         if data.get("project"):
             lines.append("AE · " + Path(data["project"]).name)
         return "\n".join(lines)
@@ -92,7 +158,9 @@ def dispatch(ticket, payload):
     if output.exists():
         raise FileExistsError(output)
     try:
-        text = run(request(payload))
+        values=request(payload)
+        rich=bytes.fromhex(payload).decode("utf-16-be").count("\n")==9
+        text = run(values,rich,ticket if rich else None)
     except (OSError, ValueError) as e:
         text = "未完成 · " + str(e)
     with partial.open("x", encoding="utf-8") as stream:

@@ -209,7 +209,8 @@ def dispatch(root, lease, revision, previous, stage, job, ae, timeout):
     suffix = "_reopen" if stage == "reopen" else ""
     status = root / "核验" / (revision + suffix + "_status.txt")
     image = root / "核验" / (revision + ("_reopen" if suffix else "_AE") + ".png")
-    if job and (safe(status).exists() or safe(image).exists()):
+    render_job = job and stage != "inspect"
+    if render_job and (safe(status).exists() or safe(image).exists()):
         raise FileExistsError("Output already present at " + revision)
     proc = subprocess.Popen([str(exe), "-s", ae_expression(script)], stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -222,7 +223,7 @@ def dispatch(root, lease, revision, previous, stage, job, ae, timeout):
             code = safe(marker).read_text("utf-8-sig").strip() if marker.exists() else ""
             if code.startswith("ERROR "):
                 raise RuntimeError(code)
-            if job:
+            if render_job:
                 log = safe(status).read_text("utf-8-sig").strip() if status.exists() else ""
                 if "ERROR " in log:
                     raise RuntimeError(log)
