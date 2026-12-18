@@ -60,6 +60,8 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 ## 维护与迭代
 
+交付时，Skill 会对照[复盘记录](references/lessons.md)区分通用问题和客户特例。已授权并在本机配置维护的使用者，可把新问题整理为匿名样例和回归测试，验证后更新本机版。公开推送每次单独确认。未配置时只给建议，详见[维护流程](references/iteration.md)。
+
 - [SKILL.md](SKILL.md) 决定首轮沟通、执行边界与验收步骤。[设计方法](references/design.md) 和 [参考资料](references/sources.md) 说明取舍依据。
 - 调整检查规则时，在 [scripts](scripts) 补一个能复现问题的测试，运行 `python -B -m unittest discover -s scripts -p "test_*.py"`。
 - 两种语言的图解共用 [Python 图源](tools/build_diagrams.py)。修改后运行 `python tools/build_diagrams.py`，再用 `python tools/build_diagrams.py --check` 确认 [SVG 和独立 HTML](docs/diagrams) 可复现。封面和字形示意图为生成式插图，不能作为工程测量依据。

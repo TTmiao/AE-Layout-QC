@@ -60,6 +60,8 @@ The [step-by-step guide](docs/guide.en.md) covers layer mapping, job preparation
 
 ## Maintain this skill
 
+At handoff, the skill checks [prior cases](references/lessons.md) to distinguish reusable fixes from project-specific preferences. With local maintenance configured and authorized, it turns new issues into synthetic examples and regression tests, then updates the installed copy after verification. Each public push requires separate approval. Without a local binding, it only suggests changes. See the [maintenance workflow](references/iteration.md) in Chinese.
+
 - [SKILL.md](SKILL.md) defines the design conversation, editing boundaries and review steps. The [design notes](references/design.md) and [source index](references/sources.md) are in Chinese. The English guide covers the operating procedure.
 - When changing a rule, add a regression case in [scripts](scripts) and run `python -B -m unittest discover -s scripts -p "test_*.py"`.
 - Both language editions share [one diagram source](tools/build_diagrams.py). Run `python tools/build_diagrams.py` after editing, then `python tools/build_diagrams.py --check` to verify the [SVG and standalone HTML files](docs/diagrams). The cover and alignment artwork are generated illustrations, not engineering measurements.
