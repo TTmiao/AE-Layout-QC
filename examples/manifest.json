@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "policy": {
+    "tolerance": 1, "gap": 12, "rightPadding": 16, "minBottom": 16,
+    "roles": {"event": {"align": "left", "fontSize": 20, "image": true}}
+  },
+  "panels": [
+    {
+      "id": "guide", "title": "今日活动", "titleBox": [16, 12, 112, 36],
+      "screen": "main", "group": "events", "width": 340, "height": 272,
+      "bounds": [0, 0, 340, 272], "placed": [80, 64, 420, 336]
+    }
+  ],
+  "rows": [
+    {
+      "id": "tour", "panel": "guide", "index": 1, "role": "event",
+      "text": "中庭导览", "font": "NotoSansCJKsc-Regular", "fontSize": 20,
+      "tracking": 0, "leading": 24, "style": {"strokeWidth": 2, "radius": 8},
+      "frame": [16, 48, 324, 108], "cell": [14, 46, 326, 110],
+      "textBox": [84, 69, 164, 87], "imageBox": [24, 58, 72, 98],
+      "imageCenter": [48, 78], "imageScale": [50, 50]
+    },
+    {
+      "id": "sound", "panel": "guide", "index": 2, "role": "event",
+      "text": "声音装置体验", "font": "NotoSansCJKsc-Regular", "fontSize": 20,
+      "tracking": 0, "leading": 24, "style": {"strokeWidth": 2, "radius": 8},
+      "frame": [16, 120, 324, 180], "cell": [14, 118, 326, 182],
+      "textBox": [84, 141, 204, 159], "imageBox": [24, 130, 72, 170],
+      "imageCenter": [48, 150], "imageScale": [50, 50]
+    },
+    {
+      "id": "talk", "panel": "guide", "index": 3, "role": "event",
+      "text": "夜间专题讲座\n城市中的微小声音", "singleWidth": 280,
+      "font": "NotoSansCJKsc-Regular", "fontSize": 20,
+      "tracking": 0, "leading": 24, "style": {"strokeWidth": 2, "radius": 8},
+      "frame": [16, 192, 324, 252], "cell": [14, 190, 326, 254],
+      "textBox": [84, 201, 244, 243], "imageBox": [24, 202, 72, 242],
+      "imageCenter": [48, 222], "imageScale": [50, 50]
+    }
+  ]
+}

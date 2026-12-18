@@ -1,0 +1,65 @@
+**English**　·　[简体中文](README.md)　·　[User guide](docs/guide.en.md)　·　[Offline examples](examples/README.md)
+
+![AE Layout QC, an exploded view of content, measurements, row frames and a grid](docs/assets/cover.png)
+
+# AE Layout QC
+
+**Get a layout recommendation before you build. Check every row before you deliver.** This Codex skill helps with After Effects product panels, multi-screen installations and mixed Chinese and Latin typography. Start with a screenshot for design feedback or compare AE measurements with rendered PNGs and frame-by-frame motion samples.
+
+A three-row panel can have gaps of **16 px and 8 px**. The average is exactly 12 px. If the design calls for 12 px between every pair, both gaps need attention. The [faulty example](examples/manifest-faults.json) reproduces this case.
+
+## Try it in Codex
+
+If the skill is already installed, attach a screenshot or identify an accessible project and composition.
+
+> $ae-layout-qc The side screens change every five seconds. Start with the densest panel. Recommend a layout that keeps model numbers readable and clear of screen seams. Ask for missing details together and wait for my approval.
+
+For a read-only review of an existing design, try this request.
+
+> $ae-layout-qc Check the illustrated version. Measure which labels fit on one line. Check vertical centering, adjacent gaps, the bottom stroke and the reading window. You may export diagnostic PNGs. List any checks you could not perform. Leave the project unchanged.
+
+![Four stages from viewing conditions and a dense prototype to render checks and transition review](docs/diagrams/workflow-en.svg)
+
+## Install and update
+
+Clone the repository into the [Codex user skills directory](https://developers.openai.com/codex/skills/). If you already have a skill with this name, locate it and preserve your edits before installing another copy.
+
+```sh
+git clone https://github.com/TTmiao/ae-layout-qc.git "$HOME/.agents/skills/ae-layout-qc"
+cd "$HOME/.agents/skills/ae-layout-qc"
+```
+
+Type `$ae-layout-qc` in a new conversation. Restart Codex if the skill list has not refreshed. To update a Git installation, check `git status --short` in the repository and run `git pull --ff-only` when the working tree is clean.
+
+**Try the checks without AE.** From the repository root, use Python 3.9 or later. The first command deliberately exits with code 1. The second should pass.
+
+```sh
+python -B scripts/audit_layout.py examples/manifest-faults.json
+python -B scripts/audit_layout.py examples/manifest.json
+```
+
+Geometry and motion checks use the Python standard library. Pixel analysis, contrast checks and the full test suite need NumPy and Pillow. Run `python -m pip install -r requirements.txt` in a virtual environment.
+
+## What gets checked
+
+| Check | Evidence | Typical findings |
+| --- | --- | --- |
+| [Layout and typography](scripts/audit_layout.py) | Peer styles, visible glyph bounds, single-line widths, frames and image wells | Size drift, avoidable wrapping, off-center text, stretched images, clipped rows |
+| [Rendered pixels](scripts/check_pixels.py) | Full-size transparent card PNGs captured at rest | Visible offsets, uneven gaps and a missing bottom stroke |
+| [Motion and reading time](scripts/check_motion.py) | Per-frame positions and opacity, keyframes and cut points | Order changes, overlaps, late arrivals and a short reading window |
+| [Contrast spot check](scripts/check_contrast.py) | Matched text-free background plates and a known foreground color | Local legibility risks over changing backgrounds. Run separately. |
+
+![Collect missing evidence or report it as unverified. Fix defects and repeat the checks before delivery.](docs/diagrams/validation-en.svg)
+
+### Use an AE project
+
+The [step-by-step guide](docs/guide.en.md) covers layer mapping, job preparation and report review. The built-in collector expects a 2D host containing panel precomps, row precomps, point text and rectangular frames. Complex parenting, 3D, paragraph text and time remapping need a separate measurement approach. The scripts diagnose issues. A designer or an agent with AE access makes approved edits and reruns the checks.
+
+> [!IMPORTANT]
+> Run the JSX produced by `measure --isolated` only in a fresh, disposable AE instance. It quits that instance when finished. Keep it away from your working session. Save generated JSX, JSON, frames and reports outside public repositories because they may contain client copy or project paths.
+
+## Maintain this skill
+
+- [SKILL.md](SKILL.md) defines the design conversation, editing boundaries and review steps. The [design notes](references/design.md) and [source index](references/sources.md) are in Chinese. The English guide covers the operating procedure.
+- When changing a rule, add a regression case in [scripts](scripts) and run `python -B -m unittest discover -s scripts -p "test_*.py"`.
+- Both language editions share [one diagram source](tools/build_diagrams.py). Run `python tools/build_diagrams.py` after editing, then `python tools/build_diagrams.py --check` to verify the [SVG and standalone HTML files](docs/diagrams). The cover and alignment artwork are generated illustrations, not engineering measurements.

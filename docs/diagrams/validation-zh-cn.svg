@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="validation-zh-cn-title validation-zh-cn-desc" lang="zh-CN" style="min-width:1280px">
+<title id="validation-zh-cn-title">自检、修正与复测</title>
+<desc id="validation-zh-cn-desc">先确认取证完整，再比对实际画面，修正后返回检查，缺少的证据须单独列出。</desc>
+<defs>
+<pattern id="validation-zh-cn-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+<path d="M 0 32 V 0 H 32" fill="none" stroke="#202225" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+</pattern>
+<marker id="validation-zh-cn-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#bdc1c5"/></marker>
+<marker id="validation-zh-cn-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#ff9055"/></marker>
+<marker id="validation-zh-cn-soft" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#989da3"/></marker>
+</defs>
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="url(#validation-zh-cn-grid)" stroke="none" stroke-width="1.2"/>
+<rect x="24" y="24" width="1232" height="672" rx="0" fill="none" stroke="#45484c" stroke-width="1"/>
+<path d="M24 85 H1256 M24 642 H1256" fill="none" stroke="#45484c" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M17 24 h14 M24 17 v14" fill="none" stroke="#a1a4a7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M17 696 h14 M24 689 v14" fill="none" stroke="#a1a4a7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1249 24 h14 M1256 17 v14" fill="none" stroke="#a1a4a7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1249 696 h14 M1256 689 v14" fill="none" stroke="#a1a4a7" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="55" y="63" text-anchor="start" font-family="Consolas, 'Liberation Mono', monospace" font-size="19" font-weight="500" letter-spacing="1" fill="#bdc1c5">FIG. 02</text>
+<text x="191" y="65" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="28" font-weight="600" letter-spacing="0" fill="#f4f4f2">自检、修正与复测</text>
+<text x="1224" y="62" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="500" letter-spacing="2" fill="#bdc1c5">AE LAYOUT QC</text>
+<text x="55" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">退出码　 0  已测通过　 /　 1  发现问题　 /　 2  证据不足或输入无效</text>
+<text x="1225" y="676" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="500" letter-spacing="1" fill="#bdc1c5">02 / 02</text>
+<path d="M234 202 V257" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M390 352 H476" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M802 352 H900" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M234 445 V500" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M72 546 H62 Q54 546 54 538 V166 Q54 158 62 158 H82" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M1058 259 V204" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M896 158 H386" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M1058 445 V500" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M396 546 H488" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-soft)"/>
+<rect x="406" y="318" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="433" y="337" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">是</text>
+<rect x="242" y="459" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="269" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
+<rect x="1066" y="218" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="1093" y="237" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">是</text>
+<rect x="1066" y="459" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="1093" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
+<rect x="415" y="512" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="442" y="531" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">受阻</text>
+<rect x="559" y="133" width="166" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="642" y="151" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="600" letter-spacing="1" fill="#bdc1c5">重新检查</text>
+<rect x="84" y="114" width="300" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="234" y="154" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">读取检查报告</text>
+<text x="234" y="182" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">工程 · 像素 · 动效</text>
+<rect x="896" y="114" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="1058" y="154" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">修正并重新采集</text>
+<text x="1058" y="182" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">仅修改获准的范围</text>
+<path d="M234 259 l156 93 -156 93 -156 -93 Z" fill="#1b1d20" stroke="#93999e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+<text x="234" y="347" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#f4f4f2">证据齐全？</text>
+<text x="234" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#bdc1c5">核对范围与数量</text>
+<rect x="478" y="308" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="640" y="348" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">复看实际成片</text>
+<text x="640" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">裁切 · 遮挡 · 留读时间</text>
+<path d="M1058 259 l156 93 -156 93 -156 -93 Z" fill="#3c281e" stroke="#ff9055" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+<text x="1058" y="347" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#ff9055">发现问题？</text>
+<text x="1058" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#ff9055">数据与画面</text>
+<rect x="72" y="502" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="234" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">补采证据</text>
+<text x="234" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">核对图层映射与采样帧</text>
+<rect x="490" y="502" width="300" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="640" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">标明未测项</text>
+<text x="640" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">取证受阻时，保留原因</text>
+<rect x="908" y="502" width="300" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="1058" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">提交复核结果</text>
+<text x="1058" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">列出检查范围与改动</text>
+</svg>
