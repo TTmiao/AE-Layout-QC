@@ -1,4 +1,4 @@
-**English**　·　[简体中文](README.md)　·　[User guide](docs/guide.en.md)　·　[Offline examples](examples/README.md)
+**English**　·　[简体中文](README.md)　·　[User guide](docs/guide.en.md)　·　[Pen → AE](docs/guide.en.md#pen-desktop)　·　[Offline examples](examples/README.md)
 
 ![AE Layout QC, an exploded view of content, measurements, row frames and a grid](docs/assets/cover.png)
 
@@ -40,6 +40,16 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 Geometry and motion checks use the Python standard library. Pixel analysis, contrast checks and the full test suite need NumPy and Pillow. Run `python -m pip install -r requirements.txt` in a virtual environment.
 
+## Bring a Pen layout into AE
+
+Revise copy and row spacing in Pen while keeping entrance animation in AE. Try the [three-row stargazing example](examples/pen-demo.pen). Check whether the second label fits on one line, change a gap, then reopen the project to compare layers and keys.
+
+![Concept illustration of a Pen board, separate text and frame layers, and an AE timeline with keyframes](docs/assets/pen-bridge.png)
+
+This manual workflow supports a **fixed panel template on Windows**. Pen MCP reads a saved board. Run the locally generated JSX in AE to build editable text, shapes and optional image layers. Each revision matches node IDs and saves a separate project. Adding, deleting or reordering rows stops the update.
+
+[Run the two-revision walkthrough](docs/guide.en.md#pen-desktop) · [Follow the decision chart](docs/diagrams/pen-bridge-en.svg) · [Template limits in Chinese](references/pen.md)
+
 ## What gets checked
 
 | Check | Evidence | Typical findings |
@@ -53,7 +63,7 @@ Geometry and motion checks use the Python standard library. Pixel analysis, cont
 
 ### Use an AE project
 
-The [step-by-step guide](docs/guide.en.md) covers layer mapping, job preparation and report review. The built-in collector expects a 2D host containing panel precomps, row precomps, point text and rectangular frames. Complex parenting, 3D, paragraph text and time remapping need a separate measurement approach. The scripts diagnose issues. A designer or an agent with AE access makes approved edits and reruns the checks.
+For an existing project, the [step-by-step guide](docs/guide.en.md) covers layer mapping, job preparation and report review. The general collector expects a 2D host containing panel precomps, row precomps, point text and rectangular frames. It only collects evidence. Complex parenting, 3D, paragraph text and time remapping need a separate measurement approach. For imported Pen panels with layout parents, use the [Pen readback workflow](docs/guide.en.md#pen-desktop).
 
 > [!IMPORTANT]
 > Run the JSX produced by `measure --isolated` only in a fresh, disposable AE instance. It quits that instance when finished. Keep it away from your working session. Save generated JSX, JSON, frames and reports outside public repositories because they may contain client copy or project paths.
@@ -64,4 +74,4 @@ At handoff, the skill checks [prior cases](references/lessons.md) to distinguish
 
 - [SKILL.md](SKILL.md) defines the design conversation, editing boundaries and review steps. The [design notes](references/design.md) and [source index](references/sources.md) are in Chinese. The English guide covers the operating procedure.
 - When changing a rule, add a regression case in [scripts](scripts) and run `python -B -m unittest discover -s scripts -p "test_*.py"`.
-- Both language editions share [one diagram source](tools/build_diagrams.py). Run `python tools/build_diagrams.py` after editing, then `python tools/build_diagrams.py --check` to verify the [SVG and standalone HTML files](docs/diagrams). The cover and alignment artwork are generated illustrations, not engineering measurements.
+- The [general workflow](tools/build_diagrams.py) and [Pen workflow](tools/build_pen_diagrams.py) generators produce bilingual [SVG and standalone HTML files](docs/diagrams). Run the relevant generator after editing. Verify with `python -B tools/build_diagrams.py --check` and `python -B tools/build_pen_diagrams.py --check`. The cover, alignment and Pen artwork are generated illustrations. Use actual renders and project data for acceptance.

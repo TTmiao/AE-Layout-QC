@@ -1,0 +1,200 @@
+{
+  "version": "2.28",
+  "children": [
+    {
+      "type": "page",
+      "id": "page",
+      "name": "观测计划",
+      "children": [
+        {
+          "type": "frame",
+          "id": "NightBoard",
+          "name": "星空导览",
+          "x": 0,
+          "y": 0,
+          "width": 1040,
+          "height": 720,
+          "fill": "#111214",
+          "layout": "none",
+          "children": [
+            {
+              "type": "text",
+              "id": "NightCaption",
+              "name": "A.caption",
+              "fontFamily": "Microsoft YaHei",
+              "fontSize": 24,
+              "fontWeight": "normal",
+              "lineHeight": 1.2,
+              "fill": "#BDC1C5",
+              "content": "A   /   星图导览",
+              "x": 144,
+              "y": 74
+            },
+            {
+              "type": "frame",
+              "id": "NightPanel",
+              "name": "A.panel",
+              "x": 140,
+              "y": 130,
+              "width": 760,
+              "height": 520,
+              "layout": "none",
+              "fill": "#1B1D20",
+              "stroke": "#54585E",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 26,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "NightAccent",
+                  "name": "accent",
+                  "x": 34,
+                  "y": 36,
+                  "width": 6,
+                  "height": 36,
+                  "cornerRadius": 3,
+                  "fill": "#FF9055"
+                },
+                {
+                  "type": "text",
+                  "id": "NightTitle",
+                  "name": "title",
+                  "fontFamily": "Microsoft YaHei",
+                  "fontSize": 42,
+                  "fontWeight": "bold",
+                  "lineHeight": 1.2,
+                  "fill": "#F4F4F2",
+                  "content": "夜空观测点",
+                  "x": 56,
+                  "y": 28
+                },
+                {
+                  "type": "rectangle",
+                  "id": "NightRule",
+                  "name": "rule",
+                  "x": 32,
+                  "y": 98,
+                  "width": 696,
+                  "height": 1,
+                  "fill": "#45484C"
+                },
+                {
+                  "type": "frame",
+                  "id": "NightList",
+                  "name": "A.list",
+                  "x": 32,
+                  "y": 124,
+                  "width": 696,
+                  "layout": "vertical",
+                  "gap": 14,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "NightRow1",
+                      "name": "A.row.1",
+                      "width": 696,
+                      "height": 110,
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "padding": [
+                        0,
+                        24,
+                        0,
+                        24
+                      ],
+                      "fill": "#25282D",
+                      "stroke": "#45484C",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "cornerRadius": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NightLabel1",
+                          "name": "product",
+                          "fontFamily": "Microsoft YaHei",
+                          "fontSize": 32,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.2,
+                          "fill": "#F4F4F2",
+                          "content": "星云巡天台（东区）"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NightRow2",
+                      "name": "A.row.2",
+                      "width": 696,
+                      "height": 110,
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "padding": [
+                        0,
+                        24,
+                        0,
+                        24
+                      ],
+                      "fill": "#25282D",
+                      "stroke": "#45484C",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "cornerRadius": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NightLabel2",
+                          "name": "product",
+                          "fontFamily": "Microsoft YaHei",
+                          "fontSize": 32,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.2,
+                          "fill": "#F4F4F2",
+                          "content": "星光观测站\n（北区）"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "NightRow3",
+                      "name": "A.row.3",
+                      "width": 696,
+                      "height": 110,
+                      "layout": "horizontal",
+                      "alignItems": "center",
+                      "padding": [
+                        0,
+                        24,
+                        0,
+                        24
+                      ],
+                      "fill": "#25282D",
+                      "stroke": "#45484C",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "cornerRadius": 14,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "NightLabel3",
+                          "name": "product",
+                          "fontFamily": "Microsoft YaHei",
+                          "fontSize": 32,
+                          "fontWeight": "normal",
+                          "lineHeight": 1.2,
+                          "fill": "#F4F4F2",
+                          "content": "星轨监测站（西区）"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

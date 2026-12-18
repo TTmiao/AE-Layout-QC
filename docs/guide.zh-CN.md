@@ -1,6 +1,6 @@
 # 用 AE 排版自检检查第一张信息板
 
-[English](guide.en.md) · [返回首页](../README.md)
+[English](guide.en.md) · [返回首页](../README.md) · [在 Pen 排版后导入 AE](#pen-desktop)
 
 ## 先告诉 Codex 你要做什么
 
@@ -10,7 +10,7 @@
 
 > $ae-layout-qc 只读检查已打开工程的 Info Host 合成。只查带图版，允许在本次检查目录导出卡片 PNG。先核最密的一板，再查同类。列出问题位置和缺测项，不改工程。
 
-有截图就能讨论层级、留白和阅读顺序。要验证真实字号、图层位置和关键帧，需要工程数据。要实际修订，请指定可编辑的工作副本、允许修改的范围和需要保持的内容。脚本负责检查，能操作 AE 的智能体或制作者负责修改。
+有截图就能讨论层级、留白和阅读顺序。要验证真实字号、图层位置和关键帧，需要工程数据。要实际修订，请指定可编辑的工作副本、允许修改的范围和需要保持的内容。通用采集器只取证。要从 Pen 创建图层并更新排版，请直接看 [Pen Desktop](#pen-desktop)。
 
 ## 先看怎样算居中
 
@@ -134,3 +134,121 @@ python -B -X utf8 "$s\run_qc.py" $inputFile --png-dir $run --out "$run\report.js
 - 没结果时先看 `collect-error.txt` 或 `measure-error.txt`、AE 弹窗、脚本写入权限和工程路径。启动命令返回不代表导出完成，不重复排队。
 - 少板或少行时核对底板名、形状组索引、启用状态和稳态时间，不要用漏采的数量改写目标值。
 - PNG 分不出行框时核对透明通道、有效行数和样式阈值。完全不透明、纹理干扰或复杂遮罩要看分层定帧和最终总合成，不能靠放宽容差获得通过。
+
+## Pen Desktop
+
+**用同一张星图做两次导入。** 首次导入看第二行有没有多余换行，第二次改稿看 AE 里改过名字的动画层和关键帧是否还在。这里用专用的 Pen 脚本，无需前面的 `config.json` 或 `measure --isolated`。
+
+![从 Pen 采集、字形测宽到 AE 导入、改稿和重开复检的分支流程](diagrams/pen-bridge-zh-cn.svg)
+
+[离线查看流程图](diagrams/pen-bridge-zh-cn.html) · [打开样例源文件](../examples/pen-demo.pen) · [查看模板结构与限制](../references/pen.md)
+
+### 1. 准备工作副本
+
+本例环境为 Windows、Pen Desktop 2.0.5、After Effects 27.0 和 Python 3.9+。确认两端能用微软雅黑常规和粗体。AE 需要支持 ExtendScript 并允许脚本写文件。先启动 Pen 桌面客户端，准备独立的空白 AE 实例。
+
+在仓库外新建一个本地可写的空目录，避开网络盘和目录链接。用 PowerShell 打开仓库根目录，激活自己的 Python 虚拟环境。运行以下命令时输入刚建好的目录路径，不加引号。后面继续用同一窗口。依赖已装好可跳过最后一行。
+
+```powershell
+$run = (Resolve-Path -LiteralPath (Read-Host '输入仓库外的空目录路径') -ErrorAction Stop).Path
+if (($run + '\').StartsWith(((Get-Location).Path + '\'), [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Choose a folder outside the repository'
+}
+if (Get-ChildItem -LiteralPath $run -Force -ErrorAction Stop) { throw 'Choose an empty folder' }
+Copy-Item -LiteralPath 'examples/pen-demo.pen' -Destination $run -ErrorAction Stop
+python -B -m pip install -r requirements.txt
+```
+
+### 2. 采集 V01，生成导入脚本
+
+在 Pen 中打开 **`$run` 里的 `pen-demo.pen`**，确认画板“星空导览”有三行，第二行“星光观测站”和“（北区）”分开显示。保存。采集期间先别改稿。
+
+```powershell
+python -B scripts/pen_capture.py "$run/pen-demo.pen" V01 --board NightBoard
+if ($LASTEXITCODE -ne 0) { throw 'Pen capture failed' }
+python -B scripts/pen_bridge.py prepare "$run/核验/V01_layout.json"
+```
+
+- `--board NightBoard` 指定画板 ID。单画板可省略，多画板要指定。若 Pen 安装位置不同，在采集命令末尾追加 `--server` 和本机官方 Pen MCP 可执行文件的完整路径，用引号括起路径。
+- 打开 `$run/核验/V01_Pen.png`，核对 1× 参考图。旁边的 `V01_layout.json` 记录节点和实际边界。成功后应在 `$run` 看到 `Pen_V01.jsx`。
+- 默认按原样式实测合行后的字形。要保留作者指定的断行，在**首次执行这条 `prepare` 命令时**追加 `--keep NightLabel2`。它指向文字节点，后续使用 `--previous` 同步时，同一文字 ID 会继承指定的断行。下面按默认合行演示。
+
+### 3. 在 AE 中建立可编辑图层
+
+确认 `prepare` 成功，检查本机生成的 JSX 和其中的画板数据。**只运行本机从可信输入生成并核对过的脚本。** 在独立 AE 实例中确认当前工程全新、未命名、无项目项、无未保存修改。选择 **文件 → 脚本 → 运行脚本文件**，选 `$run/Pen_V01.jsx`。
+
+工程自动另存为 `$run/Pen_V01.aep`。等 `核验/V01_status.txt` 出现 `DONE V01`，确认 `V01_AE.json` 和 `V01_AE.png` 都可以完整打开。定帧写入可能稍后完成。
+
+核对三处。打开第二行预合成，查看“产品名称”是原生文字层。按默认设置，“星光观测站（北区）”应合成一行，保持原字号并垂直居中。回到信息板合成，逐行查看入场位移和透明度关键帧。静态定位在父层，入场动画在子层。Pen 原稿保持原断行，两张图在这里允许有差异。
+
+### 4. 重新打开 V01 后验收
+
+先生成复查脚本。
+
+```powershell
+python -B scripts/pen_bridge.py readback "$run/核验/V01_layout.json"
+```
+
+关闭已保存的测试工程，重新打开 `$run/Pen_V01.aep`，不要改动。用相同菜单运行 `$run/Pen_V01_reopen.jsx`。等 `核验/V01_reopen.json` 和 `V01_reopen.png` 都写完，再运行下条命令。
+
+```powershell
+python -B scripts/pen_bridge.py check "$run/核验/V01_layout.json"
+```
+
+确认检查通过，再将重开定帧与 AE 初次定帧对照，播放完整入场。命令失败、图像未生成或有缺测时，先查下方的故障表。
+
+### 5. 修改文案，验证动效保留
+
+1. V01 验收通过后，在 AE 信息板合成中选中第二行带位置和透明度关键帧的预合成图层。把**这一层**改名为 `My entrance`，保存 V01。不要改层注释、父级或预合成结构。
+2. 在 Pen 的同一工作副本中将第一行“星云巡天台（东区）”改为“星云巡天台（南区）”，保存。也可将 `A.list` 的 `gap` 从 14 改为 16。直接改原节点，避免重建节点导致 ID 变化。
+3. 执行以下两条命令，确认输出 `Pen_V02.jsx`。
+
+```powershell
+python -B scripts/pen_capture.py "$run/pen-demo.pen" V02 --board NightBoard
+if ($LASTEXITCODE -ne 0) { throw 'Pen capture failed' }
+python -B scripts/pen_bridge.py prepare "$run/核验/V02_layout.json" --previous V01
+```
+
+在 AE 中打开已保存且没有待保存编辑的 **`Pen_V01.aep`**，运行 **`Pen_V02.jsx`**。核对自动另存的新工程 `Pen_V02.aep`，等 `核验/V02_AE.json`、`V02_AE.png` 和成功状态就绪。再生成复查脚本。
+
+```powershell
+python -B scripts/pen_bridge.py readback "$run/核验/V02_layout.json"
+```
+
+关闭并重新打开 `Pen_V02.aep`，运行 `Pen_V02_reopen.jsx`，等 `核验/V02_reopen.json` 和 `V02_reopen.png` 写完。
+
+```powershell
+python -B scripts/pen_bridge.py check "$run/核验/V02_layout.json"
+```
+
+看第一行的“南区”是否生效，第二行是否仍叫 `My entrance`。如果只将间隙增加 2 px，第三行的静态位置应下移 4 px。对照两版的局部动画关键帧和实际播放效果，避免把整行位置的合理变化当成动画漂移。
+
+#### 两次实测画面对照
+
+| Pen 原稿 · V01 | AE 改稿重开 · V02 |
+| --- | --- |
+| ![东区，第二行的北区另起一行](assets/pen-before.png) | ![南区，第二行的北区合回同一行](assets/pen-after.png) |
+
+示例中，第二行合并后的字形宽约 266.39 px，可用宽度为 648 px。字号不变，AE 把“（北区）”接回产品名。第一行的地区变化来自 Pen 改稿。
+
+#### 可选步骤 · 另存修订后的 Pen 稿
+
+默认演示中，若 V02 的 `check` 通过且 `merged` 有记录，保持采集时的原文件不变，执行以下命令。
+
+```powershell
+python -B scripts/pen_bridge.py repair "$run/核验/V02_layout.json" --file "$run/pen-demo.pen"
+```
+
+打开同目录新生成的 `pen-demo-V02-reflow.pen`。它只移除已验证可合行的换行符。以新文件名采集 V03，使用 `--previous V02` 再走一次导入、重开和检查。原稿已变化时，先重新采集并验收。旧版带图快照若缺少素材摘要，请先重新采集原版。替换图片即使同名也会产生冲突，请把旧版素材留在原处，另建目录建立新版。若执行中断，关闭未保存的测试副本，重新打开上次通过验收的工程，保留原文件。
+
+### 6. Pen 流程故障排查
+
+| 现象 | 处理 |
+| --- | --- |
+| 采集超时或画板不一致 | 确认 Pen 客户端已打开本次副本，先保存，再核对 MCP 路径、画板 ID 与字体。 |
+| 提示断行含义不明或字形放不下 | 对照原稿恢复英文词间空格。指定断行用 `--keep` 和文字 ID。核对字体、字号和右边距，放不下时回 Pen 调整版面。 |
+| 找不到工程、缺少定帧或 AE 报错 | 查 `核验` 里的本版 `_status.txt` 或 `_reopen_status.txt`。核对当前 AE 工程、保存状态、字体和写入权限，等 PNG 完成后再检查。 |
+| 同名文件已存在，或上次执行中断 | 保留前次输出，使用未占用的版本号重新采集和生成，后续命令同步替换编号。`--previous` 仍指向最近一次通过验收的旧版。 |
+| 节点或层级冲突 | 停止同步并保留旧工程。恢复原 ID、顺序和层级，或在全新目录按首次导入重建，再单独处理动效。 |
+
+范围限于模板中的 A 板和可选 B 板，每板 1 至 6 行。示例为纯文字板，带图板需按模板放置本地 PNG。流程由你逐次运行，未覆盖后台实时同步、任意 AE 工程、增删重排或源文本动画。测试目录包含文案、图像和可执行脚本，请留在公开仓库外。

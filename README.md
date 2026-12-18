@@ -1,4 +1,4 @@
-[English](README.en.md)　·　**简体中文**　·　[使用手册](docs/guide.zh-CN.md)　·　[离线样例](examples/README.md)
+[English](README.en.md)　·　**简体中文**　·　[使用手册](docs/guide.zh-CN.md)　·　[Pen → AE](docs/guide.zh-CN.md#pen-desktop)　·　[离线样例](examples/README.md)
 
 ![AE Layout QC · 图文、尺寸、行框和网格四层分解示意](docs/assets/cover.png)
 
@@ -40,6 +40,16 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 几何、动效检查只用 Python 标准库。像素、对比度检查和全部测试还需要 NumPy 和 Pillow。建议在自己的虚拟环境中运行 `python -m pip install -r requirements.txt`。
 
+## 从 Pen 分层导入 AE
+
+在 Pen 里改文案和行间距，AE 里保留已经调好的入场动效。用[三行星图样例](examples/pen-demo.pen)走一遍，先看第二行能否合成一行，再改一处间距，重开工程核对图层和关键帧。
+
+![概念示意图。左侧为 Pen 画板，中间拆分文字与底框，右侧为 AE 动画关键帧](docs/assets/pen-bridge.png)
+
+这条流程适用于 **Windows 上的固定信息板模板**。Pen MCP 读取已保存的画板。你在 AE 运行本机生成的 JSX，得到可编辑文字、形状及可选的独立图片层。后续按节点 ID 更新同结构副本。需要手动触发，增删或重排行时会停止同步。
+
+[按步骤完成导入和改稿](docs/guide.zh-CN.md#pen-desktop) · [查看分支流程图](docs/diagrams/pen-bridge-zh-cn.svg) · [模板与限制](references/pen.md)
+
 ## 交付前查什么
 
 | 检查层 | 依据 | 能发现的问题 |
@@ -53,7 +63,7 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 ### 在真实工程中使用
 
-按[从图层映射到复检的操作手册](docs/guide.zh-CN.md)准备独立检查目录。内置采集器面向二维的「宿主 → 信息板 → 行 → 点文本与矩形框」。复杂父级、3D、段落文本和时间重映射需要另行取证。脚本负责诊断，实际修正由制作者或能操作 AE 的智能体在授权范围内完成。
+检查既有工程时，按[从图层映射到复检的操作手册](docs/guide.zh-CN.md)准备独立目录。通用采集器面向二维的「宿主 → 信息板 → 行 → 点文本与矩形框」。复杂父级、3D、段落文本和时间重映射需要另行取证。采集器只做诊断。由 Pen 导入并带定位父层的样例请走 [Pen 专用复检](docs/guide.zh-CN.md#pen-desktop)。
 
 > [!IMPORTANT]
 > `measure --isolated` 生成的脚本只交给新建、可丢弃的独立 AE 实例，测完会退出该实例。请勿在工作实例运行。生成的 JSX、JSON、定帧和报告可能包含工程路径与客户内容，放在公开仓库以外。
@@ -64,4 +74,4 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 - [SKILL.md](SKILL.md) 决定首轮沟通、执行边界与验收步骤。[设计方法](references/design.md) 和 [参考资料](references/sources.md) 说明取舍依据。
 - 调整检查规则时，在 [scripts](scripts) 补一个能复现问题的测试，运行 `python -B -m unittest discover -s scripts -p "test_*.py"`。
-- 两种语言的图解共用 [Python 图源](tools/build_diagrams.py)。修改后运行 `python tools/build_diagrams.py`，再用 `python tools/build_diagrams.py --check` 确认 [SVG 和独立 HTML](docs/diagrams) 可复现。封面和字形示意图为生成式插图，不能作为工程测量依据。
+- [通用流程图](tools/build_diagrams.py)和 [Pen 流程图](tools/build_pen_diagrams.py)各自生成双语 [SVG 和独立 HTML](docs/diagrams)。改图后运行对应脚本，分别用 `python -B tools/build_diagrams.py --check` 和 `python -B tools/build_pen_diagrams.py --check` 核对。封面、字形和 Pen 分层概念图为生成式插图。验收以工程数据及实际渲染为准。
