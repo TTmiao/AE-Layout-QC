@@ -69,13 +69,21 @@ class ReviewTests(unittest.TestCase):
     def test_staged_png_only(self):
         name = "docs/assets/pen-bridge.png"
         self.assertEqual(check_asset(name, png())["status"], "review")
-        for other in ("docs/assets/other.png", "docs/assets/cover.png", "docs/assets/pen-bridge.PNG"):
+        for other in ("docs/assets/other.png", "docs/assets/cover-alt.png", "docs/assets/pen-bridge.PNG"):
             self.assertEqual(check_asset(other, png())["status"], "blocked")
         for data in (b"not PNG", png()[:-1], png() + b"payload", png()[:-5] + b"X" * 5,
                      png(chunk(b"tEXt", b"Author\0example")), png(chunk(b"eXIf", b"hidden")),
                      png(chunk(b"iTXt", b"metadata")), png(chunk(b"iCCP", b"profile"))):
             self.assertEqual(check_asset(name, data)["status"], "blocked")
         self.assertEqual(check_asset(name, png(), "120000")["status"], "blocked")
+
+    def test_cover_is_plain_8_bit_png(self):
+        name = "docs/assets/cover.png"
+        self.assertEqual(check_asset(name, png())["status"], "review")
+        cred = png(chunk(b"caBX", b"synthetic"))
+        with patch.object(tool, "ILLUSTRATION_SHA256", hashlib.sha256(cred).hexdigest()):
+            for data in (cred, png(depth=16), png(chunk(b"sRGB", b"\0")), png(chunk(b"tEXt", b"Author\0example"))):
+                self.assertEqual(check_asset(name, data)["status"], "blocked")
 
     def test_pen_renders_are_metadata_free(self):
         cred = png(chunk(b"caBX", b"synthetic"))
