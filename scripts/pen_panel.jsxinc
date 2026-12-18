@@ -1,133 +1,198 @@
-// Generate PenSync.jsx with pen_shortcut.py panel. Windows ScriptUI.
+// Vector buttons are drawn in ScriptUI. No network, icon font or auxiliary image files.
 (function (host) {
-    var cfg = __PEN_PANEL__;
-    var docked = host instanceof Panel;
-    var win = docked ? host : new Window("palette", "Pen  /  AE Layout QC", undefined, {resizeable: true});
-    win.orientation = "column";
-    win.alignChildren = ["fill", "top"];
-    win.margins = 14;
-    win.spacing = 10;
-    function line() {
-        var g = win.add("group");
-        g.orientation = "row";
-        g.alignChildren = ["left", "center"];
-        return g;
+    var cfg=__PEN_PANEL__, docked=host instanceof Panel;
+    var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
+    var ink=[.93,.94,.96],sub=[.68,.72,.77],surface=[.195,.205,.225],dark=[.127,.134,.15];
+    var brand=[.63,.92,.83],active=[.73,.98,.89],warning=[1,.65,.45];
+    var icons={
+        pen:[[10,1,17,8,11,18,3,17,2,9,10,1],[3,17,9,11],[9,11,8,9,10,8,11,10,9,11]],
+        folder:[[2,15,2,4,8,4,10,6,18,6,18,9],[2,16,5,9,19,9,16,16,2,16]],
+        send:[[2,10,17,10],[11,4,17,10,11,16]],
+        diff:[[3,3,3,16,8,16],[7,6,16,6,16,17,7,17,7,6],[9,10,14,10],[9,13,13,13]],
+        open:[[9,4,3,4,3,17,16,17,16,11],[10,3,17,3,17,10],[17,3,8,12]],
+        undo:[[2,3,2,9,8,9],[2,9,4,5,8,3,12,3,16,6,17,10,16,14,13,17,7,17]],
+        layers:[[1,6,10,2,19,6,10,10,1,6],[1,10,10,14,19,10],[1,14,10,18,19,14]],
+        check:[[3,10,8,15,17,5]]
+    };
+    function color(control, rgb, back) {
+        var g=control.graphics;
+        if(back)g.backgroundColor=g.newBrush(g.BrushType.SOLID_COLOR,rgb);
+        else g.foregroundColor=g.newPen(g.PenType.SOLID_COLOR,rgb,1);
     }
-    function field(group, value, width) {
-        var entry = group.add("edittext", undefined, value);
-        entry.characters = width;
-        entry.alignment = ["fill", "center"];
-        return entry;
+    function group(parent,vertical,gap) {
+        var x=parent.add("group");
+        x.orientation=vertical?"column":"row";
+        x.alignment=["fill","top"]; x.spacing=gap==null?8:gap; x.margins=0;
+        x.alignChildren=vertical?["fill","top"]:["left","center"];
+        return x;
     }
-    win.add("statictext", undefined, "PEN    /    AE     ·     信息板同步");
-    var paths = line();
-    var doc = field(paths, cfg.file, 28);
-    var choose = paths.add("button", undefined, "选择稿件");
-    var boardLine = line();
-    boardLine.add("statictext", undefined, "画板 ID");
-    var board = field(boardLine, cfg.board, 18);
-    board.helpTip = "多画板文档必填。单画板可以留空。";
-    var timing = line();
-    var mode = timing.add("dropdownlist", undefined, ["智能重排", "锁定时间", "手动控制"]);
-    mode.selection = cfg.mode;
-    mode.alignment = ["fill", "center"];
-    timing.add("statictext", undefined, "入场");
-    var seconds = field(timing, String(cfg.duration), 4);
-    timing.add("statictext", undefined, "秒");
-    var note = win.add("statictext", undefined, "");
-    var go = win.add("button", undefined, "同步到 AE");
-    go.preferredSize.height = 36;
-    var buttons = line();
-    var inspect = buttons.add("button", undefined, "版本与差异");
-    var back = buttons.add("button", undefined, "回退上一版");
-    var summary = win.add("edittext", undefined, "先保存两端改动。首次同步请使用空工程。",
-                          {multiline: true, readonly: true, scrolling: true});
-    summary.preferredSize = [320, 94];
-    summary.alignment = ["fill", "fill"];
-    var watch = "PenQCWait_" + new Date().getTime() + "_" + Math.floor(Math.random() * 1000000);
-    var task = null;
+    function label(parent,caption,rgb,flex) {
+        var x=parent.add("statictext",undefined,caption);
+        color(x,rgb||ink,false);
+        if(flex)x.alignment=["fill","center"];
+        return x;
+    }
+    function drawIcon(g,key,x,y,fg) {
+        var lines=icons[key],pen=g.newPen(g.PenType.SOLID_COLOR,fg,1.45);
+        for(var i=0;i<lines.length;i++){
+            var a=lines[i]; g.newPath(); g.moveTo(x+a[0],y+a[1]);
+            for(var j=2;j<a.length;j+=2)g.lineTo(x+a[j],y+a[j+1]);
+            g.strokePath(pen);
+        }
+    }
+    function button(parent,icon,text,help,primary) {
+        var x=parent.add("button",undefined,text),over=false;
+        x.helpTip=help; x.preferredSize=[text?94:38,primary?40:32];
+        x.minimumSize=[text?76:38,primary?40:32];
+        if(text)x.alignment=["fill","center"];else x.maximumSize.width=38;
+        x.onDraw=function(){
+            var g=this.graphics, w=this.size[0], h=this.size[1];
+            var bg=primary?(over?active:brand):(over?[.26,.28,.31]:surface);
+            var fg=primary?[.065,.15,.14]:ink;
+            if(!this.enabled||working){bg=surface;fg=[.49,.52,.55];}
+            var sz=g.measureString(text,g.font),start=Math.round((w-(text?28+sz[0]:20))/2);
+            g.newPath();g.rectPath(0,0,w,h);g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR,bg));
+            drawIcon(g,icon,start,Math.floor((h-20)/2),fg);
+            if(text)g.drawString(text,g.newPen(g.PenType.SOLID_COLOR,fg,1),start+28,
+                                 Math.round((h-sz[1])/2),g.font);
+        };
+        x.addEventListener("mouseover",function(){over=true; x.notify("onDraw");});
+        x.addEventListener("mouseout",function(){over=false; x.notify("onDraw");});
+        return x;
+    }
+    function field(g,initial,width) {
+        var x=g.add("edittext",undefined,initial);
+        x.characters=width;x.preferredSize.height=28;x.alignment=["fill","center"];
+        return x;
+    }
+    var working=false;
+    win.orientation="column";win.margins=16;win.spacing=12;win.alignChildren=["fill","top"];
+    win.minimumSize=[342,430];
+    if(!docked)color(win,dark,true);
+    var top=group(win,false,10);
+    var mark=top.add("group"); mark.preferredSize=[30,30];
+    mark.onDraw=function(){drawIcon(this.graphics,"pen",4,5,brand);};
+    var heading=label(top,"PEN    /    AE",ink,true);
+    try {heading.graphics.font=ScriptUI.newFont("Segoe UI","BOLD",16);}catch(ignore){}
+    label(top,"LAYOUT QC    0.4",sub);
+    var inputs=group(win,true,7);
+    var pick=group(inputs,false);
+    var sourceTitle=label(pick,"排版稿",sub,true);sourceTitle.characters=19;
+    var type=pick.add("dropdownlist",undefined,["自由画板","信息板模板"]);
+    type.preferredSize.width=138;type.selection=cfg.mode===3?0:1;
+    var paths=group(inputs,false);
+    var doc=field(paths,cfg.file,23);
+    doc.helpTip=cfg.file||"保存 Pen 后选择本地 .pen 文档";
+    var choose=button(paths,"folder","","选择 Pen 设计稿");
+    var ids=group(inputs,false);
+    label(ids,"画板 ID",sub);var board=field(ids,cfg.board,16);
+    board.helpTip="单个画板可留空，多个画板请填写顶层 Frame ID";
+    var settings=group(inputs,true,0);settings.orientation="stack";
+    var timing=group(settings,false),mode=timing.add("dropdownlist",undefined,["智能重排","锁定时间","新行静止"]);
+    mode.selection=cfg.mode===3?0:cfg.mode;
+    mode.alignment=["fill","center"];label(timing,"入场",sub);
+    var seconds=field(timing,String(cfg.duration),4); seconds.maximumSize.width=62;label(timing,"秒",sub);
+    var explainer=group(settings,false);
+    label(explainer,"保留关键帧   ·   可编辑文字   ·   另存版本",brand,true);
+    var note=label(inputs,"",sub);note.minimumSize.width=260;
+    var buttons=group(win,false,6);
+    var inspect=button(buttons,"diff","差异","查看相对当前验收版的增删和改动");
+    var show=button(buttons,"open","打开","在空工程中打开当前已验收的 AE 版本");
+    var back=button(buttons,"undo","回退","回到前一个验收版本，保留 Pen 原稿");
+    var actions=group(win,true,6);
+    var go=button(actions,"send","同步到 AE","保留现有动画，另存并重开复检",true);
+    var lower=group(win,false);var state=label(lower,"就绪",brand,true);
+    var destination=label(lower,"",sub);destination.characters=25;
+    var summary=win.add("edittext",undefined,"请先保存两端。首次导入请使用空工程。",
+                        {multiline:true,readonly:true,scrolling:true});
+    summary.preferredSize=[316,98];summary.minimumSize=[220,78];summary.alignment=["fill","fill"];
+    var watch="PenQCWait_"+new Date().getTime()+"_"+Math.floor(Math.random()*100000);
+    var task=null;
     function describe() {
-        var m = mode.selection.index;
-        note.text = ["按新顺序整体平移入场。", "保留原时间，新行套用模板。", "保留原时间，新行静止。"][m];
-        seconds.enabled = (m !== 2);
+        var canvas=type.selection.index===0;
+        var current=trim(doc.text),briefName=current?File.decode(File(current).name):"选择排版稿";
+        sourceTitle.text=briefName.length>22?briefName.slice(0,9)+"…"+briefName.slice(-11):briefName;
+        sourceTitle.helpTip=current;timing.visible=!canvas;explainer.visible=canvas;
+        mode.enabled=!canvas;seconds.enabled=!canvas && mode.selection.index!==2;
+        note.text=canvas?"自由画板保留入场时刻，时长由 AE 控制。":
+            ["按阅读顺序移动时间。","已有行保留时间，新行套用模板。","新增行不设入场动画。"][mode.selection.index];
+        destination.text=app.project.file?File.decode(app.project.file.name):"AE   /   空工程";
+        destination.helpTip=app.project.file?app.project.file.fsName:"";
     }
-    mode.onChange = describe;
+    doc.onChange=type.onChange=mode.onChange=describe;
     describe();
-    function busy(value) {
-        paths.enabled = boardLine.enabled = timing.enabled = buttons.enabled = go.enabled = !value;
+    function busy(value){
+        working=value;inputs.enabled=buttons.enabled=actions.enabled=!value;
     }
-    function stop() {
-        if (task !== null) { app.cancelTask(task); task = null; }
-        delete $.global[watch];
-        busy(false);
+    function stop(){
+        if(task!==null){app.cancelTask(task);task=null;}
+        delete $.global[watch]; busy(false);describe();
     }
-    function monitor(ticket) {
-        var result = new File(cfg.cache + "/" + ticket + ".txt");
-        var start = new Date().getTime();
-        $.global[watch] = function () {
-            if (result.exists) {
-                result.encoding = "UTF-8";
-                if (!result.open("r")) { return; }
-                try { summary.text = result.read(); }
-                finally { result.close(); stop(); }
+    function report(text,problem){
+        state.text=problem?"需处理":"完成";
+        color(state,problem?warning:brand,false);summary.text=text;
+    }
+    function monitor(ticket){
+        var result=new File(cfg.cache+"/"+ticket+".txt"),start=new Date().getTime();
+        $.global[watch]=function(){
+            if(result.exists){
+                result.encoding="UTF-8";
+                if(!result.open("r"))return;
+                try{var msg=result.read();report(msg,msg.indexOf("未完成")>=0);}
+                finally{result.close();stop();}
                 result.remove();
-            } else if (new Date().getTime() - start > 360000) {
-                stop();
-                summary.text = "等待超时。请先核对当前 AE 工程及版本，再决定是否重试。";
+            }else if(new Date().getTime()-start>360000){
+                stop();report("等待超时，请核对 AE 当前工程和结果。",true);
             }
         };
-        task = app.scheduleTask("$.global." + watch + "()", 600, true);
+        task=app.scheduleTask("$.global."+watch+"()",500,true);
     }
     function encode(text) {
-        var hex = "";
-        for (var i = 0; i < text.length; i++) {
-            hex += ("0000" + text.charCodeAt(i).toString(16)).slice(-4);
-        }
+        var hex="";
+        for(var i=0;i<text.length;i++)hex+=("0000"+text.charCodeAt(i).toString(16)).slice(-4);
         return hex;
     }
-    function trim(value) { return value.replace(/^\s+|\s+$/g, ""); }
+    function trim(value){return value.replace(/^\s+|\s+$/g,"");}
     function request(action) {
-        var source = trim(doc.text), id = trim(board.text), value = trim(seconds.text);
-        if (!/\.pen$/i.test(source) || !new File(source).exists) {
-            summary.text = "请选择已保存的本地 .pen 文档。"; return;
+        if(working)return;
+        var source=trim(doc.text),id=trim(board.text),value=trim(seconds.text),canvas=type.selection.index===0;
+        if(!/\.pen$/i.test(source)||!File(source).exists){report("请选择已保存的本地 .pen 文档。",true);return;}
+        if(!/^[A-Za-z0-9_-]{0,128}$/.test(id)){report("请检查顶层画板 ID。",true);return;}
+        if(canvas||mode.selection.index===2||action!=="sync")value=String(cfg.duration);
+        if(!/^\d+(\.\d+)?$/.test(value)||Number(value)<1||Number(value)>3){
+            report("信息板入场时长应在 1 至 3 秒。",true);return;
         }
-        if (!/^[A-Za-z0-9_-]{0,128}$/.test(id)) {
-            summary.text = "请填写画板节点 ID，单画板可留空。"; return;
-        }
-        if (mode.selection.index === 2 || action !== "sync") { value = String(cfg.duration); }
-        if (!/^\d+(\.\d+)?$/.test(value) || Number(value) < 1 || Number(value) > 3) {
-            summary.text = "入场时长应在 1 到 3 秒之间。"; return;
-        }
-        if (action === "rollback" && !confirm("打开上一个已验收的 AE 工程？Pen 原稿会保留。")) { return; }
-        var payload = encode([action, source, id, ["smart", "locked", "manual"][mode.selection.index], value].join("\n"));
-        if (payload.length > 6400) { summary.text = "本地文件路径过长。"; return; }
-        busy(true);
-        summary.text = "正在处理，请稍候…";
-        try {
-            // Only trusted install paths and hex digits enter this fixed command.
-            var cmd = '"' + cfg.python + '" -I -B "' + cfg.helper + '" launch ' + payload;
-            var reply = system.callSystem(cmd);
-            var key = /PENQC_([a-f0-9]{32})/.exec(reply);
-            if (!key) { throw Error("请检查 Python 路径、脚本位置及 AE 脚本读写权限。"); }
+        if(action==="rollback"&&!confirm("打开上一版 AE 工程？将保留 Pen 原稿。"))return;
+        var option=canvas?"canvas":["smart","locked","manual"][mode.selection.index];
+        var payload=encode([action,source,id,option,value].join("\n"));
+        if(payload.length>6400){report("本地文件路径过长。",true);return;}
+        busy(true);state.text="处理中";color(state,brand,false);
+        summary.text="正在检查稿件与工程，请保持两端打开。";
+        try{
+            var runner="import runpy;runpy.run_path(bytes.fromhex('"+cfg.helper+"').decode('utf8'),run_name='__main__')";
+            var cmd='"'+cfg.python+'" -I -B -c "'+runner+'" launch '+payload;
+            var reply=system.callSystem(cmd),key=/PENQC_([a-f0-9]{32})/.exec(reply);
+            if(!key)throw Error("请检查 Python 路径和 AE 脚本读写权限。");
             monitor(key[1]);
-        } catch (e) {
-            stop();
-            summary.text = String(e);
-        }
+        }catch(e){stop();report(String(e),true);}
     }
-    choose.onClick = function () {
-        var picked = File.openDialog("选择排版稿", "*.pen");
-        if (picked) {
-            if (doc.text !== picked.fsName) { board.text = ""; }
-            doc.text = picked.fsName;
-            summary.text = "多画板请指定 ID。建议先查看版本与差异。";
+    choose.onClick=function(){
+        var picked=File.openDialog("选择排版稿","*.pen");
+        if(picked){
+            if(doc.text!==picked.fsName)board.text="";
+            doc.helpTip=doc.text=picked.fsName;
+            summary.text="多画板请指定画板 ID，推荐先查看差异。";describe();
         }
     };
-    go.onClick = function () { request("sync"); };
-    inspect.onClick = function () { request("diff"); };
-    back.onClick = function () { request("rollback"); };
-    win.onClose = function () { stop(); };
-    win.onResizing = win.onResize = function () { this.layout.resize(); };
+    inspect.onClick=function(){request("diff");};
+    show.onClick=function(){request("open");};
+    back.onClick=function(){request("rollback");};
+    go.onClick=function(){request("sync");};
+    win.onClose=function(){stop();};
+    win.onResizing=win.onResize=function(){this.layout.resize();};
     win.layout.layout(true);
-    if (!docked) { win.center(); win.show(); }
+    if(!docked){
+        if($.global.PenQCStudio && $.global.PenQCStudio.visible)$.global.PenQCStudio.close();
+        $.global.PenQCStudio=win;win.center();win.show();
+    }
 })(this);

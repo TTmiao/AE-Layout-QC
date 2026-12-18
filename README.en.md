@@ -42,6 +42,16 @@ Geometry and motion checks use the Python standard library. Pixel analysis, cont
 
 ## Sync a Pen layout to AE in one click
 
+### Free canvas · v0.4.0
+
+Move a headline across the poster, increase its type size from 80 to 96 and replace an image. The native AE title remains editable and keeps its 0.8 second entrance curve. Use the icon panel to review changes, open a verified AEP, sync or roll back. Supports plain text, basic shapes, groups and standalone images. Check the guide for limitations.
+
+[Install and try the two posters](references/studio.md#english) · [Demo and release](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.4.0) · [Offline diagram](docs/diagrams/studio-en.html)
+
+![Update the layout separately from motion and reopen the AEP before advancing](docs/diagrams/studio-en.svg)
+
+### Information panel template
+
 Save your Pen document. Click **同步到 AE** in the AE panel or start the temporary shortcut and press **Ctrl+Alt+F9** in Pen. With the [three-row stargazing example](examples/pen-demo.pen), remove a row, swap the others and restore the original. Text stays editable and each entrance curve follows its row.
 
 ![Concept illustration of a Pen board, separate text and frame layers, and an AE timeline with keyframes](docs/assets/pen-bridge.png)

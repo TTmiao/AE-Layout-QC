@@ -106,6 +106,13 @@ class ReviewTests(unittest.TestCase):
             changed = png(chunk(b"sRGB", b"\0") + cred)
             self.assertEqual(check_asset(name, changed)["status"], "blocked")
 
+    def test_studio_figures_are_static_and_local(self):
+        clean = b'<svg xmlns="http://www.w3.org/2000/svg"><title>Flow</title></svg>'
+        name = "docs/diagrams/studio-en.svg"
+        self.assertEqual(check_asset(name, clean)["status"], "review")
+        self.assertEqual(check_asset(name, clean.replace(b"<title>", b"<script/><title>"))["status"], "blocked")
+        self.assertEqual(check_asset("docs/diagrams/unknown-en.svg", clean)["status"], "blocked")
+
     def test_self_contained_diagrams(self):
         def svg(body):
             return b'<svg xmlns="http://www.w3.org/2000/svg">' + body + b'</svg>'

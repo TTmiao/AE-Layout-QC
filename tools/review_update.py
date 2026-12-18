@@ -21,8 +21,9 @@ PNGS = {PNG, "docs/assets/pen-before.png", "docs/assets/pen-after.png", "docs/as
 # Only this reviewed illustration may retain its original C2PA content credentials.
 ILLUSTRATION_SHA256 = "9f350911b3cc1d11407063778d9ea215d92957cea0d86ced712fd82663312601"
 PEN = "examples/pen-demo.pen"
-ASSETS = PNGS | {PEN} | {f"docs/diagrams/pen-bridge-{lang}.{ext}"
-                      for lang in ("zh-cn", "en") for ext in ("html", "svg")}
+ASSETS = PNGS | {PEN} | {f"docs/diagrams/{figure}-{lang}.{ext}"
+                         for figure in ("pen-bridge", "studio")
+                         for lang in ("zh-cn", "en") for ext in ("html", "svg")}
 RISKS = {
     "private-path": re.compile(r"(?i)(?:\b[a-z]:[\\/]|\\\\[\w.-]+\\|/(?:Users|home|Volumes|mnt|private/var)/|[~]/|%USERPROFILE[%])"),
     "email": re.compile(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}"),

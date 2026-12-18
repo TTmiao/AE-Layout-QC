@@ -13,8 +13,8 @@ import time
 
 HERE = Path(__file__).resolve().parent
 SYNC = HERE / "pen_sync.py"
-MODES = ("smart", "locked", "manual")
-ACTIONS = ("sync", "diff", "status", "rollback")
+MODES = ("smart", "locked", "manual", "canvas")
+ACTIONS = ("sync", "diff", "status", "rollback", "open")
 CHANGES = (("added", "新增"), ("removed", "移除"), ("moved", "移位"), ("changed", "修改"))
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -28,8 +28,10 @@ def command(action, file, board, mode, duration):
         raise ValueError("Choose a saved local .pen file without links")
     if board and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", board):
         raise ValueError("Invalid board ID")
-    argv = [sys.executable, "-B", "-X", "utf8", str(SYNC), action, str(doc),
-            "--mode", mode, "--duration", str(float(duration))]
+    entry = HERE / "pen_canvas.py" if mode == "canvas" else SYNC
+    argv = [sys.executable, "-B", "-X", "utf8", str(entry), action, str(doc)]
+    if mode != "canvas":
+        argv.extend(["--mode", mode, "--duration", str(float(duration))])
     if board:
         argv.append("--board=" + board)
     return argv
@@ -68,7 +70,7 @@ def run(argv):
         if data.get("message"):
             lines.append(str(data["message"])[:480])
         if data.get("project"):
-            lines.append(str(data["project"]))
+            lines.append("AE · " + Path(data["project"]).name)
         return "\n".join(lines)
     except (OSError, ValueError, TypeError, AttributeError):
         return "未完成 · 请检查本地 Python 环境、依赖和 pen_sync.py 的命令行输出。"
@@ -121,7 +123,17 @@ def panel(out, file=None, board="", mode="smart", duration=2.5):
     trusted = (sys.executable, str(HERE / "pen_shortcut.py"))
     if any(re.search(r'[%!"\r\n^&|<>]', path) or path.startswith("\\\\") for path in trusted):
         raise ValueError("Use a local tool path without shell metacharacters")
-    config = dict(python=trusted[0], helper=trusted[1], cache=str(cache()),
+    # AE's system.callSystem can lose non-ASCII characters even with UTF-8 enabled.
+    # Only hex travels through it. The payload is never interpreted as Python code.
+    interpreter = trusted[0]
+    if not interpreter.isascii() and os.name == "nt":
+        buf = ctypes.create_unicode_buffer(32768)
+        count = ctypes.windll.kernel32.GetShortPathNameW(interpreter, buf, len(buf))
+        if 0 < count < len(buf) and buf.value.isascii():
+            interpreter = buf.value
+    if not interpreter.isascii():
+        raise ValueError("Use Python from an ASCII install path for the AE panel")
+    config = dict(python=interpreter, helper=trusted[1].encode("utf8").hex(), cache=str(cache()),
                   file=str(file or ""), board=board, mode=MODES.index(mode), duration=duration)
     raw = (HERE / "pen_panel.jsxinc").read_text("utf-8")
     text = raw.replace("__PEN_PANEL__", json.dumps(config, ensure_ascii=True).replace("#", r"\u0023"))

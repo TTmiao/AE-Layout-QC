@@ -105,9 +105,11 @@ def check_assets(value, folder, digests=None):
         return
     if value.get("imports"):
         raise ValueError("Expand imported content before capture")
+    if value.get("type") in ("script", "shader"):
+        raise ValueError("Use local, non-executable Pen nodes")
     if "url" in value:
         url = value["url"]
-        if not isinstance(url, str) or not url or ":" in url or "%" in url:
+        if not isinstance(url, str) or not url or re.search(r"[:%?#\x00-\x1f]", url):
             raise ValueError("Use relative local asset paths")
         path = PureWindowsPath(url)
         if path.anchor or ".." in path.parts:

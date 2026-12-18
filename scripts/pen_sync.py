@@ -92,10 +92,17 @@ def desktop_ae(override):
                "Get-Process -Name AfterFX -ErrorAction SilentlyContinue | "
                "Where-Object {$_.Path -notlike '*.com'} | "
                "ForEach-Object {[Console]::WriteLine($_.Path)};exit 0")
-    result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", command],
-                            capture_output=True, check=True, timeout=10,
-                            creationflags=subprocess.CREATE_NO_WINDOW)
-    paths = result.stdout.decode("utf-8-sig").splitlines()
+    # A transient AfterFX -s sender can still be exiting when a readback starts.
+    # Wait for an unambiguous target. Never pick the first of multiple instances.
+    for attempt in range(3):
+        result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", command],
+                                capture_output=True, check=True, timeout=10,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+        paths = result.stdout.decode("utf-8-sig").splitlines()
+        if len(paths) == 1 and paths[0]:
+            break
+        if attempt < 2:
+            time.sleep(.35)
     if len(paths) != 1 or not paths[0]:
         raise RuntimeError("请只打开一个 After Effects 实例，并保存当前工程")
     exe = Path(override) if override else (Path(os.environ["ProgramFiles"]) /

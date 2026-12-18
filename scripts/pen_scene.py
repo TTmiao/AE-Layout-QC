@@ -1,0 +1,302 @@
+"""Translate Pen's measured local bounds to independent, editable AE nodes.
+
+This module is portable. It never launches an application or evaluates a document.
+"""
+
+import json
+import math
+import re
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import PureWindowsPath
+
+from pen_bridge import require
+
+KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
+CONTAINERS = {"frame", "group"}
+PRIMITIVES = {"rectangle", "ellipse"}
+EFFECT_FIELDS = ("effect", "flipX", "flipY", "strokeDashPattern", "rotation3D")
+WEIGHTS = {
+    100: "Thin",
+    200: "ExtraLight",
+    300: "Light",
+    400: "Regular",
+    500: "Medium",
+    600: "SemiBold",
+    700: "Bold",
+    800: "ExtraBold",
+    900: "Black",
+}
+
+
+def digest(value):
+    return sha256(
+        json.dumps(
+            value, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":")
+        ).encode()
+    ).hexdigest()
+
+
+def num(value, label, low=-1e6, high=1e6):
+    require(
+        type(value) in (int, float) and math.isfinite(value) and low <= value <= high,
+        f"Invalid {label}: {str(value)[:48]}",
+    )
+    return value
+
+
+def paint(value, label):
+    if isinstance(value, list):
+        enabled = [item for item in value if not isinstance(item, dict) or item.get("enabled", True)]
+        require(len(enabled) <= 1, "Multiple paints at " + label)
+        value = enabled[0] if enabled else None
+    if isinstance(value, dict):
+        if value.get("enabled", True) is False:
+            return None
+        require(
+            value.get("blendMode", "normal") == "normal" and value.get("type") == "color",
+            "Unsupported fill at " + label,
+        )
+        value = value.get("color")
+    if value is None:
+        return None
+    require(
+        isinstance(value, str)
+        and re.fullmatch(r"#[0-9a-fA-F]{3,8}", value)
+        and len(value) in (4, 5, 7, 9),
+        "Use a resolved solid colour at " + label,
+    )
+    s = value[1:]
+    if len(s) < 5:
+        s = "".join(c * 2 for c in s)
+    return (s + "ff" if len(s) == 6 else s).upper()
+
+
+def face(family, weight):
+    weight = {"normal": 400, "bold": 700}.get(weight, weight)
+    require(str(weight).isdigit() and int(weight) in WEIGHTS, "Unsupported font weight")
+    weight = int(weight)
+    name = WEIGHTS[weight]
+    require(isinstance(family, str) and family and not family.startswith("$"), "Specify fontFamily")
+    exact = {
+        "Microsoft YaHei": {
+            300: "MicrosoftYaHeiLight",
+            400: "MicrosoftYaHei",
+            700: "MicrosoftYaHei-Bold",
+        },
+        "Arial": {400: "ArialMT", 700: "Arial-BoldMT"},
+        "Segoe UI": {400: "SegoeUI", 600: "SegoeUI-Semibold", 700: "SegoeUI-Bold"},
+    }
+    result = exact.get(family, {}).get(weight) or family.replace(" ", "") + "-" + name
+    return dict(post=result, family=family, style=name)
+
+
+def asset_path(url):
+    require(
+        isinstance(url, str) and url and not re.search(r"[:%?#\x00-\x1f]", url),
+        "Choose a relative local PNG or JPEG",
+    )
+    path = PureWindowsPath(url)
+    require(
+        not path.anchor and ".." not in path.parts and path.suffix.lower() in (".png", ".jpg", ".jpeg"),
+        "Unsupported image path",
+    )
+    return path.as_posix()
+
+
+def center(bounds, angle, parent=None):
+    """Pen rotates counterclockwise about top left, AE clockwise about a pivot."""
+    x, y = bounds["x"], bounds["y"]
+    w, h = bounds["width"] / 2, bounds["height"] / 2
+    if not parent:
+        return [w, h]
+    a = math.radians(angle)
+    return [
+        x + w * math.cos(a) - h * math.sin(a) - parent["width"] / 2,
+        y + w * math.sin(a) + h * math.cos(a) - parent["height"] / 2,
+    ]
+
+
+def item(n, parent, assets):
+    typ, key, b = n["type"], n["id"], n["bounds"]
+    require(isinstance(key, str) and KEY.fullmatch(key), "Invalid layer ID")
+    require(typ in CONTAINERS | PRIMITIVES | {"text"}, f"Unsupported {typ} at {key}")
+    require(
+        not any(n.get(k) for k in EFFECT_FIELDS)
+        and n.get("blendMode", "normal") in ("normal", "pass_through"),
+        "Unsupported appearance at " + key,
+    )
+    require(not n.get("clip") or parent is None, "Nested clipping at " + key)
+    for k in ("x", "y", "width", "height"):
+        num(b[k], k + " at " + key, 0.001 if k in ("width", "height") else -1e6)
+    angle = -num(n.get("rotation", 0), "rotation")
+    require(parent or not angle, "The top-level board cannot be rotated")
+    alpha = num(n.get("opacity", 1), "opacity", 0, 1)
+    require(type(n.get("enabled", True)) is bool, "Resolve visibility at " + key)
+    out = dict(
+        id=key,
+        title=str(n.get("name") or key)[:120],
+        parent=n["parent"],
+        kind="group" if typ in CONTAINERS else typ,
+        visible=n.get("enabled", True),
+        b=b,
+        pos=center(b, angle, parent),
+        angle=angle,
+        opacity=alpha * 100,
+    )
+    fill = n.get("fill")
+    if isinstance(fill, list) and len(fill) == 1:
+        fill = fill[0]
+    image = isinstance(fill, dict) and fill.get("type") == "image" and fill.get("enabled", True)
+    if image:
+        require(
+            typ in {"rectangle", "frame"}
+            and not n.get("stroke")
+            and not n.get("cornerRadius")
+            and not n.get("hasChildren")
+            and not fill.get("transform")
+            and fill.get("blendMode", "normal") == "normal",
+            "Complex image at " + key,
+        )
+        url = asset_path(fill["url"])
+        require(fill["url"] in assets, "Missing image at " + key)
+        mode = fill.get("mode", "cover")
+        require(mode in ("cover", "contain", "stretch"), "Image sizing at " + key)
+        out.update(kind="image", url=url, checksum=assets[fill["url"]], fit=mode)
+        out["opacity"] *= num(fill.get("opacity", 1), "image opacity", 0, 1)
+        return out
+    color = paint(fill, key)
+    stroke = paint(n.get("stroke"), key)
+    if typ == "text":
+        text = n.get("content")
+        require(
+            isinstance(text, str) and text.strip() and "\0" not in text and color and not stroke,
+            "Use plain, nonempty text at " + key,
+        )
+        require(
+            not any(n.get(k) for k in ("underline", "strikethrough", "italic"))
+            and n.get("fontStyle", "normal") == "normal",
+            "Unsupported text style at " + key,
+        )
+        out.update(
+            text=text.replace("\r\n", "\n").replace("\r", "\n"),
+            face=face(n.get("fontFamily"), n.get("fontWeight", 400)),
+            size=num(n["fontSize"], "fontSize", 0.1, 1296),
+            spacing=num(n.get("letterSpacing", 0), "tracking"),
+            leading=num(n.get("lineHeight", 1.2) or 1.2, "lineHeight", 0.1, 12),
+            align=n.get("textAlign", "left"),
+            vertical=n.get("textAlignVertical", "top"),
+            flow=n.get("textGrowth", "auto"),
+            fill=color,
+        )
+        require(
+            out["align"] in ("left", "center", "right")
+            and out["vertical"] in ("top", "middle", "bottom"),
+            "Text alignment at " + key,
+        )
+        out["opacity"] *= int(color[6:], 16) / 255
+        return out
+    require(
+        not n.get("innerRadius") and not n.get("startAngle") and n.get("sweepAngle", 360) == 360,
+        "Partial ellipse at " + key,
+    )
+    width = num(n.get("strokeWidth", 1), "strokeWidth", 0) if stroke else 0
+    alignment = n.get("strokeAlignment", "inner")
+    require(alignment in ("inner", "center", "outer"), "Stroke alignment at " + key)
+    inset = width * {"inner": 1, "center": 0, "outer": -1}[alignment]
+    require(inset < min(b["width"], b["height"]), "Invalid stroke at " + key)
+    radius = num(n.get("cornerRadius", 0), "cornerRadius", 0)
+    out.update(fill=color, stroke=stroke, sw=width, inset=inset, radius=radius)
+    return out
+
+
+def compile_scene(data):
+    """Build a back-to-front paint order and parent-relative geometry."""
+    nodes = data["nodes"]
+    keys = {n["id"] for n in nodes}
+    root = data["board"]
+    require(
+        nodes
+        and len(keys) == len(nodes)
+        and nodes[0]["id"] == root
+        and nodes[0]["type"] == "frame"
+        and not nodes[0]["parent"],
+        "Invalid root or duplicate ID",
+    )
+    groups = defaultdict(list)
+    for n in nodes[1:]:
+        groups[n["parent"]].append(n)
+    by_id, result = {}, []
+
+    def walk(n, depth):
+        key = n["id"]
+        require(depth <= 32, "Nesting exceeds 32 levels")
+        node = item(
+            dict(n, hasChildren=bool(groups[key])),
+            by_id[n["parent"]]["b"] if depth else None,
+            data["assets"],
+        )
+        require(not groups[key] or node["kind"] == "group", "Invalid children at " + key)
+        by_id[key] = node
+        if depth:
+            node["visible"] &= by_id[n["parent"]]["visible"]
+        result.append(node)
+        children = groups[key]
+        if n.get("layoutIncludeStroke") and n.get("stroke"):
+            require(not children, "Check stroke-dependent layout at " + key)
+        for child in reversed(children) if n.get("layoutReversed") else children:
+            walk(child, depth + 1)
+
+    walk(nodes[0], 0)
+    require(len(keys) == len(result), "Disconnected or cyclic layers")
+    bounds = result[0]["b"]
+    width, height = bounds["width"], bounds["height"]
+    require(all(int(v) == v and 4 <= v <= 30000 for v in (width, height)), "Invalid artboard size")
+    return dict(
+        board=root,
+        revision=data["revision"],
+        source=data["source"],
+        width=int(width),
+        height=int(height),
+        nodes=result,
+    )
+
+
+def changes(before, after):
+    """Summarise by stable identity, not layer name or text."""
+
+    def index(nodes):
+        slots, result = defaultdict(int), {}
+        for node in nodes:
+            parent = node["parent"]
+            value = {k: v for k, v in node.items() if k not in ("bounds", "parent", "children")}
+            result[node["id"]] = (parent, slots[parent], value)
+            slots[parent] += 1
+        return result
+
+    a, b = index(before), index(after)
+    return dict(
+        added=[k for k in b if k not in a],
+        removed=[k for k in a if k not in b],
+        moved=[k for k in b if k in a and b[k][:2] != a[k][:2]],
+        changed=[k for k in b if k in a and a[k][2] != b[k][2]],
+    )
+
+
+def revision_plan(scene, prior=None, archive=()):
+    active = {n["id"]: n for n in scene["nodes"]}
+    former = {n["id"]: n for n in (prior or {}).get("nodes", [])}
+    parked = {n["id"]: n for n in archive}
+    require(not (former.keys() & parked.keys()), "Duplicate archived layer")
+    previous = {**parked, **former}
+    for key, n in active.items():
+        old = previous.get(key)
+        if not old:
+            continue
+        require(n["kind"] == old["kind"], "Node type changed at " + key)
+        require(n["parent"] == old["parent"], "Cross-group change at " + key)
+    return dict(
+        restore=[k for k in active if k in parked],
+        added=[k for k in active if k not in previous],
+        parked=[n for k, n in previous.items() if k not in active],
+    )
