@@ -40,15 +40,15 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 Geometry and motion checks use the Python standard library. Pixel analysis, contrast checks and the full test suite need NumPy and Pillow. Run `python -m pip install -r requirements.txt` in a virtual environment.
 
-## Bring a Pen layout into AE
+## Sync a Pen layout to AE in one click
 
-Revise copy and row spacing in Pen while keeping entrance animation in AE. Try the [three-row stargazing example](examples/pen-demo.pen). Check whether the second label fits on one line, change a gap, then reopen the project to compare layers and keys.
+Save your Pen document. Click **同步到 AE** in the AE panel or start the temporary shortcut and press **Ctrl+Alt+F9** in Pen. With the [three-row stargazing example](examples/pen-demo.pen), remove a row, swap the others and restore the original. Text stays editable and each entrance curve follows its row.
 
 ![Concept illustration of a Pen board, separate text and frame layers, and an AE timeline with keyframes](docs/assets/pen-bridge.png)
 
-This manual workflow supports a **fixed panel template on Windows**. Pen MCP reads a saved board. Run the locally generated JSX in AE to build editable text, shapes and optional image layers. Each revision matches node IDs and saves a separate project. Adding, deleting or reordering rows stops the update.
+The **Windows A/B panel template** supports adding, removing and reordering rows and replacing images. Keep the original row IDs. Smart mode schedules entrances from top to bottom over 2.5 seconds by default. Lock timing for music cues. Removed rows are disabled and archived. The bridge saves a separate project, reopens it and checks the result. Rollback is available. Complex expressions, moves between panels and rebuilt rows need separate handling.
 
-[Run the two-revision walkthrough](docs/guide.en.md#pen-desktop) · [Follow the decision chart](docs/diagrams/pen-bridge-en.svg) · [Template limits in Chinese](references/pen.md)
+[Set up the panel and try a revision](docs/guide.en.md#pen-desktop) · [Follow the decision chart](docs/diagrams/pen-bridge-en.svg) · [Template limits in Chinese](references/pen.md)
 
 ## What gets checked
 

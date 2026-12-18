@@ -40,13 +40,13 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 几何、动效检查只用 Python 标准库。像素、对比度检查和全部测试还需要 NumPy 和 Pillow。建议在自己的虚拟环境中运行 `python -m pip install -r requirements.txt`。
 
-## 从 Pen 分层导入 AE
+## 从 Pen 一键同步到 AE
 
-在 Pen 里改文案和行间距，AE 里保留已经调好的入场动效。用[三行星图样例](examples/pen-demo.pen)走一遍，先看第二行能否合成一行，再改一处间距，重开工程核对图层和关键帧。
+保存 Pen 稿件，在 AE 面板点 **同步到 AE**，或启动临时快捷键后在 Pen 按 **Ctrl+Alt+F9**。试试[三行星图样例](examples/pen-demo.pen)，移走一行、调换两行，再恢复原行。文字仍能编辑，入场曲线跟着对应的产品走。
 
 ![概念示意图。左侧为 Pen 画板，中间拆分文字与底框，右侧为 AE 动画关键帧](docs/assets/pen-bridge.png)
 
-这条流程适用于 **Windows 上的固定信息板模板**。Pen MCP 读取已保存的画板。你在 AE 运行本机生成的 JSX，得到可编辑文字、形状及可选的独立图片层。后续按节点 ID 更新同结构副本。需要手动触发，增删或重排行时会停止同步。
+支持 **Windows 上的 A/B 信息板模板**。保留原行 ID，按需增删、改序、换图。智能重排默认用 2.5 秒从上到下入场，卡音乐时用锁定时间。删除行会停用并归档。同步后另存工程，重开复检，可回退。复杂表达式、跨板移动和重建原行需要单独处理。
 
 [按步骤完成导入和改稿](docs/guide.zh-CN.md#pen-desktop) · [查看分支流程图](docs/diagrams/pen-bridge-zh-cn.svg) · [模板与限制](references/pen.md)
 

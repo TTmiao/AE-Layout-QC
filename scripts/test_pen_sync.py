@@ -1,0 +1,222 @@
+"""Offline orchestration tests. Never start Pen or AE."""
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import uuid
+
+import pen_sync as sync
+
+
+def board(key, rows):
+    return dict(type="frame", id=key, name=key, children=[
+        dict(type="frame", id=key+"list", name="A.list", children=[
+            dict(type="frame", name="A.row."+str(i), id=row, children=[
+                dict(type="text", name="product", id=row+"label", content=label)])
+            for i, (row, label) in enumerate(rows, 1)])])
+
+
+def capture(doc, revision, selected, server):
+    raw = doc.read_bytes()
+    _, nodes = sync.board_nodes(json.loads(raw), selected)
+    dest = sync.layout_path(doc.parent, revision)
+    sync.bridge.write_new(dest, json.dumps(dict(
+        nodes=list(nodes.values()), board=selected, revision=revision,
+        source=hashlib.sha256(raw).hexdigest(), assets={})))
+    return dest
+
+
+class OneClick(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.doc = self.root / "sky.pen"
+        self.source = board("frame", [("a", "North"), ("b", "South")])
+        self.save(self.source)
+        self.steps = []
+        for mock in (patch.object(sync, "MUTEX", "Local\\test-" + uuid.uuid4().hex),
+                     patch.object(sync, "capture", capture),
+                     patch.object(sync.bridge, "prepare", return_value=Path("stub.jsx")),
+                     patch.object(sync.bridge, "check", return_value=dict(status="pass"))):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def save(self, *frames):
+        self.doc.write_text(json.dumps(dict(children=frames)), encoding="utf8")
+
+    def invoke(self, action="sync", **kwargs):
+        def driver(root, lease, rev, last, stage, job, ae, timeout):
+            self.assertEqual(lease[0].read_text("ascii"), lease[1])
+            self.steps.append((stage, rev, last))
+            if stage == "import":
+                sync.bridge.write_new(sync.project_path(root, rev), "stub")
+        return sync.run(action, self.doc, driver=driver, **kwargs)
+
+    def test_diff_by_id_and_idempotence_after_save_as(self):
+        self.assertEqual(self.invoke("diff")["diff"]["added"], ["a", "b"])
+        self.assertFalse((self.root / "核验").exists())
+        self.assertEqual(self.invoke()["revision"], "V01")
+        self.doc = self.root / "another.pen"
+        self.save(self.source)
+        repeated = self.invoke()
+        self.assertEqual(repeated["status"], "unchanged")
+        self.assertIn("未操作 AE", repeated["message"])
+        self.assertEqual(self.steps, [("import", "V01", None), ("reopen", "V01", "V01")])
+        self.save(board("frame", [("b", "New title"), ("c", "South")]))
+        report = self.invoke()
+        self.assertEqual(report["diff"], dict(added=["c"], removed=["a"], moved=["b"], changed=["b"]))
+        self.assertEqual(report["previous"], "V01")
+        self.assertEqual(self.invoke(mode="locked")["revision"], "V03")
+
+    def test_distinct_pointer_per_board(self):
+        self.save(self.source, board("other", [("z", "Zenith")]))
+        with self.assertRaises(ValueError):
+            self.invoke()
+        self.assertEqual(self.invoke(board="frame")["revision"], "V01")
+        self.assertEqual(self.invoke(board="other")["revision"], "V02")
+        self.save(self.source, board("other", [("z", "Horizon")]))
+        self.assertEqual(self.invoke(board="frame")["status"], "unchanged")
+        self.assertEqual(self.invoke("status", board="other")["revision"], "V02")
+        with self.assertRaisesRegex(ValueError, "Wrong board"):
+            self.invoke(board="frame", previous="V02")
+        with self.assertRaises(ValueError):
+            self.invoke("rollback", board="frame", target="V02")
+
+    def test_failure_does_not_advance_pointer_or_reuse_partial_outputs(self):
+        self.invoke()
+        self.save(board("frame", [("a", "West")]))
+        with patch.object(sync.bridge, "check", side_effect=[{"status": s} for s in ("pass","fail","pass")]):
+            with self.assertRaisesRegex(RuntimeError, "已重新打开同步前的验收版 V01"):
+                self.invoke()
+        self.assertEqual(self.steps[-1], ("recover", "V01", "V02"))
+        self.assertEqual(self.invoke("status")["revision"], "V01")
+        self.assertEqual(self.invoke()["revision"], "V03")
+        before = self.doc.read_bytes()
+        self.assertEqual(self.invoke("rollback")["revision"], "V01")
+        self.assertEqual(self.doc.read_bytes(), before)
+        self.assertEqual(self.steps[-1], ("rollback", "V01", "V03"))
+        self.assertEqual(self.invoke("rollback", target="V03")["revision"], "V03")
+
+    def test_existing_verified_baseline_and_abort(self):
+        (self.root / "核验").mkdir()
+        capture(self.doc, "V04", "frame", None)
+        sync.bridge.write_new(sync.project_path(self.root, "V04"), "baseline")
+        self.assertEqual(self.invoke(previous="V04")["revision"], "V05")
+        with self.assertRaisesRegex(RuntimeError, "AE busy"):
+            sync.run("rollback", self.doc, driver=lambda *args: self.fail_sync())
+        self.assertEqual(self.invoke("status")["revision"], "V05")
+        self.assertEqual(self.invoke("rollback")["revision"], "V04")
+
+    @staticmethod
+    def fail_sync():
+        raise RuntimeError("AE busy")
+
+    def test_open_verified_head_without_reimport_or_pointer_change(self):
+        with self.assertRaisesRegex(ValueError, "尚无"):
+            self.invoke("open")
+        self.invoke()
+        self.save(board("frame", [("a", "Revised")]))
+        report = self.invoke("open")
+        self.assertEqual(self.steps[-1], ("open", "V01", "V01"))
+        self.assertEqual(report["revision"], "V01")
+        with self.assertRaises(ValueError):
+            self.invoke("open", previous="V01")
+        with patch.object(sync.bridge, "check", return_value={"status": "fail"}):
+            with self.assertRaisesRegex(ValueError, "verified"):
+                self.invoke("open")
+        self.assertEqual(len(self.steps), 3)
+
+    def test_pre_save_error_or_timeout_leaves_ae_untouched_by_recovery(self):
+        self.invoke()
+        self.save(board("frame", [("b", "Sky")]))
+        stages = []
+        def fail(root, lease, rev, last, stage, job, ae, timeout):
+            stages.append(stage)
+            if rev == "V02":
+                raise RuntimeError("Source conflict")
+            sync.bridge.write_new(sync.project_path(root, rev), "pending")
+            raise TimeoutError("Busy")
+        for error in ("Source conflict", "Busy"):
+            with self.assertRaisesRegex(RuntimeError, "勿覆盖前版.*" + error):
+                sync.run("sync", self.doc, driver=fail)
+        self.assertEqual(stages, ["import", "import"])
+        self.assertEqual(self.invoke("status")["revision"], "V01")
+
+    def test_recovery_refusal_preserves_both_errors_and_head(self):
+        self.invoke()
+        self.save(board("frame", [("a", "Horizon")]))
+        def reject(root, lease, rev, last, stage, job, ae, timeout):
+            if stage == "import":
+                sync.bridge.write_new(sync.project_path(root, rev), "candidate")
+            elif stage == "reopen":
+                raise RuntimeError("Readback failed")
+            else:
+                self.assertEqual((stage, rev, last), ("recover", "V01", "V02"))
+                raise RuntimeError("Dirty")
+        with self.assertRaisesRegex(RuntimeError, "未能恢复前版 Dirty.*Readback failed"):
+            sync.run("sync", self.doc, driver=reject)
+        self.assertEqual(self.invoke("status")["revision"], "V01")
+
+    def test_mutual_exclusion_and_revision_guard(self):
+        with sync.exclusive(self.root):
+            with self.assertRaises(RuntimeError):
+                self.invoke()
+        self.assertEqual(self.invoke()["revision"], "V01")
+        with self.assertRaises(ValueError):
+            self.invoke(previous="../another")
+        (self.root / "Pen_V99.aep").touch()
+        with self.assertRaisesRegex(ValueError, "V99"):
+            sync.reserve(self.root)
+
+    def test_unicode_in_ae_expression_and_dirty_guard(self):
+        example = "星 空' #include🎈.jsx"
+        expr = sync.ae_expression(example)
+        self.assertRegex(expr, r"^\$\.evalFile\(File\('(?:\\u[0-9a-f]{4})+'\)\);$")
+        self.assertIn(r"\ud83c\udf88", expr)
+        script = sync.wrapper(("lock", "nonce"), "V01", "V02", example, "marker")
+        self.assertTrue(script.isascii())
+        self.assertNotIn("#include", script)
+        self.assertLess(script.index("!p.dirty"), script.index("p.close("))
+        self.assertLess(script.index("Another AE project"), script.index("p.close("))
+        self.assertLess(script.index("Candidate is not open"), script.index("p.close("))
+        opening = sync.wrapper(("lock", "nonce"), "V01", None, None, "marker", "open")
+        self.assertIn('target=null,job=null,stage="open"', opening)
+        self.assertIn('else if(prior&&!p.file)', opening)
+
+    def test_open_rollback_recovery_verify_saved_board_before_success(self):
+        self.invoke()
+        layout = sync.layout_path(self.root, "V01")
+        evidence = layout.with_name("V01_AE.json")
+        report = dict(board=48, revision="V01", source=sync.bridge.load(layout)["source"])
+        evidence.write_text(json.dumps(report), encoding="utf8")
+        identity = sync.board_identity(self.root, "V01")
+        self.assertEqual(identity, ("PenQC.frame", 48))
+        for stage in ("open", "rollback", "recover"):
+            target = None if stage == "open" else "V01"
+            script = sync.wrapper(("lease", "nonce"), "V01", target, None, "result", stage, identity)
+            self.assertIn("stage==='" + stage + "'", script)
+            self.assertIn('var expected=["PenQC.frame", 48]', script)
+            self.assertLess(script.index("app.open(target)"), script.index("Duplicate target board"))
+            self.assertLess(script.index("found.id===expected[1]"), script.index("finish('DONE')"))
+        for change in (dict(board=True), dict(board="48"), dict(board=0),
+                       dict(source="other"), dict(revision="V02")):
+            evidence.write_text(json.dumps({**report, **change}), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "target board evidence"):
+                sync.board_identity(self.root, "V01")
+
+    def test_wrong_target_cannot_publish_rollback(self):
+        self.invoke()
+        self.save(board("frame", [("a", "Edited")]))
+        self.invoke()
+        def reject(*args):
+            raise RuntimeError("Wrong or missing target board")
+        with self.assertRaisesRegex(RuntimeError, "Wrong or missing target board"):
+            sync.run("rollback", self.doc, driver=reject)
+        self.assertEqual(self.invoke("status")["revision"], "V02")
+
+
+if __name__ == "__main__":
+    unittest.main()

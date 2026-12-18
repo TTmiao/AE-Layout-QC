@@ -137,15 +137,13 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Import a three-row stargazing board, then revise it.** The first pass checks whether a short label fits on one line. The second checks whether an AE layer keeps its custom name and keyframes. This workflow uses the Pen scripts. Skip the earlier `config.json` and `measure --isolated` steps.
-
-![Decide whether to join lines, match AE layers by ID, then reopen to verify layout and animation](diagrams/pen-bridge-en.svg)
+**Save the Pen document, then click 同步到 AE in AE or press Ctrl+Alt+F9 in Pen.** Set up the panel first. The optional shortcut and manual commands follow. Skip the earlier `config.json` and `measure --isolated` steps for this workflow.
 
 [Offline flowchart](diagrams/pen-bridge-en.html) · [Sample board](../examples/pen-demo.pen) · [Template details in Chinese](../references/pen.md)
 
 ### 1. Prepare a working copy
 
-The example targets Windows, Pen Desktop 2.0.5, After Effects 27.0 and Python 3.9+. Check that both apps have Microsoft YaHei Regular and Bold. AE needs ExtendScript and permission to write files. Start Pen Desktop and prepare a separate AE instance with a clean, blank project.
+The example targets Windows, Pen Desktop 2.0.5, After Effects 27.0 and Python 3.9+. Check that both apps have Microsoft YaHei Regular and Bold. AE needs ExtendScript and permission to write files. Start Pen Desktop. **Open only one AE instance**, with a dedicated, untitled, empty project for the first import.
 
 Create an empty, writable local folder outside the repository. Avoid network paths and linked folders. Open PowerShell in the repository root and activate your Python virtual environment. At the prompt, enter the new folder path without quotes. Keep this shell open. Skip the last line if NumPy and Pillow are already installed.
 
@@ -159,7 +157,75 @@ Copy-Item -LiteralPath 'examples/pen-demo.pen' -Destination $run -ErrorAction St
 python -B -m pip install -r requirements.txt
 ```
 
-### 2. Capture V01 and prepare the import
+### 2. Sync from the AE panel
+
+Open and save the copy of `pen-demo.pen` in `$run` in Pen. The board 星空导览 has ID `NightBoard`. Generate the local panel once from the repository root.
+
+```powershell
+$doc = Join-Path $run 'pen-demo.pen'
+python -B scripts/pen_shortcut.py panel --out "$run/PenSync.jsx" --file "$doc" --board NightBoard
+```
+
+1. In AE, choose **File → Scripts → Run Script File** and select the locally generated `PenSync.jsx`. For docking, copy it into AE's `Scripts/ScriptUI Panels` directory, restart AE and open it from **Window**.
+2. Check the document and board ID. Use **选择稿件** (choose document) to change files. Enter the ID again for a document with multiple frames. Leave it blank for a single frame. Choose **版本与差异** (version and differences). Expect an unbound board and three new rows. This compares saved row data. Full layout and motion checks run during sync.
+3. Keep **智能重排** (smart) and **2.5 seconds**. Click **同步到 AE** (sync to AE). Wait through capture, import, save, reopen and verification without editing or switching projects. The first successful import in an empty folder produces `Pen_V01.aep`. Open the second row precomp. Verify the native text 星光观测站（北区） fits on one line at its original size and play the entrance.
+4. For later edits, keep the current verified project open or use a new empty project. Save AE adjustments first, then save the Pen changes. The current version advances only after verification. Unchanged board data, assets and options skip a duplicate import. **回退上一版** (roll back) switches the AE project and version record only. Check the unchanged Pen source before syncing again.
+
+Keep `PenSync.jsx` local. It contains installation paths. Regenerate it under a new filename if Python or the scripts move. Use only trusted documents and scripts you have checked.
+
+### 3. Add, remove and reorder rows
+
+Try **3 rows → 2 rows → 3 rows**. In the AE panel comp, rename the second row's motion layer to `My entrance` and save. In Pen, move the entire second row to the top, remove the original third row, save and sync. Check that the renamed layer follows the same content and the old third row is disabled. Now duplicate a complete row, keep the new IDs assigned by Pen, edit the short label, save and sync. Watch the new row enter in sequence.
+
+| Pen edit | Result and constraints |
+| --- | --- |
+| Move a row, edit text or change the gap | Row IDs identify the original placement layer, motion layer and row precomp. Move the original row with its child IDs intact. Renaming cannot recover identity. |
+| Add, delete or restore | Keep at least one original row from the last revision on each panel. Removed rows are disabled and archived. Restore the original IDs and structure to reactivate a row. Rebuilt copies with new IDs count as additions. |
+| Replace a picture | Keep the old asset in place. Give the new PNG a different filename and change the relative path on the original image node. Overwriting the old image breaks asset verification for earlier versions. |
+
+The template accepts panel A and optional panel B with 1–32 rows each. Allow enough room for the largest list and inspect the last label, corners and padding. Keep the board, panels, existing row dimensions and hierarchy intact. Keep rows within their original panel. **The same directory and board ID share a version history**, even across filenames. Give independent projects separate directories.
+
+| Mode | Existing rows | New rows |
+| --- | --- | --- |
+| 智能重排 · `smart` | Shift position and opacity keys together in the new reading order, preserving the curves | Timed by new position |
+| 锁定时间 · `locked` | Keep original times. Playback after a reorder may no longer run top to bottom | Timed by new position |
+| 手动控制 · `manual` | Keep original times | Static, including the first import |
+
+Comps last four seconds at 30 fps. In the first two modes, new rows use a compatible entrance from the first retained row in the previous panel order, falling back to the one-second template. Choose a 1–3 second entrance window, default 2.5 seconds, rounded to frames. Smart timing reserves 30 frames for the row animation and needs at least one additional frame per gap. Eight rows need at least 37 frames. For longer custom moves or animated scale or rotation, try locked timing and check playback.
+
+### 4. Sync while working in Pen
+
+Run the following command in PowerShell. Check the bound file and board shown in the terminal and leave it open.
+
+```powershell
+python -B scripts/pen_shortcut.py hotkey "$doc" --board NightBoard --mode smart --duration 2.5
+```
+
+Save AE first. In Pen, save the bound design and press **Ctrl+Alt+F9**. Read the result in the terminal. The shortcut registers only while Pen is in the foreground and its window title matches the bound filename. It always targets the file and board named in the command. Window titles cannot distinguish identical filenames in different folders, so check the full path in the terminal. Press **Ctrl+C** in the terminal to stop. Restart the command for a different file or mode. Use the panel if the title differs or the shortcut is already taken.
+
+### 5. Advanced options
+
+Run individual commands as needed. The first reads differences, the second performs a full sync and the third opens the current verified AE project. Stop the shortcut listener first if you are using the same terminal.
+
+```powershell
+python -B scripts/pen_sync.py diff "$doc" --board NightBoard
+python -B scripts/pen_sync.py sync "$doc" --board NightBoard --mode smart --duration 2.5
+python -B scripts/pen_sync.py open "$doc" --board NightBoard
+```
+
+- Append `--previous V02` to `sync` to start from a verified manual revision of the same board in this folder. Substitute the actual ID, then omit this option on subsequent syncs. Add `--keep NightLabel2` for a deliberate break, using the text node ID.
+- Use `python -B scripts/pen_sync.py rollback "$doc" --board NightBoard` to return to the previous verified revision. Append `--target V01` to select a verified revision in the same history. Keep the `核验` folder, original assets and versioned projects.
+- For custom installations append `--ae` and `--server` to the `pen_sync.py` sync command with the absolute paths of the running official AfterFX.exe and Pen desktop MCP executable, respectively.
+
+#### Manual walkthrough
+
+To inspect each capture and readback, repeat step 1 in **another empty folder** and follow the steps below. Avoid collisions with panel-generated files. The manual workflow leaves the panel version pointer unchanged.
+
+**Manual import and verification flow**
+
+![Decide whether to join lines, match AE layers by ID, then reopen to verify layout and animation](diagrams/pen-bridge-en.svg)
+
+##### A. Capture V01 and prepare the import
 
 Open **the copy of `pen-demo.pen` inside `$run`** in Pen. Check that the board named 星空导览 contains three rows. The second label splits 星光观测站 and （北区） across two lines. Save the document and leave it unchanged while capturing.
 
@@ -173,7 +239,7 @@ python -B scripts/pen_bridge.py prepare "$run/核验/V01_layout.json"
 - Inspect the 1× reference image at `$run/核验/V01_Pen.png`. The adjacent `V01_layout.json` contains the nodes and resolved bounds. Look for `Pen_V01.jsx` directly under `$run`.
 - By default AE measures the joined label using the original style. To preserve an intentional break instead, append `--keep NightLabel2` **when first running `prepare`**. This is a text node ID. Updates with `--previous` inherit the choice for the same text ID. The walkthrough uses the default behavior.
 
-### 3. Build editable AE layers
+##### B. Build editable AE layers
 
 Check that `prepare` succeeded. Inspect the locally generated JSX and the embedded board data. **Run only reviewed scripts you generated locally from trusted input.** In the separate AE instance, start with an untitled, empty project with no unsaved edits. Choose **File → Scripts → Run Script File** and select `$run/Pen_V01.jsx`.
 
@@ -181,7 +247,7 @@ AE automatically saves `$run/Pen_V01.aep`. Wait for `DONE V01` in `核验/V01_st
 
 Open the second row precomp and inspect the native text layer named 产品名称. With the default settings, 星光观测站（北区） should fit on one line, vertically centered at the original type size. In the panel comp, check position and opacity keys for each entrance. The parent controls static placement and its child carries the keys. Pen keeps the original break, so the reference and the AE frame may differ here.
 
-### 4. Reopen V01 and check the saved result
+##### C. Reopen V01 and check the saved result
 
 Prepare the readback script.
 
@@ -197,7 +263,7 @@ python -B scripts/pen_bridge.py check "$run/核验/V01_layout.json"
 
 Confirm that the check passes. Compare the reopened still with the first AE still and play the full entrance. If a check fails or evidence is missing, use the troubleshooting table below.
 
-### 5. Change the copy and verify motion
+##### D. Change the copy and verify motion
 
 1. After V01 passes, open the AE panel comp. Select the second row precomp layer with position and opacity keys. Rename **that layer** to `My entrance` and save V01. Leave the layer comment, parenting and precomp structure intact.
 2. In the same Pen working file, edit the first label from 星云巡天台（东区） to 星云巡天台（南区） and save. Optionally change the `gap` of `A.list` from 14 to 16. Edit the existing nodes to retain their IDs.
@@ -223,7 +289,7 @@ python -B scripts/pen_bridge.py check "$run/核验/V02_layout.json"
 
 Check that the first row now shows 南区 and the second row layer is still called `My entrance`. Increasing only the gap by 2 px should move the third row down by 4 px. Compare local animation keys and playback across both projects, allowing for the intended change in static placement.
 
-#### Compare the two captured frames
+##### Compare the two captured frames
 
 | Pen source · V01 | Reopened AE revision · V02 |
 | --- | --- |
@@ -231,7 +297,7 @@ Check that the first row now shows 南区 and the second row layer is still call
 
 Row two measured about 266.39 px on one line within 648 px of available width. AE joined the qualifier at the same type size. The district change in row one came from the Pen edit.
 
-#### Optional · Save a corrected Pen copy
+##### Optional · Save a corrected Pen copy
 
 In the default walkthrough, run the following command if V02 passes `check` and `merged` has entries. Leave the captured source unchanged.
 
@@ -239,7 +305,7 @@ In the default walkthrough, run the following command if V02 passes `check` and 
 python -B scripts/pen_bridge.py repair "$run/核验/V02_layout.json" --file "$run/pen-demo.pen"
 ```
 
-Open the new sibling file `pen-demo-V02-reflow.pen`. It removes only the breaks verified as unnecessary. Capture the new file as V03, prepare with `--previous V02`, then repeat the import, reopen and check steps. If the source has changed, capture and verify it again. For image snapshots captured before asset hashes were recorded, recapture the original version first. Replacing image content triggers a conflict even under the same name. Keep the old assets in place and start a separate working directory for the new set. If the update is interrupted, discard unsaved changes to the test copy and reopen the last verified project.
+Open the new sibling file `pen-demo-V02-reflow.pen`. It removes only the breaks verified as unnecessary. Capture the new file as V03, prepare with `--previous V02`, then repeat the import, reopen and check steps. If the source has changed, capture and verify it again. For image snapshots captured before asset hashes were recorded, recapture the original version first.
 
 ### 6. Troubleshoot the Pen workflow
 
@@ -249,6 +315,10 @@ Open the new sibling file `pen-demo-V02-reflow.pen`. It removes only the breaks 
 | Ambiguous break or text does not fit | Restore any missing word spaces from the source. Use `--keep` with the text ID for deliberate breaks. Check font, size and right padding. Adjust the layout in Pen if needed. |
 | AE reports an error, or a frame is missing | Read the revision's `_status.txt` or `_reopen_status.txt` in `核验`. Check the active project, save state, fonts and write permission. Wait for complete PNGs before checking. |
 | Existing output or interrupted run | Preserve the evidence and capture under an unused revision. Substitute that ID in subsequent commands. Keep `--previous` on the last verified version. |
-| Node or hierarchy conflict | Stop and keep the old project. Restore the same IDs, order and hierarchy, or import afresh in another directory and handle animation separately. |
+| Node or hierarchy conflict | Keep the prior project. Inspect original row and child IDs, placement parents, row precomps and comments. If an entire panel was rebuilt or row dimensions changed, import into a different folder. |
+| Wrong project or interrupted sync | Inspect the open file and unsaved edits in AE. For a failed candidate, preserve the logs and check the changes before returning to the previous verified project. After a timeout, avoid repeated requests or forcibly clearing a lock. |
+| Static row when switching to smart timing | Add position or opacity entrance keys to the indicated row and save AE. To keep it static, use locked or manual mode. |
+| Panel transform, Wrong panel source, or Hidden or retimed panel | Check the source, visibility, parent, position, scale and timing of the panel in the master composition. Restore its imported settings. |
+| Extra animation or placement issue | Play the original curves. The parent controls static placement. Locked timing preserves times but cannot resolve broken layer relationships. |
 
-The template supports panel A and optional panel B with one to six rows per panel. This example is text-only. Illustrated panels need local PNGs arranged as specified in the template. You trigger each revision manually. Live background sync, arbitrary AE projects, row insertion, deletion or reordering, and animated Source Text are outside this workflow. Keep the working directory private because it contains copy, images and executable scripts.
+This workflow targets the template's row-level position and opacity animation. Preserve AE comments, source precomps, parenting and in/out points. Edit copy and layout in Pen, as AE edits to source text or placement controls can trigger conflicts. Expressions, track mattes, animated Source Text and complex plug-in effects fall outside the preservation guarantee. Keep client copy, imagery and generated scripts private.

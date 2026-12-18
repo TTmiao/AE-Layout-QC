@@ -93,10 +93,12 @@ def inspect(data, root, keep=()):
         group = child(p, s+".list")
         row_ids = [n["id"] for n in nodes if n["parent"] == group["id"]]
         group["count"] = len(row_ids)
-        require(1 <= len(row_ids) <= 6, "Use one to six rows per panel")
+        require(1 <= len(row_ids) <= 32, "Use one to 32 rows per panel")
         for i, rid in enumerate(row_ids, 1):
-            row = child(group, s+".row."+str(i))
-            require(rid == row["id"], "Row order changed")
+            row = by[rid]
+            require(row["type"] == "frame", "Expected a row frame")
+            used.add(rid)
+            row["name"] = s+".row."+str(i)
             row["row"] = True
             row["picture"] = any(n["parent"] == rid and n["name"] == "window" for n in nodes)
             if row["picture"]:
@@ -125,24 +127,110 @@ def inspect(data, root, keep=()):
     return panels
 
 
+def row_parts(data):
+    """A row keeps its ID when moved. Keep the entire cell, not its old slot."""
+    parts, parents, header = {}, {}, []
+    for n in data["nodes"]:
+        if n.get("row"):
+            parents[n["id"]] = n["id"]
+            parts[n["id"]] = []
+        elif n["parent"] in parents:
+            parents[n["id"]] = parents[n["parent"]]
+        if n["id"] in parents:
+            parts[parents[n["id"]]].append(n)
+        else:
+            header.append(n)
+    return parts, header
+
+
+def invariant(n):
+    fields = dict(n)
+    if n["type"] == "text":
+        for key in ("content", "fontFamily", "fontWeight", "fontSize", "lineHeight", "fill",
+                    "bounds", "keep", "joined", "rendered", "measured", "x", "y"):
+            fields.pop(key, None)
+    elif n.get("row") or n["name"].endswith(".list"):
+        b = dict(fields.pop("bounds"))
+        b.pop("y")
+        if n.get("row"):
+            fields.pop("name")
+            b.pop("x")
+        else:
+            b.pop("height")
+            fields.pop("gap", None)
+            fields.pop("count", None)
+        fields["bounds"] = b
+    elif n["name"] == "image":
+        fields.pop("fill")
+    return fields
+
+
+def signature(nodes):
+    return hashlib.sha256(json.dumps([invariant(n) for n in nodes], sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
 def compatible(before, after):
-    def fixed(n):
-        fields = dict(n)
-        if n["type"] == "text":
-            for key in ("content", "fontFamily", "fontWeight", "fontSize", "lineHeight", "fill", "bounds",
-                        "keep", "joined", "rendered", "measured", "x", "y"):
-                fields.pop(key, None)
-        elif n.get("row") or n["name"].endswith(".list"):
-            b = dict(fields.pop("bounds"))
-            b.pop("y")
-            if n["name"].endswith(".list"):
-                b.pop("height")
-                fields.pop("gap", None)
-            fields["bounds"] = b
-        return fields
-    require(before["board"] == after["board"] and
-            [fixed(n) for n in before["nodes"]] == [fixed(n) for n in after["nodes"]],
-            "Structural conflict. Keep the prior project and use a fresh import")
+    old, left = row_parts(before)
+    new, right = row_parts(after)
+    require(before["board"] == after["board"] and signature(left) == signature(right),
+            "Board or panel structure changed. Use a fresh import")
+    for rid in old.keys() & new.keys():
+        require(signature(old[rid]) == signature(new[rid]), "Changed cell identity or dimensions: "+rid)
+    # Recreating a whole list is ambiguous. Never silently retire the entire cast.
+    for parent in {p[0]["parent"] for p in old.values()}:
+        require(any(k in new and p[0]["parent"] == parent for k,p in old.items()),
+                "All row identities changed. Rebind or import a new board")
+    shared = {n["id"] for n in before["nodes"]} & {n["id"] for n in after["nodes"]}
+    for k in new.keys()-old.keys():
+        require(not any(n["id"] in shared for n in new[k]), "Reused child ID: "+k)
+
+
+def sync_plan(data, previous, report, mode, duration):
+    require(mode in ("smart","locked","manual") and type(duration) in (float,int)
+            and math.isfinite(duration) and 1 <= duration <= 3, "Use 1 to 3 seconds")
+    frames = round(duration * 30)
+    current, header = row_parts(data)
+    old = row_parts(previous)[0] if previous else {}
+    parked = report.get("archive", [])
+    retired = {a["id"]:a for a in parked}
+    require(len(retired)==len(parked) and not old.keys() & retired.keys(), "Ambiguous archive IDs")
+    actions = {}
+    lists = {n["id"]:n for n in header if n["name"].endswith(".list")}
+    panel_bounds = {n["id"]:n["bounds"] for n in header if n["name"].endswith(".panel")}
+    bottom = {}
+    for rid, items in current.items():
+        row = items[0]
+        group = lists[row["parent"]]
+        count = group["count"]
+        if group.get("layout") == "vertical":
+            container = panel_bounds[group["parent"]]
+            area, cell = group["bounds"], row["bounds"]
+            x, y = area["x"]+cell["x"], area["y"]+cell["y"]
+            require(0 <= x <= container["width"]-cell["width"]
+                    and 0 <= y <= container["height"]-cell["height"],
+                    "Row outside panel. Increase panel capacity before importing: "+rid)
+            if row["parent"] in bottom:
+                gap = y-bottom[row["parent"]]
+                require(gap>=0 and abs(gap-group.get("gap",0))<=1,
+                        "Save the new order and check row gaps at "+rid)
+            bottom[row["parent"]] = y+cell["height"]
+        index = int(row["name"].split(".")[-1])-1
+        action = "keep" if rid in old else "restore" if rid in retired else "add"
+        key = signature(items)
+        if action == "restore":
+            require(key == retired[rid]["signature"], "Archived ID reused: "+rid)
+        start = round((frames-30)*index/max(1,count-1))
+        if mode == "smart":
+            require(count <= frames-29, "Insufficient frames for staggered entries")
+        picture = next((n["fill"] for n in items if n["name"]=="image"), None)
+        orig = next((n["fill"] for n in old.get(rid,[]) if n["name"]=="image"), None)
+        if action == "restore":
+            orig = retired[rid].get("picture")
+        replace = bool(picture and picture != orig and action!="add")
+        actions[rid] = dict(action=action, start=start, replace=replace, signature=key)
+    return dict(mode=mode, frames=frames, actions=actions,
+                retire={i:signature(nodes) for i,nodes in old.items() if i not in current})
 
 
 def prior_values(data, report):
@@ -150,19 +238,23 @@ def prior_values(data, report):
             "Wrong revision")
     require(data.get("assets", {}) == report.get("assets", {}), "Different image revision")
     ts = {x["id"]: x for x in report["texts"]}
+    data["bindings"] = {row["id"]:{k:row[k] for k in ("cellId","layerId","parentId")}
+                        for row in report.get("rows",[])}
+    data["imageIds"] = {row["id"]:row["image"][:2] for row in report.get("rows",[]) if row.get("image")}
+    data["textIds"] = {k:t.get("layerId") for k,t in ts.items()}
     for n in data["nodes"]:
         if n["type"] == "text":
             t = ts[n["id"]]
             n.update(rendered=t["content"], measured=t["singleWidth"], keep=t["keepBreak"])
 
 
-def prepare(path, previous=None, keep=(), readback=False):
+def prepare(path, previous=None, keep=(), readback=False, mode="smart", duration=2.5):
     path = path.absolute()
     root = path.parent.parent
     data = load(path)
     v = valid_revision(data["revision"])
     require(path == root/"核验"/(v+"_layout.json"), "Expected captured layout")
-    old = None
+    old, prev, report = None, {}, {}
     if readback:
         report = load(path.with_name(v+"_AE.json"))
         keep = [t["id"] for t in report["texts"] if t["keepBreak"]]
@@ -172,16 +264,19 @@ def prepare(path, previous=None, keep=(), readback=False):
         old = load(path.with_name(previous+"_layout.json"))
         require(old["revision"] == previous, "Previous revision mismatch")
         prev = load(path.with_name(previous+"_AE.json"))
-        inherited = [t["id"] for t in prev["texts"] if t["keepBreak"]]
+        inherited = {t["id"] for t in prev["texts"] if t["keepBreak"]}
         inspect(old, root, inherited)
-        keep = set(keep).union(inherited)
+        inherited.update(a["product"] for a in prev.get("archive",[]) if a["keepBreak"])
+        keep = set(keep) | (inherited & {n["id"] for n in data["nodes"]})
     panels = inspect(data, root, keep)
     if readback:
         prior_values(data, report)
     if previous:
         compatible(old, data)
         prior_values(old, prev)
-    payload = dict(current=data, previous=old, panels=panels, readback=readback)
+    plan = report.get("plan") if readback else sync_plan(data, old, prev, mode, duration)
+    payload = dict(current=data, previous=old, panels=panels, readback=readback,
+                   plan=plan, archive=(report if readback else prev).get("archive",[]))
     template = Path(__file__).with_suffix(".jsxinc").read_text("utf-8")
     embedded = json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=1).replace("#", r"\u0023")
     out = root/("Pen_"+v+("_reopen" if readback else "")+".jsx")
@@ -202,11 +297,61 @@ def decide(node, single, width):
     return original
 
 
-def verify_motion(before, after):
-    fields = ("id", "name", "layerId", "parentId", "cellId", "motionName", "keys", "samples", "image")
-    require(len(before) == len(after) > 0, "Row count changed")
-    for prior, new in zip(before, after):
-        require(all(prior.get(k) == new.get(k) for k in fields), "Lost binding or animation "+new["name"])
+def close_value(a,b):
+    if isinstance(a,list) and isinstance(b,list):
+        return len(a)==len(b) and all(close_value(x,y) for x,y in zip(a,b))
+    if type(a) in (float,int) and type(b) in (float,int):
+        return abs(a-b) < .0001
+    return a == b
+
+
+def verify_motion(before, after, plan=None, archive=()):
+    original = {n["id"]:n for n in before}
+    current = {n["id"]:n for n in after}
+    require(len(original)==len(before) and len(current)==len(after) and current, "Duplicate row")
+    if not plan:
+        require(original.keys()==current.keys(), "Row count changed")
+        for key, prior in original.items():
+            fields = ("name","layerId","parentId","cellId","motionName","keys","samples","image")
+            require(all(prior.get(k)==current[key].get(k) for k in fields), "Lost binding or animation "+key)
+        return
+    acts = plan["actions"]
+    parked = {a["id"]:a for a in archive}
+    require(current.keys()==acts.keys() and not current.keys() & parked.keys()
+            and len(parked)==len(archive), "Inconsistent archive")
+    require(original.keys()-current.keys()==plan["retire"].keys(), "Unexpected removals")
+    for key, old in original.items():
+        new = current.get(key) or parked.get(key)
+        require(new and all(old[k]==new[k] for k in ("layerId","parentId","cellId","motionName")),
+                "Lost layer "+key)
+        if key not in current:
+            require(close_value(old["keys"],new["keys"]), "Archived animation changed")
+            continue
+        require(acts[key]["action"]=="keep" and old["span"]==new["span"]
+                and close_value(old["extra"],new["extra"]), "Unexpected edit "+key)
+        if old.get("image"):
+            require(new["image"][0]==old["image"][0] and
+                    (acts[key]["replace"] or new["image"]==old["image"]), "Lost image binding")
+        dt = 0
+        if plan["mode"]=="smart" and old["timing"]:
+            dt=acts[key]["start"]/30-old["timing"][0]
+        shifted = [[[k[0]+dt]+k[1:] for k in track] for track in old["keys"]]
+        require(close_value(shifted,new["keys"]), "Keyframe mismatch "+key)
+        steps=round(dt*30)
+        require(len(old["samples"])==len(new["samples"])==120, "Missing motion samples")
+        if abs(dt*30-steps)<.0001:
+            for frame, sample in enumerate(old["samples"]):
+                if 0<=frame+steps<120:
+                    require(close_value(sample,new["samples"][frame+steps]), "Curve drift "+key)
+    for key,n in current.items():
+        expected=acts[key]
+        if expected["action"]=="keep":
+            require(key in original, "Missing prior row")
+        if expected["action"]=="add" and plan["mode"]=="manual":
+            require(not n["timing"], "Manual insertion was animated")
+        elif plan["mode"]=="smart" or expected["action"]=="add":
+            require(n["timing"] and abs(n["timing"][0]*30-expected["start"])<.001
+                    and n["timing"][1]*30 <= plan["frames"]+.001, "Timing mismatch "+key)
 
 
 def geometry(data, report, panels):
@@ -282,8 +427,16 @@ def check(path):
     require(saved == {k: val for k,val in orig.items() if k != "before"}
             and saved["revision"] == v and saved["source"] == data["source"], "Readback differs")
     panels = inspect(data, root, [t["id"] for t in saved["texts"] if t["keepBreak"]])
+    if saved.get("plan"):
+        acts = saved["plan"]["actions"]
+        require(all(a["action"] in ("add", "keep", "restore") for a in acts.values()),
+                "Invalid action")
+        if not orig.get("before"):
+            require(all(a["action"]=="add" for a in acts.values()), "Missing motion baseline")
     if "before" in orig:
-        verify_motion(orig["before"], saved["rows"])
+        verify_motion(orig["before"], saved["rows"], saved.get("plan"), saved.get("archive",[]))
+    elif saved.get("plan"):
+        verify_motion([], saved["rows"], saved["plan"])
     result = geometry(data, saved, panels)
     size = next(n["bounds"] for n in data["nodes"] if n["id"] == data["board"])
     with Image.open(q/(v+"_AE.png")) as a, Image.open(q/(v+"_reopen.png")) as b:
@@ -333,6 +486,8 @@ if __name__ == "__main__":
     cli.add_argument("--previous")
     cli.add_argument("--file", type=Path)
     cli.add_argument("--keep", action="append", default=[])
+    cli.add_argument("--mode", choices=["smart","locked","manual"], default="smart")
+    cli.add_argument("--duration", type=float, default=2.5)
     args = cli.parse_args()
     if args.action != "prepare" and (args.keep or args.previous):
         cli.error("Use --keep and --previous with prepare only")
@@ -347,4 +502,4 @@ if __name__ == "__main__":
         result = check(args.layout)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         raise SystemExit(0 if result["status"] == "pass" else 1)
-    print(prepare(args.layout, args.previous, args.keep, args.action == "readback"))
+    print(prepare(args.layout, args.previous, args.keep, args.action == "readback", args.mode, args.duration))

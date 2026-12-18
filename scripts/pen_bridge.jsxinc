@@ -30,9 +30,9 @@ function face(n){if(n.fontFamily==="Noto Sans SC"&&String(n.fontWeight)==="400")
 
 // Measure point text in the actual renderer. Reserve explicit author breaks.
 // The glyph bearing is independent of the layer's nominal left coordinate.
-function text(c,n,name){
- var l=second?find(c,n,"text"):tagged(c.layers.addText(" "),n,"text");
- if(!second)l.name=name;
+function text(c,n,name,fresh){
+ var l=!fresh?find(c,n,"text"):tagged(c.layers.addText(" "),n,"text");
+ if(fresh)l.name=name;
  var src=l.text.sourceText,d=src.value,b=n.bounds;
  check(!l.transform.position.numKeys&&!l.transform.position.expressionEnabled&&!l.transform.anchorPoint.numKeys&&!l.transform.anchorPoint.expressionEnabled&&!src.expressionEnabled&&!src.numKeys&&!l.locked,"Dynamic/locked source text "+n.id);
  function setContent(s){
@@ -47,7 +47,7 @@ function text(c,n,name){
  }
  var product=n.name==="product", val=n.content.replace(/\r?\n/g,"\r"),ink,xx=b.x;
  if(product){
-  var limit=c.width-xx-n.pad, multi=val.indexOf("\r")>=0;
+  var limit=c.width-xx-n.pad;
   if(!n.keep){
    ink=setContent(n.joined);
    n.measured=ink.width;
@@ -64,15 +64,16 @@ function text(c,n,name){
 }
 function nameFolder(name){return P.items.addFolder(name);}
 function makeComp(n,name,folder){var b=n.bounds, c=P.items.addComp(name,b.width,b.height,1,4,fps);c.comment="PenQC."+n.id;c.parentFolder=folder;return c;}
-function picture(c,w,img,assets){
+function picture(c,w,img,assets,existing){
  var inf=img.fill, path=File(root+"/"+inf.url);check(path.exists&&inf.mode==="contain","Image "+img.id);
  var src=P.importFile(new ImportOptions(path));src.parentFolder=assets;
- var l=tagged(c.layers.add(src),img,"image"),b=img.bounds,box=w.bounds,mt=inf.transform;
+ if(existing){check(!existing.locked&&!existing.transform.scale.numKeys&&!existing.transform.position.numKeys&&!existing.transform.anchorPoint.numKeys&&existing.mask.numProperties===1,"Edited picture "+img.id);existing.replaceSource(src,false);}
+ var l=existing||tagged(c.layers.add(src),img,"image"),b=img.bounds,box=w.bounds,mt=inf.transform;
  var cw=src.width/mt[0],ch=src.height/mt[3],x=-mt[4]*cw,y=-mt[5]*ch;
  var k=100*Math.min(b.width/cw,b.height/ch);
- l.name="产品图 · "+src.name;l.transform.anchorPoint.setValue([x+cw/2,y+ch/2]);l.transform.scale.setValue([k,k]);
+ if(!existing)l.name="产品图 · "+src.name;l.transform.anchorPoint.setValue([x+cw/2,y+ch/2]);l.transform.scale.setValue([k,k]);
  l.transform.position.setValue([box.x+b.x+b.width/2,box.y+b.y+b.height/2]);
- var mask=l.property("ADBE Mask Parade").addProperty("ADBE Mask Atom"),p=new Shape();p.vertices=[[x,y],[x+cw,y],[x+cw,y+ch],[x,y+ch]];p.closed=true;
+ var mask=existing?existing.mask(1):l.property("ADBE Mask Parade").addProperty("ADBE Mask Atom"),p=new Shape();p.vertices=[[x,y],[x+cw,y],[x+cw,y+ch],[x,y+ch]];p.closed=true;
  mask.property("ADBE Mask Shape").setValue(p);
 }
 function keys(p,t,a,b){
@@ -85,93 +86,252 @@ function keys(p,t,a,b){
 function ease(a){var r=[];for(var i=0;i<a.length;i++)r.push([a[i].speed,a[i].influence]);return r;}
 function kinfo(p){
  var a=[];for(var i=1;i<=p.numKeys;i++){var u=[p.keyTime(i),p.keyValue(i),String(p.keyInInterpolationType(i)),String(p.keyOutInterpolationType(i)),ease(p.keyInTemporalEase(i)),ease(p.keyOutTemporalEase(i)),p.keyTemporalContinuous(i),p.keyTemporalAutoBezier(i)];
- if(p.isSpatial)u.push(p.keyInSpatialTangent(i),p.keyOutSpatialTangent(i),p.keyRoving(i),p.keySpatialAutoBezier(i),p.keySpatialContinuous(i));a.push(u);}return a;}
+ if(p.isSpatial)u.push(p.keyInSpatialTangent(i),p.keyOutSpatialTangent(i),p.keyRoving(i),p.keySpatialAutoBezier(i),p.keySpatialContinuous(i));u.push(p.keyLabel(i));a.push(u);}return a;}
 function load(data){
  var ns=data.nodes, by={},nm={},children={},i;
  for(i=0;i<ns.length;i++){var a=ns[i];by[a.id]=a;nm[a.name]=a;if(!children[a.parent])children[a.parent]=[];children[a.parent].push(a);}
  function child(n,s){var ch=children[n.id]||[];for(var i=0;i<ch.length;i++)if(ch[i].name===s)return ch[i];throw Error(n.id+" missing "+s);}
- return {assets:data.assets||{},source:data.source,board:by[data.board],by:by,nm:nm,child:child,nodes:ns};
+ return {imageIds:data.imageIds||{},bindings:data.bindings||{},textIds:data.textIds||{},assets:data.assets||{},source:data.source,board:by[data.board],by:by,nm:nm,child:child,nodes:ns};
 }
 function compWith(n){var found=null;for(var i=1;i<=P.numItems;i++){var item=P.item(i);if(item instanceof CompItem && item.comment==="PenQC."+n.id){check(!found,"Duplicate comp");found=item;}}
  check(found,"Missing "+n.id);return found;}
-function rowBundle(p,r){var motion=find(p,r,"motion"),holder=find(p,r,"layout");check(motion.parent&&motion.parent.id===holder.id,"Broken parent");return {controller:holder,layer:motion,cell:motion.source};}
-function audit(D){
- var result={rows:[],texts:[],board:compWith(D.board).id,revision:rev,source:D.source,assets:D.assets,ae:app.version};
+function rowBundle(p,r){
+ var motion=find(p,r,"motion"),holder=find(p,r,"layout");
+ check(motion.source && motion.source.id===compWith(r).id && motion.parent && motion.parent.id===holder.id,"Broken source or parent "+r.id);
+ check(!holder.locked&&!motion.locked&&!motion.threeDLayer&&!motion.timeRemapEnabled&&motion.stretch===100,"Unsupported/locked row "+r.id);
+ return {controller:holder,layer:motion,cell:motion.source};
+}
+function matches(a,b){
+ if(typeof a==="number"&&typeof b==="number")return Math.abs(a-b)<0.0001;
+ if(a instanceof Array&&b instanceof Array){
+  if(a.length!==b.length)return false;
+  for(var i=0;i<a.length;i++)if(!matches(a[i],b[i]))return false;
+  return true;
+ }
+ return a===b;
+}
+function checkLink(key,link,z){
+ if(link)check(link.layerId===z.layer.id&&link.parentId===z.controller.id&&link.cellId===z.cell.id,"Replaced bindings "+key);
+}
+function props(l){return [l.transform.position,l.transform.opacity];}
+function tracks(l){var a=props(l);return [kinfo(a[0]),kinfo(a[1])];}
+function timing(l){
+ var list=props(l),first=Infinity,last=-Infinity;
+ for(var i=0;i<2;i++){
+  var p=list[i];check(!p.expressionEnabled&&!p.dimensionsSeparated,"Expression or separated axes: "+l.name);
+  if(p.numKeys){first=Math.min(first,p.keyTime(1)); last=Math.max(last,p.keyTime(p.numKeys));}
+ }
+ return isFinite(first)?[first,last]:null;
+}
+function copyKeys(p,q,delta){
+ // Snapshot all native flags before removing anything. Do not change source in/out points.
+ var keys=[],i;
+ for(i=1;i<=p.numKeys;i++){
+  check(!p.isSpatial||!p.keyRoving(i),"Roving keys need manual timing");
+  var k={time:p.keyTime(i)+delta,val:p.keyValue(i),left:p.keyInInterpolationType(i),right:p.keyOutInterpolationType(i),
+   inEase:p.keyInTemporalEase(i),outEase:p.keyOutTemporalEase(i),cont:p.keyTemporalContinuous(i),auto:p.keyTemporalAutoBezier(i),label:p.keyLabel(i)};
+  if(p.isSpatial){k.a=p.keyInSpatialTangent(i);k.b=p.keyOutSpatialTangent(i);k.sc=p.keySpatialContinuous(i);k.sa=p.keySpatialAutoBezier(i);}
+  keys.push(k);
+ }
+ if(!keys.length){if(p!==q)q.setValue(p.value);return;}
+ for(i=q.numKeys;i>=1;i--)q.removeKey(i);
+ for(i=0;i<keys.length;i++)q.setValueAtTime(keys[i].time,keys[i].val);
+ for(i=1;i<=keys.length;i++){
+  var u=keys[i-1];
+  if(u.left!==KeyframeInterpolationType.HOLD&&u.right!==KeyframeInterpolationType.HOLD)q.setTemporalEaseAtKey(i,u.inEase,u.outEase);
+  q.setInterpolationTypeAtKey(i,u.left,u.right);
+  if(u.left===KeyframeInterpolationType.BEZIER&&u.right===KeyframeInterpolationType.BEZIER){
+   q.setTemporalContinuousAtKey(i,u.cont);q.setTemporalAutoBezierAtKey(i,u.auto);
+  }
+  if(q.isSpatial){
+   q.setSpatialAutoBezierAtKey(i,false);q.setSpatialContinuousAtKey(i,u.sc);
+   q.setSpatialTangentsAtKey(i,u.a,u.b);q.setSpatialAutoBezierAtKey(i,u.sa);
+  }
+  q.setLabelAtKey(i,u.label);
+ }
+}
+function adjust(source,target,delta){
+ var ps=props(source),qs=props(target),expected=tracks(source);
+ if(source===target&&Math.abs(delta)<0.000001)return;
+ for(var i=0;i<2;i++){
+  for(var j=0;j<expected[i].length;j++)expected[i][j][0]+=delta;
+  copyKeys(ps[i],qs[i],delta);
+ }
+ check(matches(expected,tracks(target)),"Curve changed: "+target.name);
+}
+function validateLayer(l){
+ check(l.enabled&&!l.solo&&l.inPoint<=0.0001&&l.outPoint>=3.999&&!l.hasTrackMatte,"Visibility/in-out/matte conflict: "+l.name);
+ var t=timing(l);
+ if(t&&job.plan.mode==="smart"){
+  check(t[1]-t[0]<=1.0001&&t[0]>=-0.0001&&t[1]<=3.0001,"Custom timing outside the entrance. Choose locked.");
+  check(!l.transform.scale.numKeys&&!l.transform.rotation.numKeys&&!l.transform.anchorPoint.numKeys,"Additional animation. Choose locked.");
+ }
+}
+function archiveRow(a){
+ var z=rowBundle(compWith({id:a.panel}),a),l=z.layer;
+ checkLink(a.id,a,z);
+ var t=find(z.cell,{id:a.product},"text");
+ check(!l.enabled&&t.id===a.textId&&t.text.sourceText.value.text===a.content&&l.name===a.motionName&&matches(a.keys,tracks(l)),"Archive was edited "+a.id);
+ return z;
+}
+function verifyHosts(D){
+ var master=compWith(D.board),size=D.board.bounds;
+ check(master.width===size.width&&master.height===size.height&&master.frameRate===fps,"Changed master dimensions or rate");
+ for(var k=1;k<=master.numLayers;k++)check(!master.layer(k).solo,"Solo in master");
+ for(var j=0;j<job.panels.length;j++){
+  var p=D.nm[job.panels[j]+".panel"],layer=find(master,p,"panel"),source=compWith(p),t=layer.transform,b=p.bounds;
+  check(layer.source&&layer.source.id===source.id&&source.width===b.width&&source.height===b.height,"Wrong panel source "+p.id);
+  check(layer.enabled&&!layer.guideLayer&&!layer.parent&&!layer.threeDLayer&&!layer.hasTrackMatte&&
+        !layer.timeRemapEnabled&&layer.stretch===100&&Math.abs(layer.startTime)<0.0001&&
+        layer.inPoint<=0.0001&&layer.outPoint>=3.999,"Hidden or retimed panel "+p.id);
+  var fields=[t.position,t.anchorPoint,t.scale,t.rotation,t.opacity];
+  for(var a=0;a<fields.length;a++)check(!fields[a].numKeys&&!fields[a].expressionEnabled,"Dynamic panel host "+p.id);
+  check(!t.position.dimensionsSeparated&&matches(t.position.value.slice(0,2),[b.x,b.y])&&
+        matches(t.anchorPoint.value.slice(0,2),[0,0])&&matches(t.scale.value.slice(0,2),[100,100])&&
+        t.rotation.value===0&&t.opacity.value===100,"Panel transform changed "+p.id);
+ }
+}
+function audit(D,parked){
+ verifyHosts(D);
+ var result={rows:[],texts:[],board:compWith(D.board).id,revision:rev,source:D.source,assets:D.assets,ae:app.version,plan:job.plan,archive:parked};
+ for(var u=0;u<parked.length;u++)archiveRow(parked[u]);
  for(var i=0;i<D.nodes.length;i++){
  var n=D.nodes[i],b=n.bounds;
  if(n.type==="text"){
  var c=compWith(D.by[n.parent]),l=find(c,n,"text"),d=l.text.sourceText.value,t=l.sourceRectAtTime(3,false),pos=l.transform.position.value;
+ if(D.textIds[n.id])check(l.id===D.textIds[n.id],"Replaced text "+n.id);
  var rec={singleWidth:n.measured,keepBreak:!!n.keep,id:n.id,layerId:l.id,content:d.text,font:d.font,size:d.fontSize,leading:d.leading,box:[pos[0]+t.left,pos[1]+t.top,t.width,t.height],layerType:l.matchName,lines:d.composedLineCount,substitute:d.fontObject.isSubstitute};
  check(!rec.substitute&&rec.layerType==="ADBE Text Layer"&&d.font===face(n)&&d.text===n.rendered&&!l.locked&&!l.text.sourceText.numKeys&&!l.text.sourceText.expressionEnabled&&Math.abs(d.fontSize-n.fontSize)<0.01,"Source text changed "+n.id);
+ var expectedX=n.name==="product"?b.x-t.left:b.x,expectedY=(n.name==="product"?(c.height-t.height)/2:b.y+(b.height-t.height)/2)-t.top;
+ check(l.enabled&&Math.abs(pos[0]-expectedX)<0.05&&Math.abs(pos[1]-expectedY)<0.05&&matches(d.fillColor.slice(0,3),color(n.fill))&&Math.abs(d.leading-n.lineHeight*n.fontSize)<0.05,"Text alignment/style changed "+n.id);
  result.texts.push(rec);}
- if(/^[AB]\.row\./.test(n.name)){
+ if(n.row){
  var list=D.by[n.parent],panel=D.by[list.parent],pc=compWith(panel),z=rowBundle(pc,n),layer=z.layer,h=z.controller;
+ checkLink(n.id,D.bindings[n.id],z);validateLayer(layer);
  var pt=h.transform.position.value;
  check(!h.locked&&!h.parent&&!h.transform.position.numKeys&&!h.transform.position.expressionEnabled,"Controller edited");
  check(pt[0]===list.bounds.x+b.x&&pt[1]===list.bounds.y+b.y,"Position mismatch "+n.id);
- var samples=[];
- for(var j=0;j<=75;j++){var u=layer.transform.position.valueAtTime(j/fps,false),o=layer.transform.opacity.valueAtTime(j/fps,false);samples.push([u[0],u[1],o]);}
- var a={name:n.name,id:n.id,index:layer.index,motionName:layer.name,layerId:layer.id,parentId:h.id,cellId:z.cell.id,layout:pt,keys:[kinfo(layer.transform.position),kinfo(layer.transform.opacity)],samples:samples};
- if(n.picture){var im=D.child(D.child(n,"window"),"image"),pic=find(z.cell,im,"image");check(!pic.source.footageMissing && pic.source.file.exists && pic.source.file.fsName===File(root+"/"+im.fill.url).fsName,"Missing or different footage");a.image=[pic.id,pic.source.id,pic.source.file.displayName];a.scale=pic.transform.scale.value; a.center=pic.transform.position.value;}
+ var samples=[],win=timing(layer);
+ for(var j=0;j<120;j++){var uu=layer.transform.position.valueAtTime(j/fps,false),o=layer.transform.opacity.valueAtTime(j/fps,false);samples.push([uu[0],uu[1],o]);}
+ var a={name:n.name,id:n.id,index:layer.index,motionName:layer.name,layerId:layer.id,parentId:h.id,cellId:z.cell.id,layout:pt,keys:tracks(layer),samples:samples,timing:win,span:[layer.startTime,layer.inPoint,layer.outPoint],extra:[kinfo(layer.transform.scale),kinfo(layer.transform.rotation),kinfo(layer.transform.anchorPoint)]};
+ if(n.picture){var im=D.child(D.child(n,"window"),"image"),pic=find(z.cell,im,"image");check(!pic.source.footageMissing && pic.source.file.exists && pic.source.file.fsName===File(root+"/"+im.fill.url).fsName,"Missing or different footage");if(D.imageIds[n.id])check(matches(D.imageIds[n.id],[pic.id,pic.source.id]),"Replaced picture layer "+n.id);a.image=[pic.id,pic.source.id,pic.source.file.displayName];a.scale=pic.transform.scale.value; a.center=pic.transform.position.value;}
  result.rows.push(a);
  }}
  return result;
+}
+
+function createRow(D,n,c,g,assets,template){
+ var ls=D.by[n.parent],t=D.child(n,"product"),cell=makeComp(n,n.name.replace(".row."," · ")+" · "+t.content.replace(/[\r\n]/g,""),g);
+ shape(cell,n,"行底框",true);
+ if(n.picture){var win=D.child(n,"window");shape(cell,win,"图片底框");picture(cell,win,D.child(win,"image"),assets);}
+ text(cell,t,"产品名称",true);
+ var layout=tagged(c.layers.addNull(4),n,"layout");layout.name="定位 · "+n.name;layout.shy=true;layout.source.parentFolder=assets;
+ place(layout,ls.bounds.x+n.bounds.x,ls.bounds.y+n.bounds.y);
+ var motion=tagged(c.layers.add(cell),n,"motion");motion.name=cell.name;motion.parent=layout;place(motion,0,0);
+ var start=job.plan.actions[n.id].start/fps;
+ if(job.plan.mode!=="manual"){
+  var timingRef=template?timing(template):null;
+  if(timingRef&&timingRef[1]-timingRef[0]<=1.0001)adjust(template,motion,start-timingRef[0]);
+  else {keys(motion.transform.position,start,[0,22],[0,0]);keys(motion.transform.opacity,start,0,100);}
+ }
 }
 
 function build(D){
  var f=nameFolder("01 · 信息板"),g=nameFolder("02 · 产品行"),assets=nameFolder("03 · 产品图"),m=P.items.addComp(D.board.name,D.board.bounds.width,D.board.bounds.height,1,4,fps);
  m.comment="PenQC."+D.board.id; shape(m,D.board,"背景",true);
  for(var s=0;s<job.panels.length;s++){var a=job.panels[s],p=D.nm[a+".panel"],c=makeComp(p,a+" · "+D.child(p,"title").content,f),ls=D.nm[a+".list"];
- text(m,D.nm[a+".caption"],a+" · 版本");var host=tagged(m.layers.add(c),p,"panel");place(host,p.bounds.x,p.bounds.y);
- shape(c,p,"信息板",true);shape(c,D.child(p,"accent"),"标题标记");shape(c,D.child(p,"rule"),"分隔线");text(c,D.child(p,"title"),"类别");
- for(var i=ls.count;i>=1;i--){
- var n=D.nm[a+".row."+i],t=D.child(n,"product"),cell=makeComp(n,a+"0"+i+" · "+t.content.replace(/[\r\n]/g,""),g);
- shape(cell,n,"行底框",true);
- if(n.picture){var win=D.child(n,"window");shape(cell,win,"图片底框");picture(cell,win,D.child(win,"image"),assets);}
- text(cell,t,"产品名称");
- var layout=tagged(c.layers.addNull(4),n,"layout");layout.name="定位 · "+a+"0"+i;layout.shy=true;layout.source.parentFolder=assets;
- place(layout,ls.bounds.x+n.bounds.x,ls.bounds.y+n.bounds.y);
- var motion=tagged(c.layers.add(cell),n,"motion");motion.name=cell.name;motion.parent=layout;place(motion,0,0);
- var start=(i-1)*9/fps;keys(motion.transform.position,start,[0,22],[0,0]);keys(motion.transform.opacity,start,0,100);
-
- }
+ text(m,D.nm[a+".caption"],a+" · 版本",true);var host=tagged(m.layers.add(c),p,"panel");place(host,p.bounds.x,p.bounds.y);
+ shape(c,p,"信息板",true);shape(c,D.child(p,"accent"),"标题标记");shape(c,D.child(p,"rule"),"分隔线");text(c,D.child(p,"title"),"类别",true);
+ for(var i=ls.count;i>=1;i--)createRow(D,D.nm[a+".row."+i],c,g,assets,null);
  c.hideShyLayers=true;c.time=3;
  }
  m.time=3;return m;
 }
 
-// Match stable IDs. Nothing here replaces the motion layer or rewrites its keys.
 function sync(old,D){
- var before=audit(old);
- // Test every text change on disposable copies before touching any live row.
- for(var k=0;k<D.nodes.length;k++){
-  var candidate=D.nodes[k];
-  if(candidate.type==="text"){
-   var probe=compWith(D.by[candidate.parent]).duplicate();
-   try{text(probe,candidate,"");}finally{probe.remove();}
+ var before=audit(old,job.archive),parked=[],prior={},templates={},removed=job.plan.retire,act=job.plan.actions,i;
+ function panel(data,n){return data.by[data.by[n.parent].parent];}
+ function guard(c){
+  for(var ii=1;ii<=c.numLayers;ii++){
+   var l=c.layer(ii);
+   check(!l.solo&&!l.hasTrackMatte,"Solo or track matte on "+l.name);
+   function walk(p){
+    if(p.propertyType===PropertyType.PROPERTY){check(!p.canSetExpression||!p.expressionEnabled,"Expression dependency: "+l.name);return;}
+    for(var q=1;q<=p.numProperties;q++)walk(p.property(q));
+   }
+   walk(l);
   }
  }
- for(var i=0;i<D.nodes.length;i++){
+ for(i=0;i<job.panels.length;i++)guard(compWith(old.nm[job.panels[i]+".panel"]));
+ for(i=0;i<job.archive.length;i++){
+  var saved=job.archive[i];prior[saved.id]=saved;
+  if(!act[saved.id])parked.push(saved);
+ }
+ if(job.plan.mode==="smart"){
+  for(var rid in act)if(act.hasOwnProperty(rid)&&act[rid].action!=="add"){
+   var retained=D.by[rid],entry=rowBundle(compWith(panel(D,retained)),retained).layer;
+   check(timing(entry),"Static row "+rid+". Animate position or opacity first, or choose locked/manual.");
+  }
+ }
+ for(i=0;i<before.rows.length;i++){
+  var u=before.rows[i],r=old.by[u.id],p=panel(old,r),z=rowBundle(compWith(p),r);
+  guard(z.cell);
+  if(removed[u.id]){
+   var t=old.child(r,"product"),l=find(z.cell,t,"text");
+   parked.push({id:r.id,picture:r.picture?old.child(old.child(r,"window"),"image").fill:null,panel:p.id,product:t.id,textId:l.id,content:t.rendered,keepBreak:t.keep,layerId:u.layerId,parentId:u.parentId,cellId:u.cellId,motionName:u.motionName,keys:u.keys,signature:removed[u.id]});
+  }else if(!templates[p.id])templates[p.id]=z;
+ }
+ for(i=0;i<D.nodes.length;i++){
+  var candidate=D.nodes[i];
+  if(candidate.type==="text"){
+   var parent=D.by[candidate.parent],fresh=parent.row&&act[parent.id].action==="add";
+   var probe=fresh?makeComp(parent,"QC test",P.rootFolder):compWith(parent).duplicate();
+   try{text(probe,candidate,"",fresh);}finally{probe.remove();}
+  }
+ }
+ for(i=0;i<before.rows.length;i++){
+  u=before.rows[i];if(removed[u.id]){
+   r=old.by[u.id];rowBundle(compWith(panel(old,r)),r).layer.enabled=false;
+  }
+ }
+ for(i=0;i<D.nodes.length;i++){
   var n=D.nodes[i],was=old.by[n.id];
   if(n.type==="text"){
+   if(act[n.parent]&&act[n.parent].action==="add")continue;
    var cell=compWith(D.by[n.parent]);
-   text(cell,n,"");
-   if(n.name==="product" && cell.name.indexOf(" · "+was.content.replace(/[\r\n]/g,""))>0)
-    cell.name=cell.name.split(" · ")[0]+" · "+n.rendered.replace(/\r/g,"");
+   text(cell,n,"",false);
+   if(was&&n.name==="product"&&cell.name.indexOf(" · "+was.content.replace(/[\r\n]/g,""))>0)
+    cell.name=cell.name.substr(0,cell.name.lastIndexOf(" · ")+3)+n.rendered.replace(/\r/g,"");
   }
   if(n.row){
-   var list=D.by[n.parent],pc=compWith(D.by[list.parent]),z=rowBundle(pc,n);
+   var list=D.by[n.parent],pc=compWith(D.by[list.parent]),a=act[n.id],template=templates[list.parent];
+   check(template,"Missing motion reference");
+   if(a.action==="add"){
+    createRow(D,n,pc,template.cell.parentFolder,template.controller.source.parentFolder,template.layer);
+    continue;
+   }
+   z=rowBundle(pc,n);
+   if(a.action==="restore"){
+    check(prior[n.id]&&!z.layer.enabled,"Missing archive");
+    guard(z.cell);z.layer.enabled=true;
+   }
    var nx=list.bounds.x+n.bounds.x,ny=list.bounds.y+n.bounds.y,orig=z.controller.transform.position.value;
    if(orig[0]!==nx||orig[1]!==ny)z.controller.transform.position.setValue([nx,ny]);
+   var interval=timing(z.layer);
+   if(job.plan.mode==="smart"&&interval)adjust(z.layer,z.layer,a.start/fps-interval[0]);
+   if(a.replace){
+    var win=D.child(n,"window"),im=D.child(win,"image"),oldPic=find(z.cell,im,"image");
+    picture(z.cell,win,im,oldPic.source.parentFolder,oldPic);
+   }
   }
  }
- var after=audit(D);
+ var after=audit(D,parked),current={};
+ for(i=0;i<after.rows.length;i++)current[after.rows[i].id]=after.rows[i];
  for(i=0;i<before.rows.length;i++){
-  var u=before.rows[i],v=after.rows[i];
-  check(u.id===v.id&&u.layerId===v.layerId&&u.parentId===v.parentId&&u.cellId===v.cellId&&
-        u.motionName===v.motionName&&str(u.keys)===str(v.keys)&&str(u.samples)===str(v.samples),"Animation changed "+u.id);
+  u=before.rows[i];if(removed[u.id])continue;
+  var v=current[u.id];check(v&&u.layerId===v.layerId&&u.parentId===v.parentId&&u.cellId===v.cellId&&u.motionName===v.motionName&&matches(u.extra,v.extra)&&matches(u.span,v.span),"Lost motion layer "+u.id);
  }
- return before;
+ return {before:before.rows,parked:parked};
 }
 try{
  var out=File(root+"/Pen_"+rev+".aep"),D=load(job.current),m;
@@ -180,7 +340,7 @@ try{
  if(job.readback){
   check(P.file&&P.file.fsName===out.fsName&&!P.dirty,"Open the saved target");
   m=compWith(D.board);
-  write(evidence+".json",str(audit(D)));
+  write(evidence+".json",str(audit(D,job.archive)));
  }else{
   check(!out.exists,"Output exists");
   if(!second)check(!P.file&&!P.numItems&&!P.dirty,"Requires a clean empty AE project");
@@ -191,8 +351,8 @@ try{
    if(second)prior=sync(load(job.previous),D);
    else build(D);
    m=compWith(D.board);
-   var report=audit(D);
-   if(prior)report.before=prior.rows;
+   var report=audit(D,prior?prior.parked:[]);
+   if(prior)report.before=prior.before;
    m.time=3;m.openInViewer();
    write(evidence+".json",str(report));
   }finally{app.endUndoGroup();}
@@ -200,5 +360,5 @@ try{
  }
  m.saveFrameToPng(3,File(evidence+".png"));
  log("DONE "+rev);
-}catch(e){log("ERROR "+e.toString()+" line "+e.line);throw e;}
+}catch(e){log("ERROR "+e.toString()+" line "+e.line);if(!$.global.PenQCDispatch)throw e;}
 })();

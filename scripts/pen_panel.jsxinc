@@ -1,0 +1,133 @@
+// Generate PenSync.jsx with pen_shortcut.py panel. Windows ScriptUI.
+(function (host) {
+    var cfg = __PEN_PANEL__;
+    var docked = host instanceof Panel;
+    var win = docked ? host : new Window("palette", "Pen  /  AE Layout QC", undefined, {resizeable: true});
+    win.orientation = "column";
+    win.alignChildren = ["fill", "top"];
+    win.margins = 14;
+    win.spacing = 10;
+    function line() {
+        var g = win.add("group");
+        g.orientation = "row";
+        g.alignChildren = ["left", "center"];
+        return g;
+    }
+    function field(group, value, width) {
+        var entry = group.add("edittext", undefined, value);
+        entry.characters = width;
+        entry.alignment = ["fill", "center"];
+        return entry;
+    }
+    win.add("statictext", undefined, "PEN    /    AE     ·     信息板同步");
+    var paths = line();
+    var doc = field(paths, cfg.file, 28);
+    var choose = paths.add("button", undefined, "选择稿件");
+    var boardLine = line();
+    boardLine.add("statictext", undefined, "画板 ID");
+    var board = field(boardLine, cfg.board, 18);
+    board.helpTip = "多画板文档必填。单画板可以留空。";
+    var timing = line();
+    var mode = timing.add("dropdownlist", undefined, ["智能重排", "锁定时间", "手动控制"]);
+    mode.selection = cfg.mode;
+    mode.alignment = ["fill", "center"];
+    timing.add("statictext", undefined, "入场");
+    var seconds = field(timing, String(cfg.duration), 4);
+    timing.add("statictext", undefined, "秒");
+    var note = win.add("statictext", undefined, "");
+    var go = win.add("button", undefined, "同步到 AE");
+    go.preferredSize.height = 36;
+    var buttons = line();
+    var inspect = buttons.add("button", undefined, "版本与差异");
+    var back = buttons.add("button", undefined, "回退上一版");
+    var summary = win.add("edittext", undefined, "先保存两端改动。首次同步请使用空工程。",
+                          {multiline: true, readonly: true, scrolling: true});
+    summary.preferredSize = [320, 94];
+    summary.alignment = ["fill", "fill"];
+    var watch = "PenQCWait_" + new Date().getTime() + "_" + Math.floor(Math.random() * 1000000);
+    var task = null;
+    function describe() {
+        var m = mode.selection.index;
+        note.text = ["按新顺序整体平移入场。", "保留原时间，新行套用模板。", "保留原时间，新行静止。"][m];
+        seconds.enabled = (m !== 2);
+    }
+    mode.onChange = describe;
+    describe();
+    function busy(value) {
+        paths.enabled = boardLine.enabled = timing.enabled = buttons.enabled = go.enabled = !value;
+    }
+    function stop() {
+        if (task !== null) { app.cancelTask(task); task = null; }
+        delete $.global[watch];
+        busy(false);
+    }
+    function monitor(ticket) {
+        var result = new File(cfg.cache + "/" + ticket + ".txt");
+        var start = new Date().getTime();
+        $.global[watch] = function () {
+            if (result.exists) {
+                result.encoding = "UTF-8";
+                if (!result.open("r")) { return; }
+                try { summary.text = result.read(); }
+                finally { result.close(); stop(); }
+                result.remove();
+            } else if (new Date().getTime() - start > 360000) {
+                stop();
+                summary.text = "等待超时。请先核对当前 AE 工程及版本，再决定是否重试。";
+            }
+        };
+        task = app.scheduleTask("$.global." + watch + "()", 600, true);
+    }
+    function encode(text) {
+        var hex = "";
+        for (var i = 0; i < text.length; i++) {
+            hex += ("0000" + text.charCodeAt(i).toString(16)).slice(-4);
+        }
+        return hex;
+    }
+    function trim(value) { return value.replace(/^\s+|\s+$/g, ""); }
+    function request(action) {
+        var source = trim(doc.text), id = trim(board.text), value = trim(seconds.text);
+        if (!/\.pen$/i.test(source) || !new File(source).exists) {
+            summary.text = "请选择已保存的本地 .pen 文档。"; return;
+        }
+        if (!/^[A-Za-z0-9_-]{0,128}$/.test(id)) {
+            summary.text = "请填写画板节点 ID，单画板可留空。"; return;
+        }
+        if (mode.selection.index === 2 || action !== "sync") { value = String(cfg.duration); }
+        if (!/^\d+(\.\d+)?$/.test(value) || Number(value) < 1 || Number(value) > 3) {
+            summary.text = "入场时长应在 1 到 3 秒之间。"; return;
+        }
+        if (action === "rollback" && !confirm("打开上一个已验收的 AE 工程？Pen 原稿会保留。")) { return; }
+        var payload = encode([action, source, id, ["smart", "locked", "manual"][mode.selection.index], value].join("\n"));
+        if (payload.length > 6400) { summary.text = "本地文件路径过长。"; return; }
+        busy(true);
+        summary.text = "正在处理，请稍候…";
+        try {
+            // Only trusted install paths and hex digits enter this fixed command.
+            var cmd = '"' + cfg.python + '" -I -B "' + cfg.helper + '" launch ' + payload;
+            var reply = system.callSystem(cmd);
+            var key = /PENQC_([a-f0-9]{32})/.exec(reply);
+            if (!key) { throw Error("请检查 Python 路径、脚本位置及 AE 脚本读写权限。"); }
+            monitor(key[1]);
+        } catch (e) {
+            stop();
+            summary.text = String(e);
+        }
+    }
+    choose.onClick = function () {
+        var picked = File.openDialog("选择排版稿", "*.pen");
+        if (picked) {
+            if (doc.text !== picked.fsName) { board.text = ""; }
+            doc.text = picked.fsName;
+            summary.text = "多画板请指定 ID。建议先查看版本与差异。";
+        }
+    };
+    go.onClick = function () { request("sync"); };
+    inspect.onClick = function () { request("diff"); };
+    back.onClick = function () { request("rollback"); };
+    win.onClose = function () { stop(); };
+    win.onResizing = win.onResize = function () { this.layout.resize(); };
+    win.layout.layout(true);
+    if (!docked) { win.center(); win.show(); }
+})(this);

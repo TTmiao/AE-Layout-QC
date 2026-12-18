@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from pen_bridge import compatible, decide, inspect, joined, prepare, repair, verify_motion
+from pen_bridge import compatible, decide, inspect, joined, prepare, repair, verify_motion, sync_plan
 
 
 def fixture():
@@ -26,7 +26,83 @@ def fixture():
         text("product","Arow1")])
 
 
+def list_fixture(ids):
+    doc = fixture()
+    row, text = doc["nodes"][-2:]
+    doc["nodes"] = doc["nodes"][:-2]
+    doc["nodes"][2]["bounds"]["height"] = 1200
+    doc["nodes"][-1].update(layout="vertical",gap=10)
+    for i, rid in enumerate(ids):
+        item = dict(row,id=rid,bounds=dict(row["bounds"],x=0,y=i*100,width=300))
+        label = dict(text, id=rid+"_label",parent=rid)
+        doc["nodes"].extend([item,label])
+    inspect(doc,Path.cwd())
+    return doc
+
+
 class PenBridgeTests(unittest.TestCase):
+    def test_insert_remove_reorder_by_id(self):
+        a,b=list_fixture("abcdef"),list_fixture("gcabdefh")
+        compatible(a,b)
+        p=sync_plan(b,a,{},"smart",2.5)
+        self.assertEqual([v["start"] for v in p["actions"].values()],[0,6,13,19,26,32,39,45])
+        self.assertEqual(p["actions"]["c"]["action"],"keep")
+        self.assertEqual(p["actions"]["g"]["action"],"add")
+        compatible(b,a)
+        q=sync_plan(a,b,{},"locked",2.5)
+        self.assertEqual(set(q["retire"]),{"g","h"})
+        saved={"archive":[dict(id=k,signature=s) for k,s in q["retire"].items()]}
+        restored=sync_plan(b,a,saved,"manual",2.5)
+        self.assertEqual(restored["actions"]["g"]["action"],"restore")
+        saved["archive"][0]["signature"]="conflict"
+        with self.assertRaisesRegex(ValueError,"Archived ID"):
+            sync_plan(b,a,saved,"smart",2.5)
+
+    def test_reject_cross_binding_and_bad_geometry(self):
+        doc=list_fixture("abc")
+        with self.assertRaisesRegex(ValueError,"All row"):
+            compatible(doc,list_fixture("xyz"))
+        b=list_fixture("ba")
+        b["nodes"][-1]["id"]="c_label"
+        with self.assertRaisesRegex(ValueError,"Changed cell"):
+            compatible(doc,b)
+        with self.assertRaisesRegex(ValueError,"Insufficient"):
+            sync_plan(doc,None,{},"smart",1)
+        fails=list_fixture("abcdef")
+        fails["nodes"][2]["bounds"]["height"]=400
+        with self.assertRaisesRegex(ValueError,"outside panel"):
+            sync_plan(fails,None,{},"smart",2.5)
+        doc["nodes"][-2]["bounds"]["y"]-=15
+        with self.assertRaisesRegex(ValueError,"order"):
+            sync_plan(doc,None,{},"smart",2)
+
+    def test_static_manual_row_needs_explicit_timing_before_smart(self):
+        row = dict(id="x", layerId=1, parentId=2, cellId=3, motionName="x",
+                   span=[0,0,4], extra=[], keys=[[],[]], timing=None, samples=[[0,0,100]]*120)
+        plan = dict(mode="smart", frames=75, retire={}, actions={"x":dict(action="keep", start=0)})
+        with self.assertRaisesRegex(ValueError, "Timing mismatch"):
+            verify_motion([row], [row], plan)
+        for mode in ("locked", "manual"):
+            verify_motion([row], [row], dict(plan, mode=mode))
+        plan["actions"]["x"]["action"] = "restore"
+        with self.assertRaisesRegex(ValueError, "Timing mismatch"):
+            verify_motion([], [row], plan)
+
+    def test_retime_preserves_local_curve_and_identity(self):
+        row=dict(id="x",layerId=12,parentId=13,cellId=14,motionName="custom",
+                 keys=[[[0,0],[1,100]]],samples=[[min(f,30)] for f in range(120)],
+                 extra=[],span=[0,0,4],timing=[0,1])
+        shifted=dict(row, keys=[[[.2,0],[1.2,100]]],timing=[.2,1.2],
+                     samples=[[max(0,min(f-6,30))] for f in range(120)])
+        plan=dict(mode="smart",actions={"x":dict(action="keep", start=6)},frames=75,retire={})
+        verify_motion([row],[shifted],plan)
+        for change in (dict(layerId=22),dict(keys=[[[.2,0],[1.2,99]]]),dict(samples=[[0]]*120)):
+            with self.assertRaises(ValueError):
+                verify_motion([row],[dict(shifted,**change)],plan)
+        with self.assertRaises(ValueError):
+            verify_motion([row],[shifted],dict(plan,mode="locked"))
+        verify_motion([row],[row],dict(plan,mode="locked"))
+
     def setUp(self):
         self.t = {"content":"北风\n（四号）","joined":"北风（四号）","keep":False,"id":"card"}
 
