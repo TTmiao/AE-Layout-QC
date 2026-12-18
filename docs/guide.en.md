@@ -137,7 +137,7 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Choose a workflow first.** For posters and free-form layers, [build two sample designs and test new artwork with the same title animation](../references/studio.md#english). Choose **自由画板** in the panel, or add `--mode canvas` to the panel or hotkey command. The list template instructions below apply to **信息板模板**.
+**Choose a workflow first.** For posters, component-based dashboards and free-form layers, [build two sample designs and test new artwork with the same title animation](../references/studio.md#english). Choose **自由画板** in the panel, or add `--mode canvas` to the panel or hotkey command. The list template instructions below apply to **信息板模板**.
 
 **Save the Pen document, then click 同步到 AE in AE or press Ctrl+Alt+F9 in Pen.** Set up the panel first. The optional shortcut and manual commands follow. Skip the earlier `config.json` and `measure --isolated` steps for this workflow.
 

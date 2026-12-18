@@ -69,7 +69,7 @@ def desktop(server):
         return reply["result"]
 
     def call(name, args):
-        if name not in ("open_document", "execute"):
+        if name not in ("open_document", "execute", "close_document"):
             raise ValueError("Unsupported tool")
         result = rpc("tools/call", dict(name=name, arguments=args))
         if result.get("isError"):
@@ -123,7 +123,7 @@ def check_assets(value, folder, digests=None):
         check_assets(child, folder, digests)
 
 
-def board_nodes(tree, selected):
+def board_nodes(tree, selected, instances=False):
     frames = []
     for node in tree["children"]:
         items = node.get("children", []) if node["type"] == "page" else [node]
@@ -139,7 +139,7 @@ def board_nodes(tree, selected):
 
     def walk(node, parent):
         key = node["id"]
-        if not isinstance(key, str) or not key or key in nodes or node["type"] == "ref":
+        if not isinstance(key, str) or not key or key in nodes or (not instances and node["type"] == "ref"):
             raise ValueError("Use unique IDs and expand component instances before capture")
         nodes[key] = {k: v for k, v in node.items() if k != "children"}
         nodes[key]["parent"] = parent

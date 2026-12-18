@@ -137,7 +137,7 @@ python -B -X utf8 "$s\run_qc.py" $inputFile --png-dir $run --out "$run\report.js
 
 ## Pen Desktop
 
-**先按稿件选择模式。** 海报和非模板图文走 [自由画板双稿实战](../references/studio.md)，在面板选择「自由画板」，或为面板和快捷键命令加 `--mode canvas`。以下步骤针对「信息板模板」。
+**先按稿件选择模式。** 海报、带组件的数据大屏和非模板图文走 [自由画板与频谱实战](../references/studio.md)，在面板选择「自由画板」，或为面板和快捷键命令加 `--mode canvas`。以下步骤针对「信息板模板」。
 
 **保存 Pen 稿件后，在 AE 点「同步到 AE」，或在 Pen 按 Ctrl+Alt+F9。** 下文先配置面板，再介绍可选的临时快捷键和分步命令。使用 Pen 专用流程时跳过前文的 `config.json` 和 `measure --isolated`。
 

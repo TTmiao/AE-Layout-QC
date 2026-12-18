@@ -61,7 +61,7 @@
             var l=comp.layer(i), v=l.comment;
             if (v.indexOf(owned) !== 0) continue;
             var parts=v.split("|"), id=":"+parts[1], role=parts[2];
-            ensure(parts.length === 3 && /^(base|node|skin)$/.test(role), "Broken Pen binding");
+            ensure(parts.length === 3 && /^(base|node|skin|glass|art)$/.test(role), "Broken Pen binding");
             var rec=table[id] || (table[id]={});
             ensure(!rec[role], "Duplicate Pen layer " + v); rec[role]=l;
         }
@@ -94,7 +94,7 @@
     function inherit(l) {
         var p=l.parent, expression="value", name="";
         while (p) {
-            name+=name?".parent":"parent"; expression+=" * "+name+".opacity/100"; p=p.parent;
+            name+=name?".parent":"parent"; expression+=" * "+name+".opacity/100"; if(!p.nullLayer)break;p=p.parent;
         }
         if (!l.transform.opacity.expressionEnabled) l.transform.opacity.expression=expression;
         ensure(!l.transform.opacity.expressionError,"Invalid opacity chain " + l.name);
@@ -105,6 +105,160 @@
         var item=P.importFile(new ImportOptions(file)); item.parentFolder=folder;
         return item;
     }
+    function roundBox(x,y,w,h,r,sy) {
+        var a=Math.min(r,w/2,h/(2*sy)),d=a*sy,k=a*.55228475,m=d*.55228475;
+        var l=x-w/2,t=y-h/2,b=y+h/2,z=x+w/2,s=new Shape();
+        if(!r){s.vertices=[[l,t],[z,t],[z,b],[l,b]];s.closed=true;return s;}
+        s.vertices=[[l+a,t],[z-a,t],[z,t+d],[z,b-d],[z-a,b],[l+a,b],[l,b-d],[l,t+d]];
+        s.inTangents=[[-k,0],[0,0],[0,-m],[0,0],[k,0],[0,0],[0,m],[0,0]];
+        s.outTangents=[[0,0],[k,0],[0,0],[0,m],[0,0],[-k,0],[0,0],[0,-m]];
+        s.closed=true;return s;
+    }
+    function addClip(l,clip,counter){
+        var path="",p=l,maskName="Pen.clip."+counter;
+        var expected=table[":"+clip.id].node;
+        while(p && p!==expected){path+=path?".parent":"parent";p=p.parent;}
+        ensure(p && path,"Clip is not an ancestor: "+clip.id);
+        var group=l.property("ADBE Mask Parade"),m=group.property(maskName);
+        if(!m){m=group.addProperty("ADBE Mask Atom");m.name=maskName;}
+        var prop=m.property("ADBE Mask Shape"),s=roundBox(0,0,clip.w,clip.h,clip.r,1);
+        ensure(!prop.numKeys,"Animated clip: "+l.name);
+        if(!clip.r){s.inTangents=s.outTangents=[[0,0],[0,0],[0,0],[0,0]];}
+        // Convert each corner and its Bezier handles through the animated group.
+        prop.expression="var g="+path+",v="+string(s.vertices)+",a="+string(s.inTangents)+",b="+string(s.outTangents)+";\n"+
+            "function here(pt){return thisLayer.fromComp(g.toComp(pt));}\n"+
+            "for(var j=0;j<v.length;j++){var xy=here(v[j]);a[j]=sub(here(add(v[j],a[j])),xy);"+
+            "b[j]=sub(here(add(v[j],b[j])),xy);v[j]=xy;}createPath(v,a,b,true);";
+        prop.valueAtTime(time,false);
+        ensure(!prop.expressionError,"Clip expression: "+l.name+" "+prop.expressionError);
+        var crop=group.property("Pen.crop");
+        m.maskMode=counter>0||(crop&&crop.maskMode!==MaskMode.NONE)?MaskMode.INTERSECT:MaskMode.ADD;
+    }
+    function clipArt(n,l){
+        var masks=l.property("ADBE Mask Parade"),clips=n.clips||[],j;
+        for(j=0;j<clips.length;j++)addClip(l,clips[j],j);
+        for(j=1;j<=masks.numProperties;j++){
+            var x=masks.property(j),hit=/^Pen\.clip\.(\d+)$/.exec(x.name);
+            if(hit && Number(hit[1])>=clips.length){
+                x.property("ADBE Mask Shape").expression="";
+                x.maskMode=MaskMode.NONE;
+            }
+        }
+    }
+    function pathArt(n,v){
+        var s,i,k,p,geo=n.paths;
+        for(i=0;i<geo.length;i++){
+            k="Pen.curve."+i;
+            p=v.property(k);
+            if(!p){
+                p=v.addProperty("ADBE Vector Shape - Group");p.name=k;
+                p.moveTo(i+1);p=v.property(k);
+            }
+            s=new Shape();s.vertices=geo[i].vertices;s.inTangents=geo[i].inTangents;
+            s.outTangents=geo[i].outTangents;s.closed=geo[i].closed;
+            p.enabled=true;
+            safeValue(p.property("ADBE Vector Shape"),s,"path");
+        }
+        for(i=1;i<=v.numProperties;i++){
+            p=v.property(i);var hit=/^Pen\.curve\.(\d+)$/.exec(p.name);
+            if(hit&&Number(hit[1])>=geo.length)p.enabled=false;
+        }
+    }
+    function fx(l,label,match,on){
+        var g=l.property("ADBE Effect Parade"),name="Pen."+label,e=g.property(name);
+        if(!e&&on){e=g.addProperty(match);e.name=name;}
+        if(e){
+            ensure(e.matchName===match,"Reserved effect name: "+name);
+            e.enabled=!!on;
+        }
+        return on?e:null;
+    }
+    function finish(n,l,glass,muted){
+        var f=muted?{}:n.fx||{},blur=glass?f.background_blur:f.blur;
+        var ramp=!glass&&!muted?n.ramp:null,shadow=glass?null:f.shadow,a;
+        a=fx(l,"gradient","ADBE Ramp",ramp);
+        if(a){
+            for(var k=0;k<2;k++){
+                // Shape effect points use the upper left of the rendered source box.
+                var bounds=l.sourceRectAtTime(time,false);
+                safeValue(a.property(1+k*2),[ramp[k][0]-bounds.left,ramp[k][1]-bounds.top],"gradient point");
+                safeValue(a.property(2+k*2),rgb(ramp[k][2]),"gradient colour");
+            }
+            safeValue(a.property(5),1,"linear gradient");
+        }
+        a=fx(l,"blur","ADBE Gaussian Blur 2",blur);
+        if(a){
+            // At 1x the closest observed AE spread was about twice the Pen radius.
+            safeValue(a.property(1),2*blur,"blur radius");
+            safeValue(a.property(3),1,"repeat edges");
+        }
+        a=fx(l,"shadow","ADBE Drop Shadow",shadow);
+        if(a){
+            safeValue(a.property(1),rgb(shadow.color),"shadow color");
+            safeValue(a.property(2),parseInt(shadow.color.slice(6),16),"shadow opacity");
+            safeValue(a.property(3),shadow.angle,"shadow angle");
+            safeValue(a.property(4),shadow.distance,"shadow distance");
+            safeValue(a.property(5),2*shadow.softness,"shadow softness");
+        }
+        clipArt(n,l);
+    }
+    function extras(n,z){
+        var glass=n.fx && n.fx.background_blur,live=n.visible;
+        if(glass){
+            if(!z.glass)z.glass=layer(n,"glass","rectangle",z.node);
+            z.glass.name="◌ "+n.title;
+            z.glass.adjustmentLayer=true;z.glass.shy=true;
+            vector({kind:n.kind,b:n.b,radius:n.radius||0,fill:"FFFFFFFF",sw:0,inset:0},z.glass);
+            finish(n,z.glass,true,false);
+        }
+        if(z.glass)z.glass.enabled=!!(glass&&live);
+        if(n.art){
+            var skin={media:n.art.media,b:n.b,id:n.id,fit:"stretch",title:"↳ "+n.title};
+            if(!z.art)z.art=layer(skin,"art","image",z.node);
+            picture(skin,z.art);finish(n,z.art,false,false);
+        }
+        if(z.art){z.art.enabled=!!(n.art&&live);z.art.shy=!n.art;}
+    }
+    function geometry(l){
+        if(!l)return null;
+        var result=[l.id,l.enabled,l.adjustmentLayer],root=l.property("ADBE Root Vectors Group");
+        function walk(group){
+            for(var i=1;i<=group.numProperties;i++){
+                var x=group.property(i);
+                if(x.matchName==="ADBE Effect Built In Params")continue;
+                if(x.propertyType===PropertyType.PROPERTY){
+                    var kind=x.propertyValueType;
+                    if(kind===PropertyValueType.NO_VALUE||kind===PropertyValueType.CUSTOM_VALUE)continue;
+                    var value=x.valueAtTime(time,true);
+                    if(kind===PropertyValueType.SHAPE)value=[value.vertices,value.inTangents,value.outTangents,value.closed];
+                    result.push([x.matchName,value,x.numKeys,x.expressionEnabled?x.expression:""]);
+                }else{
+                    result.push([x.matchName,x.enabled]);walk(x);
+                }
+            }
+        }
+        if(root&&root.property("Pen.geometry")){
+            var group=root.property("Pen.geometry");
+            result.push(["vectors",group.enabled]);walk(group.property("ADBE Vectors Group"));
+        }
+        var fx=l.property("ADBE Effect Parade"),m=l.property("ADBE Mask Parade");
+        for(var j=1;j<=fx.numProperties;j++)if(/^Pen\./.test(fx(j).name)){
+            result.push([fx(j).name,fx(j).enabled]);walk(fx(j));
+        }
+        for(j=1;j<=m.numProperties;j++)if(/^Pen\./.test(m(j).name)){
+            var mask=m(j),path=mask.property("ADBE Mask Shape");
+            result.push([mask.name,String(mask.maskMode),mask.inverted,path.expressionEnabled?path.expression:""]);
+            if(!path.expressionEnabled)walk(mask);
+            else if(mask.maskMode!==MaskMode.NONE){
+                path.valueAtTime(time,false);
+                ensure(!path.expressionError,"Broken clip at "+l.name);
+            }
+        }
+        if(!root&&l.source&&l.source.file){
+            result.push(["image",l.source.id,l.transform.scale.value,l.transform.anchorPoint.value]);
+        }
+        return result;
+    }
     function picture(n,l) {
         var f=File(root+"/"+n.media);
         if (!l.source.file || l.source.file.fsName!==f.fsName) l.replaceSource(importPicture(n),false);
@@ -113,11 +267,10 @@
         safeValue(l.transform.anchorPoint,[w/2,h/2],"image anchor");
         safeValue(l.transform.scale,[100*sx,100*sy],"image scale");
         var masks=l.property("ADBE Mask Parade"),m=masks.property("Pen.crop");
-        if(n.fit==="cover"){
+        if(n.fit==="cover"||n.radius){
             if(!m){m=masks.addProperty("ADBE Mask Atom");m.name="Pen.crop";}
-            var a=n.b.width/sx/2,b=n.b.height/sy/2,s=new Shape();
-            s.vertices=[[w/2-a,h/2-b],[w/2+a,h/2-b],[w/2+a,h/2+b],[w/2-a,h/2+b]];
-            s.closed=true; safeValue(m.property("ADBE Mask Shape"),s,"image crop");
+            var s=roundBox(w/2,h/2,n.b.width/sx,n.b.height/sy,(n.radius||0)/sx,sx/sy);
+            safeValue(m.property("ADBE Mask Shape"),s,"image crop");
             m.maskMode=MaskMode.ADD;
         }else if(m)m.maskMode=MaskMode.NONE;
         inherit(l);
@@ -126,16 +279,22 @@
         var root=l.property("ADBE Root Vectors Group"),g=root.property("Pen.geometry");
         if(!g){g=root.addProperty("ADBE Vector Group");g.name="Pen.geometry";}
         var v=g.property("ADBE Vectors Group"),ov=n.kind==="ellipse",r;
+        if(n.kind==="path")pathArt(n,v);
+        else{
         var kind="ADBE Vector Shape - "+(ov?"Ellipse":"Rect");
         r=v.property(kind)||v.addProperty(kind);
         safeValue(r.property(ov?"ADBE Vector Ellipse Size":"ADBE Vector Rect Size"),
                   [n.b.width-n.inset,n.b.height-n.inset],"shape size");
         if(!ov)safeValue(r.property("ADBE Vector Rect Roundness"),
                          Math.max(0,n.radius-n.inset/2),"corner radius");
+        }
         var fill=v.property("ADBE Vector Graphic - Fill")||v.addProperty("ADBE Vector Graphic - Fill");
+        if(n.rule)safeValue(fill.property("ADBE Vector Fill Rule"),n.rule,"fill rule");
         if(n.fill)safeValue(fill.property("ADBE Vector Fill Color"),rgb(n.fill),"fill");
         safeValue(fill.property("ADBE Vector Fill Opacity"),n.fill?alpha(n.fill):0,"fill opacity");
         var line=v.property("ADBE Vector Graphic - Stroke")||v.addProperty("ADBE Vector Graphic - Stroke");
+        if(n.cap)safeValue(line.property("ADBE Vector Stroke Line Cap"),n.cap,"line cap");
+        if(n.join)safeValue(line.property("ADBE Vector Stroke Line Join"),n.join,"line join");
         if(n.stroke)safeValue(line.property("ADBE Vector Stroke Color"),rgb(n.stroke),"stroke");
         safeValue(line.property("ADBE Vector Stroke Opacity"),n.stroke?alpha(n.stroke):0,"stroke opacity");
         safeValue(line.property("ADBE Vector Stroke Width"),n.sw,"stroke width");
@@ -197,11 +356,16 @@
         }
         return [prop.expressionEnabled?prop.expression:"",r.length?r:prop.valueAtTime(time,true)];
     }
+    function userFx(l) {
+        var fx=l.property("ADBE Effect Parade"),count=0;
+        for(var k=1;k<=fx.numProperties;k++)if(!/^Pen\./.test(fx(k).name))count++;
+        return count;
+    }
     function motion(l) {
         var t=l.transform;
         return {name:l.name,position:keys(t.position),scale:keys(t.scale),rotation:keys(t.rotation),
                 opacity:keys(t.opacity),range:[l.startTime,l.inPoint,l.outPoint,l.stretch],
-                effects:l.property("ADBE Effect Parade").numProperties};
+                effects:userFx(l)};
     }
     function getRow(n,parked) {
         var pair=table[":"+n.id];
@@ -212,6 +376,10 @@
                  pos:t.position.value.slice(0,2),angle:t.rotation.value,opacity:t.opacity.value,
                  motion:motion(l),anchor:l.transform.anchorPoint.value};
         ensure(l.parent===b && (!pair.skin || pair.skin.parent===l),"Changed parent at "+n.id);
+        row.graphics=[geometry(pair.node),geometry(pair.skin),geometry(pair.glass),geometry(pair.art)];
+        ensure((!pair.glass||pair.glass.parent===l)&&(!pair.art||pair.art.parent===l),"Changed appearance parent: "+n.id);
+        ensure(!!(pair.glass&&pair.glass.enabled)===!!(!parked&&n.visible&&n.fx&&n.fx.background_blur)
+            && !!(pair.art&&pair.art.enabled)===!!(!parked&&n.visible&&n.art),"Missing or visible parked art: "+n.id);
         if(n.kind==="text"){
             var v=l.text.sourceText.value,box=l.sourceRectAtTime(time,false);
             row.text={content:v.text.replace(/\r/g,"\n"),post:v.font,size:v.fontSize,
@@ -244,6 +412,8 @@
             u=was[i]; n=old[":"+u.id];pair=table[":"+u.id];seen[":"+u.id]=true;
             x=getRow(n,u.parked);
             ensure(x.base===u.base && x.layer===u.layer && x.skin===u.skin,"Wrong layer at "+u.id);
+            if(u.graphics)ensure(near(x.graphics,u.graphics),"AE appearance conflict at "+u.id);
+            ensure((!pair.glass||(!pair.glass.locked&&!pair.glass.solo))&&(!pair.art||(!pair.art.locked&&!pair.art.solo)),"Locked appearance: "+u.id);
             ensure(!pair.node.locked && !pair.node.threeDLayer && !pair.node.solo &&
                    (!pair.skin || (!pair.skin.locked && !pair.skin.solo)), "Check locked, 3D or solo: "+u.id);
             ensure(!pair.node.transform.opacity.expressionError && !pair.base.transform.position.numKeys &&
@@ -279,19 +449,24 @@
             if(n.kind==="image" || n.fill || n.stroke || z.skin){
                 if(!z.skin)z.skin=layer(n,"skin",n.kind==="image"?"image":"rectangle",l);
                 if(n.kind==="image")picture(n,z.skin);else vector(n,z.skin);
+                finish(n,z.skin,false,!!n.art);
                 z.skin.enabled=n.visible;z.skin.shy=n.kind!=="image";
             }
-        }else if(n.kind==="text")text(n,l);
-        else vector(n,l);
+        }else{
+            if(n.kind==="text")text(n,l);else vector(n,l);
+            finish(n,l,false,!!n.art);
+        }
+        extras(n,z);
     }
     function order(){
         var stack=[],i,n,z,slots=[],j=0;
         function collect(n){
-            var p=table[":"+n.id];stack.push(p.base);stack.push(p.node);if(p.skin)stack.push(p.skin);
+            var p=table[":"+n.id];stack.push(p.base);if(p.glass)stack.push(p.glass);stack.push(p.node);if(p.skin)stack.push(p.skin);if(p.art)stack.push(p.art);
         }
         for(i=0;i<S.parked.length;i++) {
             n=S.parked[i];z=table[":"+n.id];z.node.shy=true;z.node.enabled=false;
             if(z.skin){z.skin.enabled=false;z.skin.shy=true;}
+            if(z.art){z.art.enabled=false;z.art.shy=true;}if(z.glass)z.glass.enabled=false;
             collect(n);
         }
         for(i=0;i<S.nodes.length;i++)collect(S.nodes[i]);

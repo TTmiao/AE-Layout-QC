@@ -42,11 +42,11 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 ## 从 Pen 一键同步到 AE
 
-### 自由画板 · v0.4.0
+### 自由画板与组件 · v0.5.0
 
-在 Pen 把标题移到另一侧、字号从 80 改到 96，再换一张图。同步后，原生 AE 文字层仍然可编辑，0.8 秒的入场曲线保留。可使用图标面板查看差异、打开当前版本、同步和回退。支持普通文字、基础形状、分组和独立图片。复杂效果请先查支持范围。
+在 Pen 改文字、换图、移动毛玻璃窗口，在 AE 继续用原来的动画。新版能展开本地组件、重建可编辑的路径和圆角遮罩。试试频谱练习稿，38 个节点里只有波形下的多色填充使用独立透明图。面板列出局部图片和近似效果，便于逐项复核。
 
-[双稿实战与安装](references/studio.md) · [演示与安装包](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.4.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[安装、海报与频谱练习](references/studio.md) · [演示与安装包](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.5.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![按画板 ID 更新定位和动画层，重开检查后切换版本](docs/diagrams/studio-zh-cn.svg)
 

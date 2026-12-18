@@ -10,8 +10,10 @@ import sys
 from pathlib import Path
 
 import pen_sync as host
+from pen_artwork import capture, index_board
 from pen_bridge import load, require, valid_revision, write_new
-from pen_capture import board_nodes, capture, check_assets
+from pen_capture import check_assets
+from pen_materials import listing, summary
 from pen_scene import changes, compile_scene, digest, revision_plan
 from PIL import Image, ImageChops
 
@@ -24,8 +26,9 @@ def record(root, rev, label):
 
 def freeze_assets(root, scene):
     """AE must still open an older revision after a linked source has been replaced."""
-    for n in scene["nodes"]:
-        if n["kind"] != "image":
+    for node in scene["nodes"]:
+        n = node.get("art") or node
+        if n is node and n["kind"] != "image":
             continue
         source = host.safe(root / n["url"])
         payload = source.read_bytes()
@@ -135,18 +138,6 @@ def verify(root, board, rev):
     return scene, saved
 
 
-def validate_sources(nodes):
-    for n in nodes:
-        require(
-            n.get("type") in ("frame", "group", "text", "rectangle", "ellipse"),
-            "Unsupported node: " + str(n.get("id")),
-        )
-        require(
-            not any(n.get(k) for k in ("mask", "effect", "flipX", "flipY", "strokeDashPattern")),
-            "Check unsupported effects on " + n["id"],
-        )
-
-
 def run(action, file, board=None, ae=None, server=None, timeout=120, target=None, driver=host.dispatch):
     """Mutations always require one clean, known AE instance and a nonexpired lease."""
     path = host.safe(Path(file).absolute())
@@ -159,7 +150,7 @@ def run(action, file, board=None, ae=None, server=None, timeout=120, target=None
     with host.exclusive(root) if action not in ("diff", "status") else host.nullcontext() as lease:
         raw = path.read_bytes()
         doc = json.loads(raw)
-        board, indexed = board_nodes(doc, board)
+        board, indexed = index_board(doc, board)
         state_path = host.safe(root / "核验" / ("canvas-" + digest(board)[:20] + ".json"))
         state = load(state_path) if state_path.exists() else dict(board=board, current=None, history={})
         head, history = state["current"], state["history"]
@@ -198,8 +189,12 @@ def run(action, file, board=None, ae=None, server=None, timeout=120, target=None
             return result(head, "已绑定" if head else "尚未绑定")
         assets = {}
         check_assets(doc, root, assets)
-        validate_sources(nodes)
-        binding = digest([nodes, assets, doc.get("variables")])
+        plan_view = listing(nodes)
+        # References can depend on a component or variant outside the selected tree.
+        deps = doc if plan_view["instances"] else doc.get("variables")
+        binding = digest([nodes, assets, deps])
+        if plan_view["instances"] and old_layout and history[head]["binding"] != binding:
+            delta["changed"] += [k for k in plan_view["instances"] if k not in delta["changed"]]
         if old_layout:
             for n in nodes:
                 val = n.get("fill")
@@ -208,7 +203,10 @@ def run(action, file, board=None, ae=None, server=None, timeout=120, target=None
                     if old_layout["assets"].get(url) != assets[url] and n["id"] not in delta["changed"]:
                         delta["changed"].append(n["id"])
         if action == "diff":
-            return result(head, "自由画板 · 按原始节点 ID 比对。删除的图层将停用并归档。")
+            return dict(
+                result(head, "保存稿预检 · 组件内部与变量以同步时实测为准\n" + summary(plan_view)),
+                appearance=plan_view,
+            )
         prior, report = verify(root, board, head) if head else (None, None)
         if head and history[head]["binding"] == binding:
             return result(head, "画板未改变，保留当前 AE 版本", "unchanged")
@@ -221,10 +219,9 @@ def run(action, file, board=None, ae=None, server=None, timeout=120, target=None
             "Source changed during capture",
         )
         scene = compile_scene(data)
-        # Take the verified structure from the original bytes. Layout is the
-        # only information the live capture is allowed to add.
+        # Compare raw structure and assets independently of expanded components.
         require(
-            nodes == [{k: v for k, v in n.items() if k != "bounds"} for n in data["nodes"]],
+            nodes == data["nodes"] and assets == data["assets"],
             "Source node mismatch",
         )
         freeze_assets(root, scene)
@@ -247,7 +244,14 @@ def run(action, file, board=None, ae=None, server=None, timeout=120, target=None
             raise
         history[rev] = dict(previous=head, binding=binding)
         publish(rev)
-        return result(rev, f"{len(nodes)} 个节点已分层 · 归档 {len(plan['parked'])} · 已重开复检")
+        return dict(
+            result(
+                rev,
+                f"{len(scene['nodes'])} 个节点 · 归档 {len(plan['parked'])} · 重开通过\n"
+                + summary(data["appearance"]),
+            ),
+            appearance=data["appearance"],
+        )
 
 
 def main():

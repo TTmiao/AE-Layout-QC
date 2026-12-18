@@ -152,7 +152,6 @@ def item(n, parent, assets):
         require(
             typ in {"rectangle", "frame"}
             and not n.get("stroke")
-            and not n.get("cornerRadius")
             and not n.get("hasChildren")
             and not fill.get("transform")
             and fill.get("blendMode", "normal") == "normal",
@@ -162,7 +161,13 @@ def item(n, parent, assets):
         require(fill["url"] in assets, "Missing image at " + key)
         mode = fill.get("mode", "cover")
         require(mode in ("cover", "contain", "stretch"), "Image sizing at " + key)
-        out.update(kind="image", url=url, checksum=assets[fill["url"]], fit=mode)
+        out.update(
+            kind="image",
+            url=url,
+            checksum=assets[fill["url"]],
+            fit=mode,
+            radius=num(n.get("cornerRadius", 0), "image corner", 0),
+        )
         out["opacity"] *= num(fill.get("opacity", 1), "image opacity", 0, 1)
         return out
     color = paint(fill, key)
@@ -212,7 +217,9 @@ def item(n, parent, assets):
 
 def compile_scene(data):
     """Build a back-to-front paint order and parent-relative geometry."""
-    nodes = data["nodes"]
+    from pen_materials import prepare
+
+    nodes = data.get("resolved", data["nodes"])
     keys = {n["id"] for n in nodes}
     root = data["board"]
     require(
@@ -231,11 +238,27 @@ def compile_scene(data):
     def walk(n, depth):
         key = n["id"]
         require(depth <= 32, "Nesting exceeds 32 levels")
+        source, extra = prepare(dict(n, hasChildren=bool(groups[key])))
         node = item(
-            dict(n, hasChildren=bool(groups[key])),
+            source,
             by_id[n["parent"]]["b"] if depth else None,
             data["assets"],
         )
+        node.update(extra)
+        if depth:
+            parent = by_id[n["parent"]]
+            node["clips"] = parent.get("clips", []) + (
+                [
+                    dict(
+                        id=parent["id"],
+                        w=parent["b"]["width"],
+                        h=parent["b"]["height"],
+                        r=parent["radius"],
+                    )
+                ]
+                if parent.get("clip") and parent["parent"]
+                else []
+            )
         require(not groups[key] or node["kind"] == "group", "Invalid children at " + key)
         by_id[key] = node
         if depth:
@@ -259,6 +282,7 @@ def compile_scene(data):
         width=int(width),
         height=int(height),
         nodes=result,
+        appearance=data.get("appearance", {}),
     )
 
 
