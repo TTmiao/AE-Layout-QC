@@ -1,0 +1,54 @@
+/* Only run in a dedicated, clean, empty AE project. No access to existing layers. */
+function measureLayoutQC(data) {
+    if (!app.project || app.project.file || app.project.numItems || app.project.dirty)
+        throw Error("A clean, empty, dedicated project is required");
+    if (data.ae && data.ae!==app.version) throw Error("AE version mismatch");
+    var c=app.project.items.addComp("QC width probe",3000,800,1,1,30);
+    var warnings=data.warnings||(data.warnings=[]);
+    function measure(row) {
+        var layer=c.layers.addText(row.text), prop=layer.text.sourceText, doc=prop.value;
+        try {
+            doc.resetCharStyle(); doc.resetParagraphStyle();
+            doc.font=row.font;doc.fontSize=row.fontSize;doc.tracking=row.tracking;
+            doc.autoLeading=false;doc.leading=row.leading;
+            var st=row.style||{};
+            doc.fauxBold=!!st.fauxBold;doc.fauxItalic=!!st.fauxItalic;
+            if(st.horizontalScale)doc.horizontalScale=st.horizontalScale;
+            if(st.verticalScale)doc.verticalScale=st.verticalScale;
+            if(st.kerningMode==="manual")doc.kerning=st.kerning;
+            if(st.kerningMode==="optical")doc.autoKernType=AutoKernType.OPTICAL_KERN;
+            if(st.kerningMode==="metric")doc.autoKernType=AutoKernType.METRIC_KERN;
+            if(st.ligature!==undefined)doc.ligature=st.ligature;
+            doc.justification=ParagraphJustification.LEFT_JUSTIFY;
+            function ink(text) {
+                doc.text=text;prop.setValue(doc);
+                if(prop.value.font!==row.font)throw Error("font mismatch");
+                try {if(prop.value.fontObject.isSubstitute)throw Error("font missing");}catch(e){if(String(e).indexOf("font missing")>=0)throw e;}
+                return layer.sourceRectAtTime(0,false);
+            }
+            var ref=ink(row.text),b=row.textBox;
+            if(Math.abs(ref.width-b[2]+b[0])>0.1||Math.abs(ref.height-b[3]+b[1])>0.1)throw Error("source ink mismatch "+ref.width+" x "+ref.height);
+            var flat=row.text.replace(/\r\n?|\n/g,""),one=ink(flat);
+            row.singleWidth=Math.round(one.width*10000)/10000;
+            row.singleHeight=Math.round(one.height*10000)/10000;
+            if(row.breakCandidates) {
+                row.breakMetrics=[];
+                for(var i=0;i<row.breakCandidates.length;i++){
+                    var pair=row.breakCandidates[i];
+                    if(pair.length!==2||!pair[0]||!pair[1]||pair.join("")!==flat)throw Error("candidate changes source");
+                    var a=ink(pair[0]).width,bw=ink(pair[1]).width,both=ink(pair.join("\r"));
+                    row.breakMetrics.push({lines:pair,widths:[a,bw],height:both.height,rag:Math.abs(a-bw)});
+                }
+            }
+        }finally{layer.remove();}
+    }
+    try{
+        for(var i=0;i<data.rows.length;i++){
+            var row=data.rows[i];
+            if(!/[\r\n]/.test(row.text)&&!row.breakCandidates)continue;
+            row.singleWidth=null;
+            try{measure(row);}catch(err){warnings.push(row.id+" "+String(err)+" @"+err.line);}
+        }
+    }finally{c.remove();}
+    return data;
+}

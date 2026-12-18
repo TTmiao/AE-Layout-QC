@@ -1,0 +1,207 @@
+/* Include in an AE ExtendScript wrapper. No disk access except explicit PNG exports.
+   Inputs are final-state times in host seconds; this adapter targets unrotated 2D lists. */
+function collectLayoutQC(cfg) {
+    var project=app.project, wasDirty=project.dirty, map=cfg.map||{}, eps=0.0001;
+    var data={version:1,panels:[],rows:[],policy:cfg.policy||{},warnings:[],hostCounts:[],ae:app.version};
+    function warn(x){ data.warnings.push(String(x)); }
+    function requireQC(x,msg){ if(!x) throw Error(msg); }
+    function round(x){return Math.round(x*10000)/10000;}
+    function get(p,time){return p.valueAtTime(time,false);}
+    function pair(a){return [round(a[0]),round(a[1])];}
+    function box(x,y,w,h){return [round(x),round(y),round(x+w),round(y+h)];}
+    function translate(b,xy){return box(xy[0]+b[0],xy[1]+b[1],b[2]-b[0],b[3]-b[1]);}
+    function findHost(h){
+        var c=null;
+        for(var j=1;j<=project.numItems;j++){
+            var item=project.item(j);
+            if(item instanceof CompItem && (h.id?item.id===h.id:item.name===h.name)){
+                requireQC(!c,"ambiguous host "+h.name);c=item;
+            }
+        }
+        requireQC(c && (!h.name||c.name===h.name),"missing or changed host "+h.name);return c;
+    }
+    function offset(l,t){
+        var v=l.transform, p=get(v.position,t), a=get(v.anchorPoint,t),s=get(v.scale,t);
+        requireQC(!l.parent&&!l.threeDLayer&&!get(v.rotation,t)&&Math.abs(s[0]-100)<eps&&Math.abs(s[1]-100)<eps,"non-translation transform "+l.name);
+        return [p[0]-a[0],p[1]-a[1]];
+    }
+    function checkLayer(l,t){
+        requireQC(l&&l.enabled&&l.inPoint<=t&&l.outPoint>t,"inactive layer "+(l?l.name:"?"));
+        requireQC(get(l.transform.opacity,t)>0, "invisible at rest "+l.name);
+        requireQC(!l.timeRemapEnabled && l.stretch===100,"time map/stretch "+l.name);
+    }
+    function shape(l,num,t,xy){
+        checkLayer(l,t);
+        var off=offset(l,t), root=l.property("ADBE Root Vectors Group"), g=root.property(num);
+        var tr=g.property("ADBE Vector Transform Group"),v=g.property("ADBE Vectors Group");
+        var a=get(tr.property("ADBE Vector Anchor"),t),p=get(tr.property("ADBE Vector Position"),t),s=get(tr.property("ADBE Vector Scale"),t);
+        requireQC(!get(tr.property("ADBE Vector Rotation"),t)&&!get(tr.property("ADBE Vector Skew"),t)&&s[0]===100&&s[1]===100,"shape transform "+l.name);
+        var r=v.property("ADBE Vector Shape - Rect"),f=v.property("ADBE Vector Graphic - Fill"),st=v.property("ADBE Vector Graphic - Stroke");
+        var sz=get(r.property("ADBE Vector Rect Size"),t),pos=get(r.property("ADBE Vector Rect Position"),t);
+        var b=box(xy[0]+off[0]+p[0]-a[0]+pos[0]-sz[0]/2,xy[1]+off[1]+p[1]-a[1]+pos[1]-sz[1]/2,sz[0],sz[1]);
+        var style={radius:round(get(r.property("ADBE Vector Rect Roundness"),t)),layerOpacity:round(get(l.transform.opacity,t)),groupOpacity:get(tr.property("ADBE Vector Group Opacity"),t)};
+        if(f&&f.enabled){style.fill=get(f.property("ADBE Vector Fill Color"),t);style.fillOpacity=get(f.property("ADBE Vector Fill Opacity"),t);}
+        if(st&&st.enabled){style.stroke=get(st.property("ADBE Vector Stroke Color"),t);style.strokeOpacity=get(st.property("ADBE Vector Stroke Opacity"),t);style.strokeWidth=round(get(st.property("ADBE Vector Stroke Width"),t));}
+        return {box:b,style:style};
+    }
+    function imageInfo(row,im,t,xy){
+        checkLayer(im,t);
+        var tr=im.transform,p=get(tr.position,t),a=get(tr.anchorPoint,t),s=get(tr.scale,t);
+        requireQC(!im.parent&&!im.threeDLayer&&!get(tr.rotation,t),"image transform "+im.name);
+        if(!im.source||im.source.footageMissing)warn(row.id+" missing image");
+        row.imageScale=pair(s);
+        var cx=im.width/2,cy=im.height/2,m=im.property("ADBE Mask Parade"),x1=1e10,y1=1e10,x2=-1e10,y2=-1e10;
+        for(var i=1;m&&i<=m.numProperties;i++){
+            var mask=m.property(i);
+            if(mask.maskMode===MaskMode.SUBTRACT&&!mask.inverted){row.hasCutouts=true;continue;}
+            if(mask.maskMode!==MaskMode.ADD||mask.inverted){warn(row.id+" complex mask");continue;}
+            var pts=get(mask.property("ADBE Mask Shape"),t).vertices;
+            for(var j=0;j<pts.length;j++){
+                x1=Math.min(x1,pts[j][0]);y1=Math.min(y1,pts[j][1]);x2=Math.max(x2,pts[j][0]);y2=Math.max(y2,pts[j][1]);
+            }
+        }
+        if(x2>x1){cx=(x1+x2)/2;cy=(y1+y2)/2;}
+        row.imageCenter=pair([xy[0]+p[0]+(cx-a[0])*s[0]/100,xy[1]+p[1]+(cy-a[1])*s[1]/100]);
+        row.imageBasis=x2>x1?"maskVertices":"sourceRectangle";
+    }
+    function motion(row,l,panel,rest,duration){
+        var tr=l.transform, props=[tr.position,tr.opacity,tr.scale], first=Infinity,last=-Infinity,eased=null;
+        for(var j=0;j<props.length;j++){
+            var v=props[j];
+            if(v.expressionEnabled||(v.isSeparationLeader&&v.dimensionsSeparated))warn(row.id+" expression or separated dimensions");
+            if(v.numKeys<2)continue;
+            first=Math.min(first,v.keyTime(1));last=Math.max(last,v.keyTime(v.numKeys));
+            if(j===0)eased=v.keyInInterpolationType(v.numKeys)===KeyframeInterpolationType.BEZIER;
+        }
+        if(!isFinite(first)){warn(row.id+" no measurable entrance");return;}
+        var samples=[], count=Math.min(Math.ceil(Math.max(last,duration)*panel.fps-0.00001),Math.floor((panel.end-panel.start)*panel.fps));
+        for(var i=0;i<=count;i++){
+            var t=i/panel.fps,xy=offset(l,t),b=translate(row.frame,[xy[0]-rest[0],xy[1]-rest[1]]);
+            samples.push([round(t+panel.start),b[0],b[1],b[2],b[3],l.inPoint<=t&&t<l.outPoint?round(get(tr.opacity,t)):0]);
+        }
+        row.motion={start:round(first+panel.start),end:round(last+panel.start),eased:eased,samples:samples};
+    }
+    function textInfo(row,l,t,xy){
+        checkLayer(l,t);
+        var src=l.text.sourceText, d=get(src,t),pos=offset(l,t),ink=l.sourceRectAtTime(t,false);
+        row.text=d.text;row.font=d.font;row.fontSize=round(d.fontSize);row.tracking=d.tracking;row.leading=round(d.leading);
+        row.color=d.applyFill?d.fillColor:null;
+        row.style.horizontalScale=d.horizontalScale;row.style.verticalScale=d.verticalScale;
+        row.style.fauxItalic=d.fauxItalic;
+        try{
+            row.style.kerningMode=d.autoKernType===AutoKernType.NO_AUTO_KERN?"manual":(d.autoKernType===AutoKernType.OPTICAL_KERN?"optical":"metric");
+            if(row.style.kerningMode==="manual")row.style.kerning=d.kerning;
+            row.style.ligature=d.ligature;
+        }catch(kerningError){warn(row.id+" kerning unavailable");}
+        row.style.fauxBold=d.fauxBold;row.style.textOpacity=get(l.transform.opacity,t);
+        row.textBox=box(xy[0]+pos[0]+ink.left,xy[1]+pos[1]+ink.top,ink.width,ink.height);
+        if(!d.pointText||src.expressionEnabled||src.numKeys||l.text.animator.numProperties)warn(row.id+" box or dynamic text requires glyph inspection");
+        try{if(d.fontObject.isSubstitute)warn(row.id+" substitute font");}catch(ignore){}
+        try{var span=d.characterRange(0,-1);if(span.font===undefined||span.fontSize===undefined||span.tracking===undefined)warn(row.id+" mixed text styles");}catch(ignore2){}
+        if(/[\r\n]/.test(row.text)){
+            row.singleWidth=null;
+            var lines=d.baselineLocs,w=0;
+            for(var i=0;i<lines.length;i+=4)w+=Math.abs(lines[i+2]-lines[i]);
+            row.advanceEstimate=round(w);
+            if(cfg.measure && d.pointText&&!src.expressionEnabled&&!src.numKeys)row.singleWidth=cfg.measure(l,t,d.text.replace(/\r\n?|\n/g,""));
+        }
+    }
+    function layerByKind(c,match,selector,optional){
+        if(selector!==undefined&&selector!==null) return c.layer(selector);
+        var result=null;
+        for(var i=1;i<=c.numLayers;i++){
+            var layer=c.layer(i);
+            if(layer.enabled&&layer.matchName===match){
+                requireQC(!result,"ambiguous "+match+" in "+c.name);
+                result=layer;
+            }
+        }
+        requireQC(result||optional,"missing "+match+" in "+c.name);return result;
+    }
+    function getRow(panel,l,time,index,hold){
+        checkLayer(l,time);
+        var cell=l.source,xy=offset(l,time),t=time-l.startTime,shapeL=layerByKind(cell,"ADBE Vector Layer",map.shape);
+        var path=shape(shapeL,map.frameGroup||1,t,xy);
+        var row={id:panel.id+"-L"+l.index,panel:panel.id,role:map.role||"product",index:index,frame:path.box,style:path.style,
+            cell:box(xy[0],xy[1],cell.width,cell.height),cellId:cell.id,layer:l.name};
+        var txt=layerByKind(cell,"ADBE Text Layer",map.text);row.textLayer=txt.index;
+        textInfo(row,txt,t,xy);
+        if(map.image!==false){
+            var picture=layerByKind(cell,"ADBE AV Layer",map.image,true);
+            if(picture){
+                var thumb=shape(shapeL,map.imageGroup||2,t,xy);
+                row.imageBox=thumb.box;row.style.thumb=thumb.style;
+                imageInfo(row,picture,t,xy);
+            }
+        }
+        if(cfg.motion!==false){
+            row.visibleUntil=round(panel.start+l.outPoint);
+            var last=Math.min(panel.end-panel.start-1/panel.fps,hold+((data.policy.motion||{}).minHold||0.5));
+            row.holdOpacity=last>=0&&last<l.outPoint?get(l.transform.opacity,last):0;
+            motion(row,l,panel,xy,hold);
+        }
+        data.rows.push(row);
+    }
+    function getCard(host,h,l){
+        var t=h.time, c=l.source,local=t-l.startTime;
+        checkLayer(l,t);
+        var bg=c.layer(map.background),path=shape(bg,map.backgroundGroup||1,local,[0,0]);
+        var id="H"+host.id+"L"+l.index, off=offset(l,t);
+        var panel={id:id,screen:host.name,group:h.group||host.name,role:map.panelRole||"panel",title:l.name,compId:c.id,
+            fps:host.frameRate,start:l.startTime,end:Math.min(l.outPoint,h.end||host.duration),deadline:h.deadline,
+            width:c.width,height:c.height,bounds:path.box,placed:translate(path.box,off),style:path.style};
+        if(l.inPoint>l.startTime+eps||Math.abs(c.frameRate-host.frameRate)>eps||l.collapseTransformation)warn(id+" host mapping needs review");
+        var list=[],hold=0;
+        for(var k=1;k<=c.numLayers;k++){
+            var sub=c.layer(k);
+            if(!sub.enabled)continue;
+            if(sub.matchName==="ADBE Text Layer"){
+                checkLayer(sub,local);
+                if(panel.titleBox)warn(id+" multiple titles");
+                var d=get(sub.text.sourceText,local);
+                panel.style.titleFont=d.font;panel.style.titleSize=d.fontSize;panel.style.titleTracking=d.tracking;
+                panel.style.titleFill=d.applyFill?d.fillColor:null;
+                panel.baseline=round(off[1]+offset(sub,local)[1]+d.baselineLocs[1]);
+                var ink=sub.sourceRectAtTime(local,false),pos=offset(sub,local);
+                panel.titleBox=box(pos[0]+ink.left,pos[1]+ink.top,ink.width,ink.height);
+                continue;
+            }
+            if(!(sub.source instanceof CompItem))continue;
+            if(map.rowPattern&&!(new RegExp(map.rowPattern)).test(sub.name))continue;
+            list.push(sub);
+            var props=[sub.transform.position,sub.transform.opacity,sub.transform.scale];
+            for(var a=0;a<props.length;a++)if(props[a].numKeys)hold=Math.max(hold,props[a].keyTime(props[a].numKeys));
+        }
+        if(map.requireTitle&&!panel.titleBox)warn(id+" missing title");
+        list.sort(function(a,b){return get(a.transform.position,local)[1]-get(b.transform.position,local)[1];});
+        data.panels.push(panel);
+        if(!list.length||hold>local+eps)warn(id+" empty card or sample before rest");
+        for(var i=0;i<list.length;i++){
+            try{getRow(panel,list[i],local,i+1,hold);}catch(e){warn(id+" "+list[i].name+" "+String(e)+" @"+e.line);}
+        }
+        if(cfg.pngDir){
+            var file=File(cfg.pngDir+"/"+id+".png");
+            requireQC(file.parent.exists&&!file.exists,"PNG output missing folder or file exists "+id);
+            panel.png=id+".png"; c.saveFrameToPng(local,file);
+        }
+    }
+    requireQC(project&&cfg.hosts&&cfg.hosts.length&&map.background,"set hosts and background");
+    for(var j=0;j<cfg.hosts.length;j++){
+        var h=cfg.hosts[j],count=0;
+        try{
+            var host=findHost(h);
+            requireQC(typeof h.time==="number"&&h.time>=0&&h.time<host.duration,"bad host time");
+            for(var k=1;k<=host.numLayers;k++){
+                var layer=host.layer(k);
+                if(!layer.enabled||!(layer.source instanceof CompItem)||!layer.source.layer(map.background))continue;
+                count++;
+                try{getCard(host,h,layer);}catch(e){warn(host.name+" "+layer.name+" "+String(e)+" @"+e.line);}
+            }
+        }catch(err){warn(h.name+" "+String(err));}
+        data.hostCounts.push([h.name||h.id,count]);
+        if(!count||(h.count!==undefined&&h.count!==count))warn("card count "+(h.name||h.id)+" "+count);
+    }
+    if(cfg.expectedRows!==undefined&&cfg.expectedRows!==data.rows.length)warn("expected "+cfg.expectedRows+" rows");
+    if(wasDirty!==project.dirty)warn("project dirty state changed");
+    return data;
+}

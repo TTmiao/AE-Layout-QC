@@ -1,0 +1,24 @@
+# Local run material can reveal client text, paths and released frames.
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.aep
+*.aepx
+*.aet
+*.jsx
+*.log
+run/
+runs/
+work/
+tmp/
+*.json
+!examples/manifest.json
+!examples/manifest-faults.json
+*.png
+!docs/assets/alignment.png
+!docs/assets/cover.png
+*-error.txt

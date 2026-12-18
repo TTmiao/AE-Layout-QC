@@ -1,0 +1,6 @@
+interface:
+  display_name: "AE 排版设计与自检"
+  short_description: "一轮沟通确定视觉方向，检查图文、动效和多屏排版，复核渲染结果"
+  default_prompt: "用 $ae-layout-qc 按本次需求给出排版建议，核对 AE 工程和渲染画面，并在允许的范围内修正复检。"
+policy:
+  allow_implicit_invocation: true
