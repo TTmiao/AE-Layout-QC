@@ -38,7 +38,7 @@ board
 python -B scripts/pen_shortcut.py panel --out "$run/PenSync.jsx" --file "$run/board.pen"
 ```
 
-在 AE 选择「文件 → 脚本 → 运行脚本文件」，打开本机生成的 `PenSync.jsx`。选「信息板模板」。文件夹图标切换稿件，叠层图标选择画板 ID。点「改动」「同步到 AE」。需要自由构图、改稿重连、对照或回传时，另见[自由画板](studio.md)。面板依赖生成时的本机 Python 与 Skill 安装目录，迁移后重新生成。在 Pen 操作时也可单独启动下方命令，保存后按 **Ctrl+Alt+F9**。只有 Pen 在前台且窗口标题与文件名一致时响应，始终读取指定路径。不要同时打开不同目录下的同名稿。终端按 Ctrl+C 结束。
+在 AE 选择「文件 → 脚本 → 运行脚本文件」，打开本机生成的 `PenSync.jsx`。也可以从「窗口 → Pen AE Layout QC.jsx」打开已安装的常驻面板。选「信息板模板」，在「设置」核对入场方式和时间，点「应用设置」。文件夹图标切换稿件，叠层图标选择画板 ID。点「差异」「同步到 AE」。需要自由构图、改稿重连、对照或回传时，另见[自由画板](studio.md)。面板依赖生成时的本机 Python 与 Skill 安装目录，迁移后重新生成。在 Pen 操作时也可单独启动下方命令，保存后按 **Ctrl+Alt+F9**。只有 Pen 在前台且窗口标题与文件名一致时响应，始终读取指定路径。不要同时打开不同目录下的同名稿。终端按 Ctrl+C 结束。
 
 ```powershell
 python -B scripts/pen_shortcut.py hotkey "$run/board.pen"

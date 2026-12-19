@@ -42,13 +42,17 @@ Geometry and motion checks use the Python standard library. Pixel analysis, cont
 
 ## Pen ↔ After Effects
 
-### Free canvas · v0.6.0
+### Dockable panel · v0.6.1
 
-Move a headline into a new group, replace an image or redraw a title in Pen. **改动** previews the changes. Use **绑定** to reconnect the original AE layer or copy existing transform keys to a new layer. The panel suggests candidates and explains why. You choose the pairs.
+[Generate and install the panel](docs/guide.en.md#pen-desktop), restart AE and choose **Window → Pen AE Layout QC.jsx** in the script list. Dock the tab in a sidebar and save the workspace. Hover over compact icons for tooltips. In the smallest layout, use **更多** (More) for additional tools.
 
-Edit copy, text styles or a static position in AE. Save the project and click **回传** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
+### Free canvas
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.0) · [Offline diagram](docs/diagrams/studio-en.html)
+Move a headline into a new group, replace an image or redraw a title in Pen. **差异** previews the changes. Use **绑定** to reconnect the original AE layer or copy existing transform keys to a new layer. The panel suggests candidates and explains why. You choose the pairs.
+
+Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
+
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.1) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 

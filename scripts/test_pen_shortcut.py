@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -45,6 +46,81 @@ class PanelTests(unittest.TestCase):
             self.assertNotIn("eval(", code)
             with self.assertRaises(FileExistsError):
                 ui.panel(out)
+
+    def test_docked_panel_and_palette_share_the_same_bridge(self):
+        with patch.object(ui, "cache", return_value=self.root), redirect_stdout(io.StringIO()):
+            for index, mode in enumerate(ui.MODES):
+                with self.subTest(mode=mode):
+                    out = self.root / ("Panel " + mode + ".jsx")
+                    ui.panel(out, mode=mode)
+                    source = out.read_text("ascii")
+                    config, _ = json.JSONDecoder().raw_decode(source.split("var cfg=", 1)[1])
+                    self.assertEqual(config["mode"], index)
+                    self.assertEqual(config["file"], "")
+                    self.assertIn("host instanceof Panel", source)
+                    self.assertIn("win.onResizing=win.onResize", source)
+                    self.assertNotIn("http://", source)
+                    self.assertNotIn("https://", source)
+                    self.assertEqual(source.count("win.show()"), 1)
+                    self.assertIn("win.show()", source.split("if(!docked){")[-1])
+                    self.assertIn("app.project.dirty", source)
+
+    def test_canvas_and_template_actions_from_the_panel(self):
+        for mode in ui.MODES:
+            for action in ui.ACTIONS:
+                with self.subTest(mode=mode, action=action):
+                    payload = "\n".join((action, str(self.doc), "Frame_15", mode, "2.5",
+                                          "", "", "", "", "")).encode("utf-16-be").hex()
+                    if mode != "canvas" and action in {"mapping", "pull", "compare"}:
+                        with self.assertRaises(ValueError):
+                            ui.request(payload)
+                        continue
+                    argv = ui.request(payload)
+                    self.assertEqual(argv[5], action)
+                    self.assertIn("--board=Frame_15", argv)
+                    self.assertEqual(Path(argv[4]).name, "pen_canvas.py" if
+                                     mode == "canvas" or action == "boards" else "pen_sync.py")
+
+    @unittest.skipUnless(shutil.which("node"), "Node needed for the ScriptUI timer simulation")
+    def test_panel_drops_closed_and_unreadable_jobs(self):
+        source = (Path(ui.__file__).parent / "pen_panel.jsxinc").read_text("utf-8")
+        # Use the actual timer handlers without starting AE, accessing a Pen file or launching a worker.
+        handlers = (source[source.index("    function stopWatching("):source.index("    function report(")] +
+                    source[source.index("    function monitor("):source.index("    function request(")])
+        js = """
+const assert = require("node:assert/strict");
+let t=0, ticks=[], messages=[], redraws=0;
+const Date = function(){this.getTime=()=>t;};
+const File=()=>({exists:true}), readResult=()=>null;
+const win={}, $={global:{}}, watch="testWatch", cfg={cache:"test"};
+let task=null, working=true;
+const app={scheduleTask(callback){ticks.push(callback);return 1;},
+           cancelTask(id){assert.equal(id,1);ticks=[];}};
+function busy(v){working=v;redraws++;}
+function report(msg,problem){messages.push(problem);}
+""" + handlers + """
+monitor("a","diff");
+const late=$.global[watch];
+win.onClose();
+assert.equal(ticks.length,0);
+assert.equal($.global[watch],undefined);
+assert.equal(redraws,0);
+late();
+assert.equal(messages.length,0);
+working=true;
+monitor("b","boards");
+$.global[watch]();
+assert.equal(ticks.length,1);
+t=600001;
+$.global[watch]();
+assert.equal(ticks.length,0);
+assert.equal($.global[watch],undefined);
+assert.deepEqual(messages,[true]);
+assert.equal(working,false);
+"""
+        result = subprocess.run([shutil.which("node"), "-"], input=js, encoding="utf-8",
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_async_fork_uses_fixed_worker_and_ticket(self):
         with patch.object(ui.subprocess, "Popen") as popen, redirect_stdout(io.StringIO()) as log:

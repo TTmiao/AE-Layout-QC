@@ -42,13 +42,17 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 ## Pen ↔ After Effects
 
-### 自由画板 · v0.6.0
+### AE 常驻面板 · v0.6.1
 
-在 Pen 把标题移进新组，换了图、重画了文字，也可以接着用 AE 的入场动画。用 **改动** 看差异，**绑定** 把新对象连回原图层，或把已有的变换关键帧复制给新对象。面板会给出候选和理由，由你选定配对。
+[生成并安装面板](docs/guide.zh-CN.md#pen-desktop)后，重启 AE，在 **窗口 → Pen AE Layout QC.jsx** 打开，拖到侧栏停靠并保存工作区。入口在「窗口」菜单的脚本列表里。窄栏可悬停看图标提示，空间不足时从「更多」进入工具。
 
-在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
+### 自由画板
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+在 Pen 把标题移进新组，换了图、重画了文字，也可以接着用 AE 的入场动画。用 **差异** 看差异，**绑定** 把新对象连回原图层，或把已有的变换关键帧复制给新对象。面板会给出候选和理由，由你选定配对。
+
+在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
+
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.1) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 
