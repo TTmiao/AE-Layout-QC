@@ -2,7 +2,7 @@
 
 [English](#english) · [完整安装](install.md) · [信息板模板](pen.md) · [同步流程图](../docs/diagrams/studio-zh-cn.svg)
 
-> **v0.6.2** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。
+> **v0.7.0** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
 
 ## 轨道海报
 
@@ -111,7 +111,7 @@ python -B scripts/pen_shortcut.py panel --file "$doc" --board Spectrum --mode ca
 
 ## English
 
-> **v0.6.2** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout.
+> **v0.7.0** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
 
 [中文](#快速验证) · [Flowchart](../docs/diagrams/studio-en.svg)
 

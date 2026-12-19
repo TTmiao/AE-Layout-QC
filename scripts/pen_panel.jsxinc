@@ -2,7 +2,7 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="0.6.2", working=false, pending=null, lastPen="", wired=false;
+    var version="0.7.0", working=false, pending=null, lastPen="", wired=false;
     var ink=rgb(232,232,232), sub=rgb(164,164,164), muted=rgb(146,146,146);
     var dark=rgb(17,17,17), surface=rgb(28,29,31), raised=rgb(42,42,43), line=rgb(56,56,57);
     var brand=rgb(255,135,67), active=rgb(255,156,99), warning=brand, dim=rgb(106,106,106);
@@ -14,6 +14,7 @@
     var titleFont=font("Segoe UI","BOLD",18),ui=font("Microsoft YaHei UI","REGULAR",13);
     var small=font("Microsoft YaHei UI","REGULAR",12),strong=font("Microsoft YaHei UI","BOLD",14);
     var icons={
+        glass:[[2,6,10,2,18,6,10,10,2,6],[2,6,2,14,10,18,18,14,18,6],[10,10,10,18],[6,7,14,4]],
         pen:[[10,1,17,8,11,18,3,17,2,9,10,1],[3,17,9,11],[9,11,8,9,10,8,11,10,9,11]],
         folder:[[2,15,2,4,8,4,10,6,18,6,18,9],[2,16,5,9,19,9,16,16,2,16]],
         send:[[2,10,17,10],[11,4,17,10,11,16]],
@@ -268,8 +269,9 @@
         if(working)box(g,brand,0,h-2,Math.floor(w*progress.value/100),2);
     },true);
     detail.helpTip="查看完整状态、工程路径和操作结果";
+    var material=button(root,"glass","材质","玻璃材质 · 在独立合成中预览选中矩形的环境透光",false,"tool");
     var more=button(root,"grid","更多","切换模式、选择画板、打开工具与查看状态",false,"tool");
-    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,more];
+    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,more];
     // AE stacked panel groups can allocate as little as 96 px on first dock.
     // The compact menu proxies the existing buttons, including their enabled state.
     more.onClick=function(){
@@ -278,7 +280,7 @@
         var actions=[
             [[free,"grid"],[template,"list"]],[[choose,"folder"],[browse,"layers"]],
             [[go,"send"],[pull,"receive"]],[[inspect,"diff"],[mapping,"link"],[compare,"split"]],
-            [[history,"history"],[back,"undo"],[settings,"gear"]],[[show,"open"],[detail,"open"]]
+            [[history,"history"],[back,"undo"],[settings,"gear"]],[[show,"open"],[material,"glass"],[detail,"open"]]
         ];
         function add(row,entry){
             var source=entry[0],text=source===detail?"运行详情":source.text;
@@ -336,7 +338,7 @@
                 row([inspect,mapping,compare],sh,gap);
                 row([history,back,settings],sh,gap);
                 row([detail],H-y-sh-gap-3,gap);
-                row([show],sh);
+                row([show,material],sh);
             }else row([detail,more],sh);
             return;
         }
@@ -360,7 +362,7 @@
         row([status],sizeFor(17,20,24,24),mini?1:3);
         var footer=tight?24:30;
         row([detail],Math.max(23,H-y-footer-gap-(tight?5:12)),gap);
-        row([show],footer);
+        row([show,material],footer);
     }
     win.layout={layout:arrange,resize:arrange};
     win.onResizing=win.onResize=arrange;
@@ -458,6 +460,350 @@
         b.onClick=function(){if(b.enabled)d.close(ok?1:2);};
         return b;
     }
+    // GLASS_ENGINE_BEGIN
+    function glassPreset(i){
+        // transmission %, Pen blur radius (px), colour pickup %, rim %, shadow %, grey level.
+        var presets=[[68,23,60,40,18,24],[84,10,30,32,10,24],[60,36,48,42,18,24],
+            [38,24,35,30,22,24],[35,22,24,70,12,245],[68,23,60,40,18,24]];
+        var v=presets[i];
+        return {transmission:v[0],blur:v[1],tint:v[2],highlight:v[3],shadow:v[4],grey:v[5],
+                follow:true,protect:i!==4,background:0};
+    }
+    function glassRequire(ok,msg){if(!ok)throw Error(msg);}
+    function glassStatic(p,msg){
+        glassRequire(p&&!p.numKeys&&!p.expressionEnabled&&(!p.canSetExpression||!p.expression),
+            msg||"材质或路径已有动画。请先在副本中分离动画。");
+        return p;
+    }
+    function glassShape(l){
+        var v=l.property("ADBE Root Vectors Group"),i,a,seen={},tr=null;
+        glassRequire(v&&v.numProperties,"请选择单一矩形形状层。");
+        if(v.numProperties===1&&v.property(1).matchName==="ADBE Vector Group"){
+            glassRequire(v.property(1).enabled,"矩形组已隐藏。");
+            tr=v.property(1).property("ADBE Vector Transform Group");
+            glassRequire(tr,"无法读取矩形组的变换。");
+            // sourceRectAtTime supplies one local centre. Layer motion is tracked by toComp,
+            // but animated transforms inside the vector group would move that centre.
+            for(i=1;i<=tr.numProperties;i++)glassStatic(tr.property(i),
+                "矩形组内变换已有动画或表达式。请改用图层位置关键帧。");
+            v=v.property(1).property("ADBE Vectors Group");
+        }
+        for(i=1;i<=v.numProperties;i++){
+            a=v.property(i);
+            glassRequire(!seen[a.matchName]&&/^ADBE Vector (Shape - Rect|Graphic - Fill|Graphic - Stroke)$/.test(a.matchName),
+                "仅支持单一矩形、纯色填充和可选描边。");
+            seen[a.matchName]=true;
+        }
+        var r=v.property("ADBE Vector Shape - Rect"),f=v.property("ADBE Vector Graphic - Fill"),
+            s=v.property("ADBE Vector Graphic - Stroke");
+        glassRequire(r&&f&&r.enabled&&f.enabled,"需要可见矩形和纯色填充。");
+        glassStatic(r.property("ADBE Vector Rect Size"));
+        glassStatic(r.property("ADBE Vector Rect Position"));
+        glassStatic(r.property("ADBE Vector Rect Roundness"));
+        glassStatic(f.property("ADBE Vector Fill Color"));
+        glassStatic(f.property("ADBE Vector Fill Opacity"));
+        if(s){
+            glassStatic(s.property("ADBE Vector Stroke Opacity"));
+            glassStatic(s.property("ADBE Vector Stroke Width"));
+            glassStatic(s.property("ADBE Vector Stroke Color"));
+        }
+        return {group:v,fill:f,stroke:s,rect:r,transform:tr};
+    }
+    function glassCheckPair(l,pair,shape){
+        var mask=glassShape(pair),t=pair.transform,alpha=t.opacity;
+        function same(a,b){return Math.abs(a-b)<.01;}
+        function both(a,v){return a&&same(a[0],v)&&same(a[1],v);}
+        function aligned(group){
+            return !group||(both(group.property("ADBE Vector Anchor").value,0)&&
+                both(group.property("ADBE Vector Position").value,0)&&both(group.property("ADBE Vector Scale").value,100)&&
+                same(group.property("ADBE Vector Rotation").value,0)&&same(group.property("ADBE Vector Skew").value,0)&&
+                same(group.property("ADBE Vector Group Opacity").value,100));
+        }
+        function get(s,k){return s.rect.property("ADBE Vector Rect "+k).value;}
+        var box=get(shape,"Size"),area=get(mask,"Size"),inset=area[0]-box[0],
+            width=shape.stroke&&shape.stroke.enabled?shape.stroke.property("ADBE Vector Stroke Width").value:0;
+        // Pen draws inner / centred / outer strokes at +width / 0 / -width inset.
+        glassRequire(aligned(shape.transform)&&aligned(mask.transform)&&
+            both(get(shape,"Position"),0)&&both(get(mask,"Position"),0)&&
+            area[0]>0&&area[1]>0&&box[0]>0&&box[1]>0&&same(area[1]-box[1],inset)&&
+            (same(inset,0)||same(Math.abs(inset),width))&&
+            same(get(shape,"Roundness"),Math.max(0,get(mask,"Roundness")-inset/2)),
+            "Pen 玻璃与底板的矩形、圆角或组内变换不匹配。");
+        glassRequire(!pair.guideLayer&&pair.effectsActive!==false&&pair.blendingMode===BlendingMode.NORMAL&&
+            pair.property("ADBE Mask Parade").numProperties===0&&!t.position.dimensionsSeparated&&
+            both(glassStatic(t.anchorPoint).value,0)&&both(glassStatic(t.position).value,0)&&
+            both(glassStatic(t.scale).value,100)&&same(glassStatic(t.rotation).value,0)&&
+            pair.inPoint<=l.inPoint&&pair.outPoint>=l.outPoint,"Pen 玻璃层的变换或覆盖范围已改变。");
+        var color=mask.fill.property("ADBE Vector Fill Color").value;
+        glassRequire(same(mask.fill.property("ADBE Vector Fill Opacity").value,100)&&
+            both(color,1)&&same(color[2],1)&&(!mask.stroke||!mask.stroke.enabled||
+            same(mask.stroke.property("ADBE Vector Stroke Width").value,0))&&
+            !alpha.numKeys&&same(alpha.valueAtTime(l.containingComp.time,true),100)&&
+            (!alpha.expressionEnabled||(!alpha.expressionError&&alpha.expression.replace(/\s/g,"")==="value*parent.opacity/100")),
+            "Pen 玻璃层的填充、描边或透明度已改变。");
+    }
+    function glassUnder(comp,index,shape){
+        // Reuse a native Pen blur layer only when the pair is intact. Never blur it twice.
+        var l=comp.layer(index),pair=null,next=index<comp.numLayers?comp.layer(index+1):null;
+        if(/^PenArt\|[^|]+\|node$/.test(l.comment)){
+            var tag=l.comment.replace(/\|node$/,"|glass");
+            for(var j=1;j<=comp.numLayers;j++)if(comp.layer(j).comment===tag){
+                glassRequire(!pair&&j===index+1,"Pen 玻璃层已换序或重复。");
+                pair=comp.layer(j);
+                var e=pair.property("ADBE Effect Parade").property("Pen.blur");
+                glassRequire(pair.adjustmentLayer&&!pair.locked&&!pair.threeDLayer&&pair.parent&&pair.parent.index===index&&
+                    !pair.hasTrackMatte&&!pair.isTrackMatte&&pair.property("ADBE Effect Parade").numProperties===1&&
+                    e&&e.matchName==="ADBE Gaussian Blur 2","无法确认 Pen 玻璃绑定。");
+                glassCheckPair(l,pair,shape||glassShape(l));
+                glassStatic(e.property(1));
+                glassStatic(e.property(3));
+            }
+        }
+        glassRequire(pair||!next||!next.adjustmentLayer,"底板下方已有调整层，请先检查重复模糊。");
+        return pair;
+    }
+    function glassSource(l){
+        return l.hasVideo&&l.active&&l.enabled&&!l.nullLayer&&!l.adjustmentLayer&&!l.guideLayer&&!l.threeDLayer&&
+            (l.matchName==="ADBE AV Layer"||l.matchName==="ADBE Vector Layer");
+    }
+    function glassInspect(comp,indices,opt){
+        glassRequire(comp instanceof CompItem&&indices.length,"在合成中选中矩形底板后再试。");
+        var keys=["transmission","blur","tint","highlight","shadow","grey"],i,j,x,a,v,e;
+        for(i=0;i<keys.length;i++){
+            x=opt[keys[i]];
+            glassRequire(typeof x==="number"&&isFinite(x)&&x>=0&&x<=(keys[i]==="grey"?255:100),"材质数值超出范围。");
+        }
+        var order=indices.slice().sort(function(a,b){return b-a;}),opaque=0,pairs=[],insertions=0;
+        for(i=1;i<=comp.numLayers;i++)glassRequire(!comp.layer(i).solo,"请先退出独奏模式，以便检查完整画面。");
+        glassRequire(typeof opt.background==="number"&&opt.background%1===0&&opt.background>order[0]&&
+            opt.background<=comp.numLayers&&glassSource(comp.layer(opt.background)),
+            "请指定所有底板下方的可见二维背景。");
+        for(i=0;i<order.length;i++){
+            glassRequire(typeof order[i]==="number"&&order[i]%1===0&&order[i]>0&&(!i||order[i]!==order[i-1]),"选择无效。");
+            a=comp.layer(order[i]);
+            glassRequire(glassSource(a)&&!a.locked&&!a.hasTrackMatte&&!a.isTrackMatte&&
+                a.blendingMode===BlendingMode.NORMAL,"底板须可见、未锁定、普通混合且不作轨道遮罩。");
+            glassRequire(a.property("ADBE Mask Parade").numProperties===0,"带蒙版的底板请用独立矩形。");
+            v=glassShape(a);
+            if(v.fill.property("ADBE Vector Fill Opacity").value>=100*240/255)opaque++;
+            var fx=a.property("ADBE Effect Parade");
+            glassRequire(fx.numProperties<=1,"底板含重复阴影或多个效果，无法安全复用。");
+            for(j=1;j<=fx.numProperties;j++){
+                e=fx.property(j);
+                glassRequire(e.matchName==="ADBE Drop Shadow"&&e.name==="Pen.shadow","已有其他效果，无法安全复用底板。");
+                for(var k=1;k<=6;k++)glassStatic(e.property(k));
+                glassRequire(!e.property(6).value,"Pen.shadow 启用了 Shadow Only，仅剩阴影。请先关闭。");
+            }
+            pairs.push(!!glassUnder(comp,order[i],v));
+            if(!pairs[i]&&opt.blur>0)insertions++;
+        }
+        // Numbered references can be indirect or live in plug-ins. Warn for every
+        // insertion without walking arbitrary effects or claiming expression safety.
+        var risk=insertions?"\n副本新增 "+insertions+" 层。index 或 thisComp.layer(数字) 可能错位。":"";
+        return {order:order,pairs:pairs,insertions:insertions,report:order.length+" 块底板 · "+opaque+" 块原填充接近实色。"+
+             (opt.transmission<15?" 透光偏低。":"")+(opt.transmission>75||opt.grey>150?" 注意浅字对比。":"")+risk};
+    }
+    function glassApply(l,bg,opt,t,blur){
+        var shape=glassShape(l),fx=l.property("ADBE Effect Parade");
+        var rect=l.sourceRectAtTime(t,false),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+        glassRequire(rect.width>0&&rect.height>0,"底板尺寸为空。");
+        if(!blur&&opt.blur>0){
+            blur=l.duplicate();
+            blur.moveAfter(l);blur.name="◌  "+l.name;blur.comment="AEQC.Glass";
+            blur.adjustmentLayer=true;
+            var mask=glassShape(blur);
+            mask.fill.property("ADBE Vector Fill Opacity").setValue(100);
+            if(mask.stroke)mask.stroke.enabled=false;
+            var bfx=blur.property("ADBE Effect Parade");
+            if(bfx.numProperties)bfx.property(1).remove();
+            bfx.addProperty("ADBE Gaussian Blur 2").name="AEQC.Blur";
+        }
+        if(blur){
+            blur.enabled=opt.blur>0;
+            var gaussian=blur.property("ADBE Effect Parade").property("ADBE Gaussian Blur 2");
+            gaussian.enabled=opt.blur>0;
+            gaussian.property(1).setValue(opt.blur*2);
+            gaussian.property(3).setValue(1);
+        }
+        var shade=fx.property("Pen.shadow");
+        if(opt.shadow>0){
+            if(!shade){shade=fx.addProperty("ADBE Drop Shadow");shade.name="AEQC.Shadow";}
+            shade.enabled=true;
+            shade.property(1).setValue([.01,.035,.065]);
+            shade.property(2).setValue(2.55*opt.shadow);
+            shade.property(3).setValue(180);
+            shade.property(4).setValue(7);
+            shade.property(5).setValue(34);
+        }else if(shade)shade.enabled=false;
+        // Layer Control tracks the chosen source through layer insertions and reordering.
+        var reference=fx.addProperty("ADBE Layer Control");reference.name="AEQC.Backdrop";
+        reference.property(1).setValue(bg.index);
+        var sample='var b=effect("AEQC.Backdrop")(1);'+
+            'function readAt(x,y){var p=b.fromComp(thisLayer.toComp([x,y]));'+
+            'return b.sampleImage([p[0],p[1]],[5,5],true,time);}'+
+            'var x='+x+',y='+y+',s=readAt(x,y);';
+        // Validate coverage at five points in the duplicate only.
+        var probe=fx.addProperty("ADBE Slider Control"),p=probe.property(1);
+        p.expression=sample+'var dx='+rect.width*.38+',dy='+rect.height*.38+';'+
+            'Math.min(s[3],readAt(x-dx,y-dy)[3],readAt(x+dx,y-dy)[3],'+
+            'readAt(x-dx,y+dy)[3],readAt(x+dx,y+dy)[3]);';
+        var coverage=p.valueAtTime(t,false);
+        glassRequire(!p.expressionError&&coverage>=.05,"背景采样失败或没有覆盖底板五个采样点。"+p.expressionError);
+        probe.remove();
+        var hadStroke=!!shape.stroke;
+        if(!shape.stroke&&opt.highlight>0)shape.group.addProperty("ADBE Vector Graphic - Stroke");
+        shape=glassShape(l);
+        if(shape.stroke){
+            // Keep intentional existing strokes, including coloured selection outlines.
+            var opacity=shape.stroke.property("ADBE Vector Stroke Opacity");
+            var width=shape.stroke.property("ADBE Vector Stroke Width");
+            if(!shape.stroke.enabled||!width.value||!opacity.value||!hadStroke){
+                shape.stroke.enabled=opt.highlight>0;
+                if(opt.highlight>0){
+                    width.setValue(1.3);opacity.setValue(opt.highlight);
+                    shape.stroke.property("ADBE Vector Stroke Color").setValue([.90,.95,1]);
+                }
+            }
+        }
+        var fill=shape.fill.property("ADBE Vector Fill Color"),alpha=shape.fill.property("ADBE Vector Fill Opacity");
+        var tint=opt.tint/100,grey=opt.grey/255;
+        fill.expression=sample+'var k='+tint+',base='+grey+'*(1-k);'+
+            'var gain='+(opt.protect?'Math.min(1,.28/(.001+.2126*s[0]+.7152*s[1]+.0722*s[2]))':'1')+';'+
+            '[base+k*s[0]*gain,base+k*s[1]*gain,base+k*s[2]*gain,1];';
+        alpha.setValue(100-opt.transmission);
+        if(opt.protect)alpha.expression=sample+'var lum=.2126*s[0]+.7152*s[1]+.0722*s[2];'+
+            'Math.max(value,linear(lum,.25,.9,0,76));';
+        var list=[fill,alpha];
+        for(var i=0;i<list.length;i++){
+            var q=list[i],value=q.valueAtTime(t,false);
+            glassRequire(!q.expressionError,"取色失败。"+q.expressionError);
+            if(!opt.follow&&q.expressionEnabled){q.expression="";q.setValue(value);}
+        }
+        if(!opt.follow)fx.property("AEQC.Backdrop").remove();
+    }
+    function glassBuild(comp,indices,opt,preview){
+        var plan=glassInspect(comp,indices,opt),copy=null;
+        app.beginUndoGroup("AE Layout QC · 玻璃材质");
+        try{
+            copy=comp.duplicate();
+            copy.comment="AEQC.Material";
+            copy.name=comp.name+(preview?" · 玻璃预览":" · 玻璃应用");
+            copy.time=comp.time;
+            var bg=copy.layer(opt.background),i;
+            // Descending indices keep the validated adjacent pairs stable while inserting.
+            for(i=0;i<plan.order.length;i++){
+                var index=plan.order[i];
+                glassApply(copy.layer(index),bg,opt,comp.time,plan.pairs[i]?copy.layer(index+1):null);
+            }
+            for(i=1;i<=copy.numLayers;i++){
+                var layer=copy.layer(i);
+                if(/^(PenArt\||PenQC\.)/.test(layer.comment)){
+                    var locked=layer.locked;
+                    if(locked)layer.locked=false;
+                    layer.comment="";
+                    if(locked)layer.locked=true;
+                }
+            }
+            return {comp:copy,report:plan.report+" 当前帧背景五点抽测通过。请检查亮暗帧和文字。"};
+        }catch(err){
+            if(copy)copy.remove();
+            throw err;
+        }finally{app.endUndoGroup();}
+    }
+    // GLASS_ENGINE_END
+    material.onClick=function(){
+        if(working)return;
+        var comp=app.project&&app.project.activeItem,indices=[],last=0,i;
+        if(!(comp instanceof CompItem)||!comp.selectedLayers.length){
+            report("材质 · 请在 AE 合成中选中矩形底板，文字和图标无须选中。",true);return;
+        }
+        var layers=comp.selectedLayers;
+        for(i=0;i<layers.length;i++){indices.push(layers[i].index);last=Math.max(last,layers[i].index);}
+        var choices=[],names=[];
+        for(i=comp.numLayers;i>last;i--){
+            var source=comp.layer(i);
+            if(!glassSource(source))continue;
+            choices.push(i);names.push(i+"    "+brief(source.name,31));
+        }
+        if(!names.length){report("选中底板的下方缺少可见二维背景。请检查图层顺序和入出点。",true);return;}
+        var d=modal("玻璃材质",brief(comp.name,28)+"    /    "+indices.length+" 块底板    /    当前帧取样");
+        d.spacing=9;
+        function selector(name,values){
+            var row=group(d,false),tag=label(row,name,sub);
+            tag.preferredSize.width=80;
+            var x=row.add("dropdownlist",undefined,values);
+            x.preferredSize=[329,27];x.selection=0;
+            return x;
+        }
+        var bg=selector("取色背景",names);
+        bg.helpTip="选择覆盖整块底板的同一张图、视频或预合成。默认列出最底层。";
+        var mode=selector("材质预设",["环境自适应","透明玻璃","磨砂玻璃","深色玻璃","浅色玻璃","自定义"]);
+        var controls={},loading=false;
+        function slider(key,name,max,unit){
+            var row=group(d,false),caption=label(row,name,sub);
+            caption.preferredSize.width=80;
+            var s=row.add("slider",undefined,1,0,max),v=label(row,"",ink);
+            s.preferredSize=[254,23];v.preferredSize.width=65;v.graphics.font=tech;
+            s.onChanging=function(){
+                v.text=Math.round(s.value)+unit;
+                if(!loading)hint.text="调整参数中，释放滑块后更新预检。";
+            };
+            s.onChange=function(){s.onChanging();if(!loading)inspect();};
+            controls[key]=s;
+        }
+        slider("transmission","透光程度",100," %");
+        slider("blur","磨砂半径",100," px");
+        slider("tint","环境取色",100," %");
+        slider("highlight","边缘高光",100," %");
+        slider("shadow","投影强度",100," %");
+        slider("grey","中性底色",255," /255");
+        var checks=group(d,false,18),follow=checks.add("checkbox",undefined,"取色跟随背景"),
+            protect=checks.add("checkbox",undefined,"浅色文字保护");
+        follow.helpTip="开启后逐帧取色。关闭则固定当前帧色调，背景模糊仍然随画面变化。";
+        protect.helpTip="在亮背景上增加遮光。实际文字对比仍需检查。";
+        var hint=d.add("statictext",undefined,"",{multiline:true});
+        hint.preferredSize=[444,76];color(hint,brand,false);
+        bg.onChange=follow.onClick=protect.onClick=inspect;
+        function options(){
+            var o=glassPreset(mode.selection.index);
+            for(var k in controls)if(controls.hasOwnProperty(k))o[k]=Math.round(controls[k].value);
+            o.background=choices[bg.selection.index];o.follow=follow.value;o.protect=protect.value;
+            return o;
+        }
+        function inspect(){
+            try{hint.text=glassInspect(comp,indices,options()).report+"\n抽查当前帧覆盖。保留可见描边，请对照原合成动效。";return true;}
+            catch(err){hint.text=String(err);return false;}
+        }
+        mode.onChange=function(){
+            loading=true;
+            if(mode.selection.index!==5){
+                var o=glassPreset(mode.selection.index);
+                for(var k in controls)if(controls.hasOwnProperty(k)){
+                    controls[k].value=o[k];controls[k].onChanging();
+                }
+                follow.value=o.follow;protect.value=o.protect;
+            }
+            loading=false;inspect();
+        };
+        var info=d.add("statictext",undefined,"预览和应用各新建一个独立合成，原合成保持不变。\n请在原合成和副本之间切换对照。副本不回传 Pen。",{multiline:true});
+        info.preferredSize=[414,44];color(info,sub,false);
+        var buttons=group(d,false,6);
+        dialogAction(buttons,d,"cancel","取消",false);
+        var qc=button(buttons,"check","预检","检查选层与材质风险"),
+            test=button(buttons,"split","预览副本","生成可查看的预览合成"),
+            apply=dialogAction(buttons,d,"glass","应用副本",true),opts=null;
+        qc.onClick=inspect;
+        function close(code){if(inspect()){opts=options();d.close(code);}}
+        test.onClick=function(){close(3);};apply.onClick=function(){close(1);};
+        mode.onChange();
+        var answer=d.show();
+        if(!opts||(answer!==1&&answer!==3))return;
+        try{
+            var result=glassBuild(comp,indices,opts,answer===3);
+            result.comp.openInViewer();
+            report(result.comp.name+"\n"+result.report+" 副本未保存，请另存工程。",false);
+        }catch(err){report("材质 · "+String(err),true);}
+    };
     function confirmBack(){
         var d=modal("回退","打开上一版 AE 工程，保留 Pen 原稿和历史版本。");
         var row=group(d,false);

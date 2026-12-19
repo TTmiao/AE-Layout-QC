@@ -1,4 +1,4 @@
-[English](README.en.md) · **简体中文** · [使用手册](docs/guide.zh-CN.md) · [Pen ↔ AE](references/studio.md) · [样例](examples/README.md)
+[English](README.en.md) · **简体中文** · [使用手册](docs/guide.zh-CN.md) · [12 个用法](docs/guide.zh-CN.md#prompts) · [Pen ↔ AE](references/studio.md) · [样例](examples/README.md)
 
 ![AE Layout QC · 图文、尺寸、行框和网格四层分解示意](docs/assets/cover.svg)
 
@@ -8,7 +8,7 @@
 
 ## 交给智能体安装
 
-**Windows · v0.6.2**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
+**Windows · v0.7.0**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
 
 ```text
 请安装 AE Layout QC 完整 Skill 和 AE 常驻面板。
@@ -31,19 +31,48 @@ python -B scripts/pen_install.py
 如实列出未测项。
 ```
 
-[安装与修复](references/install.md) · [下载](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [安装动图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/demo.gif) · [安装流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/workflow.png)
+[安装与修复](references/install.md) · [下载](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [材质动图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.7.0/demo.gif) · [材质流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.7.0/workflow.png)
 
 保存工程并重启 AE，打开 **Window → Pen AE Layout QC.jsx**。拖动标签停靠，保存工作区。Pen 需要登录时，请在官方客户端完成。多版本选择、权限提示和账号验证可能需要本人操作。
 
-## 先试一次
+## 你可以这样说
 
-在 Codex 中附上截图，或指定一个能读取的 AE 工程和合成。
+复制一段发给智能体，附上提到的参考图、素材或工程。主体和时长可以换成自己的。
 
-> $ae-layout-qc 这组展厅信息板每五秒换一组。先看最密的一屏，给我一个能读清型号、避开屏缝的排法。把缺的信息一次问完，等我确认。
+### 把参考图的玻璃放进新场景
 
-已经确定方向时，可以直接指定检查范围。
+```text
+$ae-layout-qc
+参考这张图的排版和玻璃质感，
+产品用我的素材，背景用这张飞机图。
+在 Pen 排好，分层同步到 AE 副本。
+```
 
-> $ae-layout-qc 只读检查带图版。复测哪些双行能放回一行，检查正文居中、相邻间距、末行描边和完整留读时间。允许导出检查用 PNG，列出缺测项，不保存工程。
+智能体会分析参考图，按每块底板下的环境光调玻璃，避开飞机主体，再分层同步并复查文字和透色。你会看到整屏和同一帧的局部对比。换了背景，也不用再提醒它调整玻璃颜色。
+
+### 型号能放一行却换行
+
+```text
+$ae-layout-qc
+这些型号能放一行的都放一行。
+别缩字号，双行文字作为整体上下居中。
+同类信息板全部检查，列出改了哪些行。
+```
+
+用实际字体和可用宽度试排，扣除图标和内边距。保护型号、单位和刻意断句，复测文字与底框中心。
+
+### 调整顺序后保留入场动画
+
+```text
+$ae-layout-qc
+我在 Pen 里加了一行、删了一行，还换了顺序。
+把改动同步到 AE，动画要跟着原来的产品走。
+先列出增删和匹配关系，有歧义就停。
+```
+
+用已保存的画板和上次同步记录比对行 ID。区分新增、移除和换序，回看改稿前后同一产品的关键帧。
+
+[全部 12 个用法](docs/guide.zh-CN.md#prompts) · [玻璃发黑怎么查](docs/guide.zh-CN.md#ask-glass) · [材质面板操作](references/glass.md)
 
 ![四个阶段依次是确认观看条件、试排难例、对照定帧、回看换场](docs/diagrams/workflow-zh-cn.svg)
 
@@ -70,7 +99,7 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.2) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.7.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 

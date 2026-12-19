@@ -2,15 +2,170 @@
 
 [简体中文](guide.zh-CN.md) · [Back to the overview](../README.en.md) · [Import from Pen into AE](#pen-desktop)
 
-## Start with a plain-language brief
+<a id="prompts"></a>
 
-After installation, type `$ae-layout-qc` in a Codex conversation that can access the skill. Include an approved reference, the delivery composition name, or the existing project location. Try either request.
+## 12 prompts for everyday work
 
-> $ae-layout-qc Propose a layout first. Visitors should notice the product before reading its specs. Look at my three-screen screenshot and recommend a layout that avoids the seams. Explain the trade-off, ask any essential questions together, and wait for approval.
+[Glass and lighting](#ask-glass) · [Type and spacing](#ask-layout) · [Revisions and motion](#ask-motion)
 
-> $ae-layout-qc Review the Info Host composition in my open project. Check the illustrated version only. You may export panel PNGs to the check folder. Start with the densest panel, then inspect the rest of that family. List issues by location and flag missing evidence. Leave the project unchanged.
+Attach the materials named in a prompt and copy its entire block to your agent. Substitute your own screen count, timings and file names. A screenshot is enough for a visual critique. Measurements and edits need accessible source files.
 
-A screenshot supports a discussion about hierarchy, spacing, and reading order. Verifying actual type sizes, layer positions, and keyframes requires project data. For edits, identify a working copy, the permitted changes, and what must stay intact. The general collector only gathers evidence. To create layers and revise their layout from Pen, go to [Pen Desktop](#pen-desktop).
+<a id="ask-glass"></a>
+
+### Glass and lighting
+
+[Which route should I use, Pen or AE?](../references/glass.md#english)
+
+#### 01　Match glass to a new scene
+
+```text
+$ae-layout-qc
+Match the layout and glass in this reference.
+Use my products and this aircraft photo.
+Lay it out in Pen and send editable layers
+to a copy of my AE project.
+```
+
+The agent reads the reference, adapts each glass panel to the light behind it and keeps the aircraft clear. After layered sync it checks text and tint, then shows a full frame and matching detail. When you change the background, it checks the glass again.
+
+#### 02　Find out why the glass looks black
+
+```text
+$ae-layout-qc
+The side panel and four cards look black.
+Check backdrop coverage and look for layers
+blocking the light. Report only. No edits.
+```
+
+The report separates coverage gaps, masks, gradients and opaque fills. With only a screenshot, it marks likely causes and identifies the layer evidence still needed.
+
+#### 03　Protect the brand colors
+
+```text
+$ae-layout-qc
+Let the hangar lights show through the side
+panel and four cards. Keep the green accent,
+white button, type, positions and motion.
+Save a separate version.
+```
+
+The agent samples each approved plate locally, saves a copy and compares text, coordinates, keyframes and protected fills. It lists any checks it could not verify.
+
+#### 04　Check text over bright clouds
+
+```text
+$ae-layout-qc
+The labels fade against passing clouds.
+Find the hardest parts to read. Try changing
+the plate first and keep the type weight.
+Compare identical timecodes.
+```
+
+The agent samples typical, bright and dark moments. A text-free render that keeps the glass supports a contrast check. The report names sampled times and notes any missing evidence.
+
+<a id="ask-layout"></a>
+
+### Type and spacing
+
+#### 05　Plan three screens before editing
+
+```text
+$ae-layout-qc
+Propose a layout first. Feature the product
+in the center with specs on both sides.
+Avoid screen seams. Ask missing questions
+together and wait for approval.
+```
+
+You get a reading order, shared alignment guides and seam clearances. Unknown screen sizes or viewing distances stay marked for on-site review.
+
+#### 06　Remove unnecessary line breaks
+
+```text
+$ae-layout-qc
+Keep a model name on one line if it fits.
+Keep the type size. Center two-line labels
+as a block. Check every matching panel
+and list the changed rows.
+```
+
+The agent measures with the real font and reserves space for icons and padding. It respects intentional breaks and checks the final text block against its frame.
+
+#### 07　Trace a clipped bottom edge
+
+```text
+$ae-layout-qc
+The bottom corners and stroke look clipped.
+Check every matching card and every gap.
+You may render diagnostic frames.
+Leave the project unchanged.
+```
+
+The review measures adjacent gaps and checks the last row, precomp edges, masks and rendered pixels. Findings point to the affected composition and layer.
+
+#### 08　Build illustrated and text-only variants
+
+```text
+$ae-layout-qc
+Make illustrated and text-only versions.
+Reclaim the image column in the text one.
+Align card tops. Keep one-item cards at
+the same scale and leave room below.
+```
+
+The agent compares product counts, order, column starts and type sizes. The longest label and sparsest card test spacing in both versions.
+
+<a id="ask-motion"></a>
+
+### Revisions and motion
+
+#### 09　Reorder products without losing motion
+
+```text
+$ae-layout-qc
+I added, removed and reordered rows in Pen.
+Keep each animation with its product in AE.
+Show the changes and matches first.
+Stop if a match is ambiguous.
+```
+
+The agent matches saved row IDs against the previous sync, distinguishes inserts, removals and moves, then compares the same product’s keys before and after.
+
+#### 10　Reconnect a redrawn title
+
+```text
+$ae-layout-qc
+I deleted the old title and drew a new one
+in Pen. Show the text layers that could
+inherit the entrance. Wait for my choice
+before syncing.
+```
+
+For a freeform board, the binding review pairs a missing text node with possible replacements of the same type. You choose the match before sync.
+
+#### 11　Return an AE edit to Pen
+
+```text
+$ae-layout-qc
+I edited the title and its static position
+in AE. Someone also edited Pen. Check for
+conflicts first. Return supported changes
+to a new Pen copy. Keep the originals.
+```
+
+The agent compares both saved files with the last snapshot. Conflicting edits to the same field stop the return. Animation and AE-only effects stay in AE.
+
+#### 12　Check reading time before a transition
+
+```text
+$ae-layout-qc
+Change both side screens every five seconds.
+Finish entrances in 1.5 seconds and leave
+the center visible. Report how long the last
+row stays readable through the transition.
+```
+
+The report measures from the final arrival to the first obstruction or fade in each group. The theoretical 3.5 seconds shrinks if the fade starts early.
 
 ## Recognize vertical centering
 
@@ -137,7 +292,7 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Recommended for v0.6.2**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+**Recommended for v0.7.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
 
 ### Install the panel manually
 

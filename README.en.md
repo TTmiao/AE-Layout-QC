@@ -1,4 +1,4 @@
-**English** · [简体中文](README.md) · [Guide](docs/guide.en.md) · [Pen ↔ AE](references/studio.md#english) · [Examples](examples/README.md)
+**English** · [简体中文](README.md) · [Guide](docs/guide.en.md) · [12 prompts](docs/guide.en.md#prompts) · [Pen ↔ AE](references/studio.md#english) · [Examples](examples/README.md)
 
 ![AE Layout QC, an exploded view of content, measurements, row frames and a grid](docs/assets/cover.svg)
 
@@ -8,7 +8,7 @@ Design in Pen and animate in After Effects. Keep text editable and preserve exis
 
 ## Install with your agent
 
-**Windows · v0.6.2**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
+**Windows · v0.7.0**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
 
 ```text
 Install the AE Layout QC Skill and AE panel.
@@ -34,19 +34,51 @@ Flag untested steps. Never close my work
 or overwrite conflicting files.
 ```
 
-[Setup](references/install.md#english) · [Download](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Demo](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/demo.gif) · [Diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/workflow.png)
+[Setup](references/install.md#english) · [Download](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Demo](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.7.0/demo.gif) · [Diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.7.0/workflow.png)
 
 Save your work and restart AE. Choose **Window → Pen AE Layout QC.jsx**, dock the tab and save your workspace. Complete any account, permission or version selection prompts yourself.
 
-## Try it in Codex
+## What to ask your agent
 
-If the skill is already installed, attach a screenshot or identify an accessible project and composition.
+Copy one block and attach the files it mentions. Change the subject or timing to fit your project.
 
-> $ae-layout-qc The side screens change every five seconds. Start with the densest panel. Recommend a layout that keeps model numbers readable and clear of screen seams. Ask for missing details together and wait for my approval.
+### Match glass to a new scene
 
-For a read-only review of an existing design, try this request.
+```text
+$ae-layout-qc
+Match the layout and glass in this reference.
+Use my products and this aircraft photo.
+Lay it out in Pen and send editable layers
+to a copy of my AE project.
+```
 
-> $ae-layout-qc Check the illustrated version. Measure which labels fit on one line. Check vertical centering, adjacent gaps, the bottom stroke and the reading window. You may export diagnostic PNGs. List any checks you could not perform. Leave the project unchanged.
+The agent reads the reference, adapts each glass panel to the light behind it and keeps the aircraft clear. After layered sync it checks text and tint, then shows a full frame and matching detail. When you change the background, it checks the glass again.
+
+### Remove unnecessary line breaks
+
+```text
+$ae-layout-qc
+Keep a model name on one line if it fits.
+Keep the type size. Center two-line labels
+as a block. Check every matching panel
+and list the changed rows.
+```
+
+The agent measures with the real font and reserves space for icons and padding. It respects intentional breaks and checks the final text block against its frame.
+
+### Reorder products without losing motion
+
+```text
+$ae-layout-qc
+I added, removed and reordered rows in Pen.
+Keep each animation with its product in AE.
+Show the changes and matches first.
+Stop if a match is ambiguous.
+```
+
+The agent matches saved row IDs against the previous sync, distinguishes inserts, removals and moves, then compares the same product’s keys before and after.
+
+[All 12 prompts](docs/guide.en.md#prompts) · [Troubleshoot dark glass](docs/guide.en.md#ask-glass) · [Glass controls](references/glass.md#english)
 
 ![Four stages from viewing conditions and a dense prototype to render checks and transition review](docs/diagrams/workflow-en.svg)
 
@@ -73,7 +105,7 @@ Move a headline into a new group, replace an image or redraw a title in Pen. **�
 
 Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.2) · [Offline diagram](docs/diagrams/studio-en.html)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.7.0) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 
