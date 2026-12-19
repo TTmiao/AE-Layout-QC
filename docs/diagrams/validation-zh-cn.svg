@@ -22,49 +22,49 @@
 <text x="1224" y="62" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="18" font-weight="500" letter-spacing="2" fill="#bdc1c5">AE LAYOUT QC</text>
 <text x="55" y="676" text-anchor="start" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">退出码　 0  已测通过　 /　 1  发现问题　 /　 2  证据不足或输入无效</text>
 <text x="1225" y="676" text-anchor="end" font-family="Consolas, 'Liberation Mono', monospace" font-size="17" font-weight="500" letter-spacing="1" fill="#bdc1c5">02 / 02</text>
-<path d="M234 202 V257" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M390 352 H476" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M802 352 H900" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M234 445 V500" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M72 546 H62 Q54 546 54 538 V166 Q54 158 62 158 H82" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M1058 259 V204" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M896 158 H386" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M1058 445 V500" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
-<path d="M396 546 H488" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-soft)"/>
-<rect x="406" y="318" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<text x="433" y="337" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">是</text>
-<rect x="242" y="459" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<text x="269" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
-<rect x="1066" y="218" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<text x="1093" y="237" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">是</text>
-<rect x="1066" y="459" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<text x="1093" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
-<rect x="415" y="512" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<text x="442" y="531" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">受阻</text>
-<rect x="559" y="133" width="166" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
-<text x="642" y="151" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="600" letter-spacing="1" fill="#bdc1c5">重新检查</text>
-<rect x="84" y="114" width="300" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
-<text x="234" y="154" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">读取检查报告</text>
-<text x="234" y="182" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">工程 · 像素 · 动效</text>
-<rect x="896" y="114" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
-<text x="1058" y="154" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">修正并重新采集</text>
-<text x="1058" y="182" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">仅修改获准的范围</text>
-<path d="M234 259 l156 93 -156 93 -156 -93 Z" fill="#1b1d20" stroke="#93999e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-<text x="234" y="347" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#f4f4f2">证据齐全？</text>
-<text x="234" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#bdc1c5">核对范围与数量</text>
+<path d="M228 202 V257" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M384 352 H476" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M802 352 H894" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M228 445 V500" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M66 546 H54 Q46 546 46 538 V166 Q46 158 54 158 H64" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M1052 259 V204" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M890 158 H392" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M1052 445 V500" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-arrow)"/>
+<path d="M390 546 H476" fill="none" stroke="#bdc1c5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#validation-zh-cn-soft)"/>
+<rect x="403" y="318" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="430" y="337" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">是</text>
+<rect x="236" y="459" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="263" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
+<rect x="1060" y="218" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="1087" y="237" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">是</text>
+<rect x="1060" y="459" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="1087" y="478" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">否</text>
+<rect x="406" y="512" width="54" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="433" y="531" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="600" letter-spacing="0" fill="#bdc1c5">受阻</text>
+<rect x="557" y="133" width="166" height="26" rx="0" fill="#111214" stroke="none" stroke-width="1.2"/>
+<text x="640" y="151" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="17" font-weight="600" letter-spacing="1" fill="#bdc1c5">重新检查</text>
+<rect x="66" y="114" width="324" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="228" y="154" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">读取检查报告</text>
+<text x="228" y="182" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">工程 · 像素 · 动效</text>
+<rect x="890" y="114" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="1052" y="154" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">修正并重新采集</text>
+<text x="1052" y="182" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">仅修改获准的范围</text>
+<path d="M228 259 l156 93 -156 93 -156 -93 Z" fill="#1b1d20" stroke="#93999e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+<text x="228" y="347" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#f4f4f2">证据齐全？</text>
+<text x="228" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#bdc1c5">核对范围与数量</text>
 <rect x="478" y="308" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
 <text x="640" y="348" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">复看实际成片</text>
 <text x="640" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">裁切 · 遮挡 · 留读时间</text>
-<path d="M1058 259 l156 93 -156 93 -156 -93 Z" fill="#3c281e" stroke="#ff9055" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-<text x="1058" y="347" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#ff9055">发现问题？</text>
-<text x="1058" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#ff9055">数据与画面</text>
-<rect x="72" y="502" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
-<text x="234" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">补采证据</text>
-<text x="234" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">核对图层映射与采样帧</text>
-<rect x="490" y="502" width="300" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<path d="M1052 259 l156 93 -156 93 -156 -93 Z" fill="#3c281e" stroke="#ff9055" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+<text x="1052" y="347" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="23" font-weight="600" letter-spacing="0" fill="#ff9055">发现问题？</text>
+<text x="1052" y="376" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="500" letter-spacing="0" fill="#ff9055">数据与画面</text>
+<rect x="66" y="502" width="324" height="88" rx="6" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="228" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">补采证据</text>
+<text x="228" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">核对图层映射与采样帧</text>
+<rect x="478" y="502" width="324" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
 <text x="640" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">标明未测项</text>
 <text x="640" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">取证受阻时，保留原因</text>
-<rect x="908" y="502" width="300" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
-<text x="1058" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">提交复核结果</text>
-<text x="1058" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">列出检查范围与改动</text>
+<rect x="890" y="502" width="324" height="88" rx="44" fill="#1b1d20" stroke="#888e94" stroke-width="1.45"/>
+<text x="1052" y="542" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="24" font-weight="600" letter-spacing="0" fill="#f4f4f2">提交复核结果</text>
+<text x="1052" y="570" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="18" font-weight="400" letter-spacing="0" fill="#bdc1c5">列出检查范围与改动</text>
 </svg>

@@ -42,6 +42,12 @@ def command(action, file, board, mode, duration,bind="",reuse="",follow="",targe
     argv = [sys.executable, "-B", "-X", "utf8", str(entry), action, str(doc)]
     if mode != "canvas":
         argv.extend(["--mode", mode, "--duration", str(float(duration))])
+    receipt = HERE.parent / ".ae-layout-qc-install.json"
+    if receipt.is_file():
+        selected = json.loads(receipt.read_text("utf-8")).get("server")
+        if selected:
+            # The receiving process validates the executable and its publisher.
+            argv.append("--server=" + str(selected))
     if board:
         argv.append("--board=" + board)
     if action=="pull":argv.append("--open-copy")
@@ -183,12 +189,20 @@ def panel(out, file=None, board="", mode="smart", duration=2.5):
     out = Path(out).absolute()
     if out.suffix.lower() != ".jsx" or out.resolve() != out:
         raise ValueError("Choose a new .jsx path without links")
+    source = panel_source(HERE, file, board, mode, duration)
+    with out.open("x", encoding="ascii", newline="\n") as stream:
+        stream.write(source)
+    print(out)
+
+
+def panel_source(destination, file=None, board="", mode="canvas", duration=2.5):
+    """Render in memory so an installer can compare the exact bytes before writing."""
     if not 1 <= float(duration) <= 3 or not re.fullmatch(r"[A-Za-z0-9_-]{0,128}", board):
         raise ValueError("Check the default board and duration (1–3 seconds)")
     if file:
         file = Path(file).absolute()
         command("sync", file, board, mode, duration)
-    trusted = (sys.executable, str(HERE / "pen_shortcut.py"))
+    trusted = (sys.executable, str(destination / "pen_shortcut.py"))
     if any(re.search(r'[%!"\r\n^&|<>]', path) or path.startswith("\\\\") for path in trusted):
         raise ValueError("Use a local tool path without shell metacharacters")
     # AE's system.callSystem can lose non-ASCII characters even with UTF-8 enabled.
@@ -206,9 +220,7 @@ def panel(out, file=None, board="", mode="smart", duration=2.5):
     raw = (HERE / "pen_panel.jsxinc").read_text("utf-8")
     text = raw.replace("__PEN_PANEL__", json.dumps(config, ensure_ascii=True).replace("#", r"\u0023"))
     source = re.sub(r"[^\x00-\x7f]", lambda m: json.dumps(m[0])[1:-1], text)
-    with out.open("x", encoding="ascii", newline="\n") as stream:
-        stream.write(source)
-    print(out)
+    return source
 
 
 def foreground_pen(user, kernel, expected):

@@ -21,8 +21,9 @@ PNGS = {PNG, "docs/assets/pen-before.png", "docs/assets/pen-after.png", "docs/as
 # Only this reviewed illustration may retain its original C2PA content credentials.
 ILLUSTRATION_SHA256 = "9f350911b3cc1d11407063778d9ea215d92957cea0d86ced712fd82663312601"
 PEN = "examples/pen-demo.pen"
-ASSETS = PNGS | {PEN} | {f"docs/diagrams/{figure}-{lang}.{ext}"
-                         for figure in ("pen-bridge", "studio")
+ART = {"docs/assets/cover.svg", "docs/assets/pen-bridge.svg", "tools/wordmark.svg"}
+ASSETS = PNGS | ART | {PEN} | {f"docs/diagrams/{figure}-{lang}.{ext}"
+                         for figure in ("pen-bridge", "studio", "workflow", "validation")
                          for lang in ("zh-cn", "en") for ext in ("html", "svg")}
 RISKS = {
     "private-path": re.compile(r"(?i)(?:\b[a-z]:[\\/]|\\\\[\w.-]+\\|/(?:Users|home|Volumes|mnt|private/var)/|[~]/|%USERPROFILE[%])"),
@@ -112,6 +113,8 @@ def diagram_text(name, text):
     tree = ET.fromstring(text)
     ns = "{http://www.w3.org/2000/svg}"
     tags = {ns + tag for tag in "svg title desc defs pattern path marker g circle rect text".split()}
+    if name in ART:
+        tags.update(ns + tag for tag in ("linearGradient", "stop"))
     if html:
         tags.update("html head meta title style body main h1 figure".split())
     if tree.tag != ("html" if html else ns + "svg") or next(tree.iter(ns + "svg"), None) is None:

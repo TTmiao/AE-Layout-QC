@@ -40,7 +40,7 @@ def diagram(lang):
         rect(0, 0, 1280, 868, f"url(#{name}-grid)"),
         rect(24, 24, 1232, 820, "none", RULE),
         text(68, 72, "PEN     /     AFTER EFFECTS", 17, ACCENT, 600, mono=True, space=2),
-        text(1212, 72, "AE LAYOUT QC    ·    0.6.0", 17, SUB, 400, "end", True),
+        text(1212, 72, "AE LAYOUT QC    /    STUDIO", 17, SUB, 400, "end", True),
         text(68, 126, title, 38, INK, 700),
         text(1212, 123, "FIG. 06    /    ROUND TRIP", 17, SUB, 400, "end", True),
         path("M68 157H1212 M68 770H1212", RULE),

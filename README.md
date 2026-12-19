@@ -1,16 +1,43 @@
-[English](README.en.md)　·　**简体中文**　·　[使用手册](docs/guide.zh-CN.md)　·　[Pen ↔ AE](references/studio.md)　·　[离线样例](examples/README.md)
+[English](README.en.md) · **简体中文** · [使用手册](docs/guide.zh-CN.md) · [Pen ↔ AE](references/studio.md) · [样例](examples/README.md)
 
-![AE Layout QC · 图文、尺寸、行框和网格四层分解示意](docs/assets/cover.png)
+![AE Layout QC · 图文、尺寸、行框和网格四层分解示意](docs/assets/cover.svg)
 
 # AE 排版设计与自检
 
-**让 Codex 在动手前提出版式建议，在交付前把每一行量一遍。** 适合 After Effects 产品信息板、展厅多屏包装和中英混排。可以先用截图讨论，也可以从 AE 工程提取数据，对照透明 PNG 和逐帧采样复核。
+在 Pen 里排版，在 After Effects 里做动效。改稿时按图层身份更新位置与文案，保留可编辑文字和已有动画。交付前，逐行检查字号、间距、裁切和入场节奏。
 
-例如，三行之间的两道空隙分别是 **16 px 和 8 px**，平均正好 12 px。要求每道间隙都是 12 px 时，两处都得改。仓库里的[问题样例](examples/manifest-faults.json)能复现这类偏差。
+## 交给智能体安装
+
+**Windows · v0.6.2**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
+
+```text
+请安装 AE Layout QC 完整 Skill 和 AE 常驻面板。
+下载并解压此仓库最新版正式发布的 ZIP
+https://github.com/TTmiao/ae-layout-qc
+先读 references/install.md。
+识别当前智能体，准备稳定的 Python 3.10+。
+在解压目录运行以下脚本，依次追加参数
+python -B scripts/pen_install.py
+先 plan，再 install，最后 verify。
+每步用 --agent 指定宿主，仅安装时加
+--with-pen --launch-pen
+查找 AE 和 ScriptUI Panels，多版本不明再问我。
+复用 Pen，缺失时从官网下载，验签后安装。
+其余组件就绪后，如需登录请提示我在 Pen 操作。
+仅在独立空白 AE 工程中给 verify 加
+--smoke-dir 和全新目录，运行双向联测。
+逐项报告 Skill 加载、面板、MCP、文字编辑、
+动效保留与回传。别关闭我的工程或强行覆盖文件。
+如实列出未测项。
+```
+
+[安装与修复](references/install.md) · [下载](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [安装动图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/demo.gif) · [安装流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/workflow.png)
+
+保存工程并重启 AE，打开 **Window → Pen AE Layout QC.jsx**。拖动标签停靠，保存工作区。Pen 需要登录时，请在官方客户端完成。多版本选择、权限提示和账号验证可能需要本人操作。
 
 ## 先试一次
 
-如果已经安装，直接在 Codex 对话中输入下面这段。附件可以是截图，也可以指定能访问的工程和合成。
+在 Codex 中附上截图，或指定一个能读取的 AE 工程和合成。
 
 > $ae-layout-qc 这组展厅信息板每五秒换一组。先看最密的一屏，给我一个能读清型号、避开屏缝的排法。把缺的信息一次问完，等我确认。
 
@@ -20,18 +47,9 @@
 
 ![四个阶段依次是确认观看条件、试排难例、对照定帧、回看换场](docs/diagrams/workflow-zh-cn.svg)
 
-## 安装与更新
+### 离线检查
 
-有 Git 的环境可将仓库克隆到 [Codex 用户技能目录](https://developers.openai.com/codex/skills/)。若已有同名技能，先确认当前使用的路径，保留自己的修改，避免装两份。
-
-```sh
-git clone https://github.com/TTmiao/ae-layout-qc.git "$HOME/.agents/skills/ae-layout-qc"
-cd "$HOME/.agents/skills/ae-layout-qc"
-```
-
-新对话里输入 `$ae-layout-qc`。如果列表未刷新，可重启 Codex。通过 Git 安装后，在仓库中先运行 `git status --short`，工作区干净时用 `git pull --ff-only` 更新。
-
-**不用 AE 也能试。** 在仓库根目录用 Python 3.9 或更高版本运行以下命令。第一条故意返回退出码 1，第二条应通过。
+**不用 AE 也能试。** 在仓库根目录用 Python 3.10 或更高版本运行以下命令。第一条故意返回退出码 1，第二条应通过。
 
 ```sh
 python -B scripts/audit_layout.py examples/manifest-faults.json
@@ -42,17 +60,17 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 ## Pen ↔ After Effects
 
-### AE 常驻面板 · v0.6.1
+### 停靠面板
 
-[生成并安装面板](docs/guide.zh-CN.md#pen-desktop)后，重启 AE，在 **窗口 → Pen AE Layout QC.jsx** 打开，拖到侧栏停靠并保存工作区。入口在「窗口」菜单的脚本列表里。窄栏可悬停看图标提示，空间不足时从「更多」进入工具。
+在 **窗口** 菜单底部的脚本列表找到面板。窄栏里悬停查看图标提示，面板很矮时从「更多」进入工具。[查看手动安装与面板用法](docs/guide.zh-CN.md#pen-desktop)。
 
 ### 自由画板
 
-在 Pen 把标题移进新组，换了图、重画了文字，也可以接着用 AE 的入场动画。用 **差异** 看差异，**绑定** 把新对象连回原图层，或把已有的变换关键帧复制给新对象。面板会给出候选和理由，由你选定配对。
+在 Pen 把标题移进新组，换了图、重画了文字，也可以接着用 AE 的入场动画。点 **差异** 预览变更，**绑定** 把新对象连回原图层，或把已有的变换关键帧复制给新对象。面板会给出候选和理由，由你选定配对。
 
 在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.1) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.2) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 
@@ -62,7 +80,7 @@ Windows 实测。首次导入使用空工程。文字、路径和分组可独立
 
 保存 Pen 稿件，在 AE 面板点 **同步到 AE**，或启动临时快捷键后在 Pen 按 **Ctrl+Alt+F9**。试试[三行星图样例](examples/pen-demo.pen)，移走一行、调换两行，再恢复原行。文字仍能编辑，入场曲线跟着对应的产品走。
 
-![概念示意图。左侧为 Pen 画板，中间拆分文字与底框，右侧为 AE 动画关键帧](docs/assets/pen-bridge.png)
+![概念示意图。左侧为 Pen 画板，中间拆分文字与底框，右侧为 AE 动画关键帧](docs/assets/pen-bridge.svg)
 
 支持 **Windows 上的 A/B 信息板模板**。保留原行 ID，按需增删、改序、换图。智能重排默认用 2.5 秒从上到下入场，卡音乐时用锁定时间。删除行会停用并归档。同步后另存工程，重开复检，可回退。复杂表达式、跨板移动和重建原行需要单独处理。
 
@@ -92,4 +110,4 @@ Windows 实测。首次导入使用空工程。文字、路径和分组可独立
 
 - [SKILL.md](SKILL.md) 决定首轮沟通、执行边界与验收步骤。[设计方法](references/design.md) 和 [参考资料](references/sources.md) 说明取舍依据。
 - 调整检查规则时，在 [scripts](scripts) 补一个能复现问题的测试，运行 `python -B -m unittest discover -s scripts -p "test_*.py"`。
-- [通用流程图](tools/build_diagrams.py)和 [Pen 流程图](tools/build_pen_diagrams.py)各自生成双语 [SVG 和独立 HTML](docs/diagrams)。改图后运行对应脚本，分别用 `python -B tools/build_diagrams.py --check` 和 `python -B tools/build_pen_diagrams.py --check` 核对。封面、字形和 Pen 分层概念图为生成式插图。验收以工程数据及实际渲染为准。
+- 发布前运行 `python -B tools/check_homepage.py`，核对两种语言的版本、矢量图几何、流程图源文件和本地链接。再按桌面与手机宽度检查实际画面。

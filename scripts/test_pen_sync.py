@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 import uuid
+from types import SimpleNamespace
 
 import pen_sync as sync
 
@@ -216,6 +217,33 @@ class OneClick(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Wrong or missing target board"):
             sync.run("rollback", self.doc, driver=reject)
         self.assertEqual(self.invoke("status")["revision"], "V02")
+
+
+class RunningHostTest(unittest.TestCase):
+    def target(self, observations, override=None, trusted=True):
+        with patch.object(sync, "os", SimpleNamespace(name="nt")), \
+                patch.object(sync.pen_hosts, "running_ae", side_effect=observations), \
+                patch.object(sync.pen_hosts, "is_ae", return_value=trusted), \
+                patch.object(sync.time, "sleep"):
+            return sync.desktop_ae(override)
+
+    def test_different_version_and_transient_sender(self):
+        path = Path("自定义目录/AE 2024/Support Files/AfterFX.exe")
+        self.assertEqual(self.target([[path, path], [path]]), path)
+        self.assertEqual(self.target([[path]], path), path)
+
+    def test_manual_path_cannot_override_different_or_unsigned_process(self):
+        path = Path("AE 2024/Support Files/AfterFX.exe")
+        with self.assertRaises(ValueError):
+            self.target([[path]], Path("AE 2025/Support Files/AfterFX.exe"))
+        with self.assertRaises(ValueError):
+            self.target([[path]], trusted=False)
+
+    def test_no_instance_two_pids_and_process_access_failure_are_not_guesses(self):
+        path = Path("AE 2024/Support Files/AfterFX.exe")
+        for observations in ([[]] * 3, [[path, path]] * 3, [RuntimeError("access denied")]):
+            with self.subTest(observations=observations), self.assertRaises(RuntimeError):
+                self.target(observations, path)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,6 @@ import hashlib
 from io import BytesIO
 import json
 import math
-import os
 from pathlib import Path, PureWindowsPath
 import queue
 import re
@@ -18,18 +17,13 @@ import time
 from contextlib import contextmanager
 
 from PIL import Image
+import pen_hosts
 
 
 @contextmanager
 def desktop(server):
     """Start the installed local desktop bridge over stdio for one capture."""
-    if server is None:
-        server = (Path(os.environ["LOCALAPPDATA"]) / "Programs/Pen/resources"
-                  / "app.asar.unpacked/out/mcp-server-windows-x64.exe")
-    server = Path(server)
-    if (not server.is_absolute() or server.drive.startswith("\\\\") or
-            server.suffix.lower() != ".exe" or not server.is_file()):
-        raise ValueError("Pass --server with the absolute path to the trusted Pen MCP executable")
+    server = pen_hosts.select_server(server)
     proc = subprocess.Popen([str(server), "--app", "desktop", "--agent", "codexCLI"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             creationflags=subprocess.CREATE_NO_WINDOW)
@@ -69,7 +63,7 @@ def desktop(server):
         return reply["result"]
 
     def call(name, args):
-        if name not in ("open_document", "execute", "close_document"):
+        if name not in ("open_document", "execute", "close_document", "get_app_state"):
             raise ValueError("Unsupported tool")
         result = rpc("tools/call", dict(name=name, arguments=args))
         if result.get("isError"):

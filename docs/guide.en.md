@@ -22,7 +22,7 @@ Start with the longest two-line label and use that type size for shorter labels 
 
 ## Try the offline example
 
-Run these Windows PowerShell commands from the repository root. Keep the same shell open. The geometry example only needs Python 3.9+ and runs without AE.
+Run these Windows PowerShell commands from the repository root. Keep the same shell open. The geometry example only needs Python 3.10+ and runs without AE.
 
 ```powershell
 $skill = (Get-Location).Path
@@ -137,7 +137,9 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-### Install the dockable panel on Windows · v0.6.1
+**Recommended for v0.6.2**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+
+### Install the panel manually
 
 Extract the package to a permanent, writable directory. Install the dependencies and run this command from the directory containing `SKILL.md`.
 
@@ -171,7 +173,7 @@ The instructions below cover **信息板模板** (list template) only. This mode
 
 ### 1. Prepare a working copy
 
-The example targets Windows, Pen Desktop 2.0.5, After Effects 27.0 and Python 3.9+. Check that both apps have Microsoft YaHei Regular and Bold. AE needs ExtendScript and permission to write files. Start Pen Desktop. **Open only one AE instance**, with a dedicated, untitled, empty project for the first import.
+The example targets Windows, Pen Desktop 2.0.5, After Effects 27.0 and Python 3.10+. Check that both apps have Microsoft YaHei Regular and Bold. AE needs ExtendScript and permission to write files. Start Pen Desktop. **Open only one AE instance**, with a dedicated, untitled, empty project for the first import.
 
 Create an empty, writable local folder outside the repository. Avoid network paths and linked folders. Open PowerShell in the repository root and activate your Python virtual environment. At the prompt, enter the new folder path without quotes. Keep this shell open. Skip the last line if NumPy and Pillow are already installed.
 

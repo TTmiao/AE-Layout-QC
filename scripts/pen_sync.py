@@ -18,6 +18,7 @@ import time
 
 from PIL import Image
 import pen_bridge as bridge
+import pen_hosts
 from pen_capture import board_nodes, capture, check_assets
 
 MUTEX = "Local\\PenLayoutQCSync"
@@ -87,29 +88,19 @@ def exclusive(root):
 def desktop_ae(override):
     if os.name != "nt":
         raise OSError("Windows After Effects is required")
-    shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    command = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-               "Get-Process -Name AfterFX -ErrorAction SilentlyContinue | "
-               "Where-Object {$_.Path -notlike '*.com'} | "
-               "ForEach-Object {[Console]::WriteLine($_.Path)};exit 0")
     # A transient AfterFX -s sender can still be exiting when a readback starts.
     # Wait for an unambiguous target. Never pick the first of multiple instances.
     for attempt in range(3):
-        result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", command],
-                                capture_output=True, check=True, timeout=10,
-                                creationflags=subprocess.CREATE_NO_WINDOW)
-        paths = result.stdout.decode("utf-8-sig").splitlines()
-        if len(paths) == 1 and paths[0]:
+        paths = pen_hosts.running_ae()
+        if len(paths) == 1:
             break
         if attempt < 2:
             time.sleep(.35)
-    if len(paths) != 1 or not paths[0]:
+    if len(paths) != 1:
         raise RuntimeError("请只打开一个 After Effects 实例，并保存当前工程")
-    exe = Path(override) if override else (Path(os.environ["ProgramFiles"]) /
-                                         "Adobe/Adobe After Effects 2027/Support Files/AfterFX.exe")
-    if (not exe.is_absolute() or safe(exe).name.lower() != "afterfx.exe" or
-            Path(paths[0]) != exe or not exe.is_file()):
-        raise ValueError("AE 路径不匹配，请用 --ae 指定已打开的官方 AfterFX.exe")
+    exe = Path(override) if override else paths[0]
+    if paths[0] != exe or not pen_hosts.is_ae(exe):
+        raise ValueError("AE 路径或签名不匹配，请用 --ae 指定已打开的官方 AfterFX.exe")
     return exe
 
 

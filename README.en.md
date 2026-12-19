@@ -1,12 +1,42 @@
-**English**　·　[简体中文](README.md)　·　[User guide](docs/guide.en.md)　·　[Pen ↔ AE](references/studio.md#english)　·　[Offline examples](examples/README.md)
+**English** · [简体中文](README.md) · [Guide](docs/guide.en.md) · [Pen ↔ AE](references/studio.md#english) · [Examples](examples/README.md)
 
-![AE Layout QC, an exploded view of content, measurements, row frames and a grid](docs/assets/cover.png)
+![AE Layout QC, an exploded view of content, measurements, row frames and a grid](docs/assets/cover.svg)
 
 # AE Layout QC
 
-**Get a layout recommendation before you build. Check every row before you deliver.** This Codex skill helps with After Effects product panels, multi-screen installations and mixed Chinese and Latin typography. Start with a screenshot for design feedback or compare AE measurements with rendered PNGs and frame-by-frame motion samples.
+Design in Pen and animate in After Effects. Keep text editable and preserve existing motion as the layout changes. Check type, spacing, clipping and entrance timing before delivery.
 
-A three-row panel can have gaps of **16 px and 8 px**. The average is exactly 12 px. If the design calls for 12 px between every pair, both gaps need attention. The [faulty example](examples/manifest-faults.json) reproduces this case.
+## Install with your agent
+
+**Windows · v0.6.2**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
+
+```text
+Install the AE Layout QC Skill and AE panel.
+Extract the latest stable release ZIP from
+https://github.com/TTmiao/ae-layout-qc
+Read references/install.md.
+Use a stable Python 3.10+ installation.
+From the extracted folder, run
+python -B scripts/pen_install.py
+with plan, install, then verify in order.
+Use --agent for my client at each step.
+Only for install, add these flags
+--with-pen --launch-pen
+Find AE and ScriptUI Panels. Ask me if
+the target is ambiguous. Reuse Pen or
+verify and install its official download.
+Prompt for sign-in after setup if needed.
+Use verify --smoke-dir with a new folder
+and a separate blank AE project only.
+Report Skill loading, the panel, MCP,
+editable text, motion and the return copy.
+Flag untested steps. Never close my work
+or overwrite conflicting files.
+```
+
+[Setup](references/install.md#english) · [Download](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Demo](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/demo.gif) · [Diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.6.2/workflow.png)
+
+Save your work and restart AE. Choose **Window → Pen AE Layout QC.jsx**, dock the tab and save your workspace. Complete any account, permission or version selection prompts yourself.
 
 ## Try it in Codex
 
@@ -20,18 +50,9 @@ For a read-only review of an existing design, try this request.
 
 ![Four stages from viewing conditions and a dense prototype to render checks and transition review](docs/diagrams/workflow-en.svg)
 
-## Install and update
+### Run the offline checks
 
-Clone the repository into the [Codex user skills directory](https://developers.openai.com/codex/skills/). If you already have a skill with this name, locate it and preserve your edits before installing another copy.
-
-```sh
-git clone https://github.com/TTmiao/ae-layout-qc.git "$HOME/.agents/skills/ae-layout-qc"
-cd "$HOME/.agents/skills/ae-layout-qc"
-```
-
-Type `$ae-layout-qc` in a new conversation. Restart Codex if the skill list has not refreshed. To update a Git installation, check `git status --short` in the repository and run `git pull --ff-only` when the working tree is clean.
-
-**Try the checks without AE.** From the repository root, use Python 3.9 or later. The first command deliberately exits with code 1. The second should pass.
+**Try the checks without AE.** From the repository root, use Python 3.10 or later. The first command deliberately exits with code 1. The second should pass.
 
 ```sh
 python -B scripts/audit_layout.py examples/manifest-faults.json
@@ -42,7 +63,7 @@ Geometry and motion checks use the Python standard library. Pixel analysis, cont
 
 ## Pen ↔ After Effects
 
-### Dockable panel · v0.6.1
+### Dock the panel
 
 [Generate and install the panel](docs/guide.en.md#pen-desktop), restart AE and choose **Window → Pen AE Layout QC.jsx** in the script list. Dock the tab in a sidebar and save the workspace. Hover over compact icons for tooltips. In the smallest layout, use **更多** (More) for additional tools.
 
@@ -52,7 +73,7 @@ Move a headline into a new group, replace an image or redraw a title in Pen. **�
 
 Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.1) · [Offline diagram](docs/diagrams/studio-en.html)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.6.2) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 
@@ -62,7 +83,7 @@ Tested on Windows. Start with an empty AE project. Edit type, groups and paths s
 
 Save your Pen document. Click **同步到 AE** in the AE panel or start the temporary shortcut and press **Ctrl+Alt+F9** in Pen. With the [three-row stargazing example](examples/pen-demo.pen), remove a row, swap the others and restore the original. Text stays editable and each entrance curve follows its row.
 
-![Concept illustration of a Pen board, separate text and frame layers, and an AE timeline with keyframes](docs/assets/pen-bridge.png)
+![Concept illustration of a Pen board, separate text and frame layers, and an AE timeline with keyframes](docs/assets/pen-bridge.svg)
 
 The **Windows A/B panel template** supports adding, removing and reordering rows and replacing images. Keep the original row IDs. Smart mode schedules entrances from top to bottom over 2.5 seconds by default. Lock timing for music cues. Removed rows are disabled and archived. The bridge saves a separate project, reopens it and checks the result. Rollback is available. Complex expressions, moves between panels and rebuilt rows need separate handling.
 
@@ -92,4 +113,4 @@ At handoff, the skill checks [prior cases](references/lessons.md) to distinguish
 
 - [SKILL.md](SKILL.md) defines the design conversation, editing boundaries and review steps. The [design notes](references/design.md) and [source index](references/sources.md) are in Chinese. The English guide covers the operating procedure.
 - When changing a rule, add a regression case in [scripts](scripts) and run `python -B -m unittest discover -s scripts -p "test_*.py"`.
-- The [general workflow](tools/build_diagrams.py) and [Pen workflow](tools/build_pen_diagrams.py) generators produce bilingual [SVG and standalone HTML files](docs/diagrams). Run the relevant generator after editing. Verify with `python -B tools/build_diagrams.py --check` and `python -B tools/build_pen_diagrams.py --check`. The cover, alignment and Pen artwork are generated illustrations. Use actual renders and project data for acceptance.
+- Run `python -B tools/check_homepage.py` to verify both editions, artwork geometry, diagram sources and local links. Inspect desktop and mobile previews before publishing.

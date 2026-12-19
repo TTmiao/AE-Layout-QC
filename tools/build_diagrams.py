@@ -163,7 +163,7 @@ def decision(name, zh):
         s.extend([rect(x-40 if len(caption)>3 else x-27, y-13, 80 if len(caption)>3 else 54, 26, PAPER), text(x, y+6, caption, 18, SUB, 600, "middle", not zh)])
 
     def action(x, y, head, detail, pill=False):
-        w = 300 if pill else 324
+        w = 324
         s.extend([rect(x-w//2, y-44, w, 88, PANEL, "#888e94", 44 if pill else 6, 1.45),
                   text(x, y-4, head, 24 if zh else 22, INK, 600, "middle"),
                   text(x, y+24, detail, 18 if zh else 17, SUB, 400, "middle")])
@@ -175,30 +175,30 @@ def decision(name, zh):
                   text(x, y-5, a, 23, c, 600, "middle"),
                   text(x, y+24, b, 18, c if focus else SUB, 500, "middle")])
 
-    # Geometry is intentionally explicit. Connectors are painted before their targets.
-    arrow("M234 202 V257")
-    arrow("M390 352 H476")
-    arrow("M802 352 H900")
-    arrow("M234 445 V500")
-    arrow("M72 546 H62 Q54 546 54 538 V166 Q54 158 62 158 H82")
-    arrow("M1058 259 V204")
-    arrow("M896 158 H386")
-    arrow("M1058 445 V500")
-    arrow("M396 546 H488", "soft")
-    label(433, 331, tr("是", "YES"))
-    label(269, 472, tr("否", "NO"))
-    label(1093, 231, tr("是", "YES"))
-    label(1093, 472, tr("否", "NO"))
-    label(442, 525, tr("受阻", "BLOCKED"))
-    s += [rect(559, 133, 166, 26, PAPER), text(642, 151, tr("重新检查", "RECHECK"), 17, SUB, 600, "middle", not zh, 1)]
-    action(234, 158, tr("读取检查报告", "Read the report"), tr("工程 · 像素 · 动效", "Layout / pixels / motion"), True)
-    action(1058, 158, tr("修正并重新采集", "Fix and recapture"), tr("仅修改获准的范围", "Only edit approved layers"))
-    diamond(234, 352, tr("证据齐全？", "Full coverage?"), tr("核对范围与数量", "Scope and counts"))
+    # Centers are 228, 640 and 1052. All cards span 324; arrow tips stop 2 units short.
+    arrow("M228 202 V257")
+    arrow("M384 352 H476")
+    arrow("M802 352 H894")
+    arrow("M228 445 V500")
+    arrow("M66 546 H54 Q46 546 46 538 V166 Q46 158 54 158 H64")
+    arrow("M1052 259 V204")
+    arrow("M890 158 H392")
+    arrow("M1052 445 V500")
+    arrow("M390 546 H476", "soft")
+    label(430, 331, tr("是", "YES"))
+    label(263, 472, tr("否", "NO"))
+    label(1087, 231, tr("是", "YES"))
+    label(1087, 472, tr("否", "NO"))
+    label(433, 525, tr("受阻", "BLOCKED"))
+    s += [rect(557, 133, 166, 26, PAPER), text(640, 151, tr("重新检查", "RECHECK"), 17, SUB, 600, "middle", not zh, 1)]
+    action(228, 158, tr("读取检查报告", "Read the report"), tr("工程 · 像素 · 动效", "Layout / pixels / motion"), True)
+    action(1052, 158, tr("修正并重新采集", "Fix and recapture"), tr("仅修改获准的范围", "Only edit approved layers"))
+    diamond(228, 352, tr("证据齐全？", "Full coverage?"), tr("核对范围与数量", "Scope and counts"))
     action(640, 352, tr("复看实际成片", "Inspect the master"), tr("裁切 · 遮挡 · 留读时间", "Clipping / overlap / timing"))
-    diamond(1058, 352, tr("发现问题？", "Any defects?"), tr("数据与画面", "Report and render"), True)
-    action(234, 546, tr("补采证据", "Collect missing data"), tr("核对图层映射与采样帧", "Check mapped layers and frames"))
+    diamond(1052, 352, tr("发现问题？", "Any defects?"), tr("数据与画面", "Report and render"), True)
+    action(228, 546, tr("补采证据", "Collect missing data"), tr("核对图层映射与采样帧", "Check mapped layers and frames"))
     action(640, 546, tr("标明未测项", "Report open checks"), tr("取证受阻时，保留原因", "If blocked, explain the gap"), True)
-    action(1058, 546, tr("提交复核结果", "Share verified results"), tr("列出检查范围与改动", "List coverage and changes"), True)
+    action(1052, 546, tr("提交复核结果", "Share verified results"), tr("列出检查范围与改动", "List coverage and changes"), True)
     return title, s
 
 

@@ -113,6 +113,18 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(check_asset(name, clean.replace(b"<title>", b"<script/><title>"))["status"], "blocked")
         self.assertEqual(check_asset("docs/diagrams/unknown-en.svg", clean)["status"], "blocked")
 
+    def test_artwork_gradients_are_local_and_scoped(self):
+        def svg(body):
+            return b'<svg xmlns="http://www.w3.org/2000/svg">' + body + b'</svg>'
+        simple = svg(b'<defs><linearGradient id="s"><stop offset="0"/></linearGradient></defs>')
+        for name in ("docs/assets/cover.svg", "docs/assets/pen-bridge.svg", "tools/wordmark.svg"):
+            self.assertEqual(check_asset(name, simple)["status"], "review")
+            for item in (b'<linearGradient href="remote.svg"/>', b'<script/>',
+                         b'<stop onload="run()"/>', b'<path fill="url(remote.svg)"/>'):
+                self.assertEqual(check_asset(name, svg(item))["status"], "blocked")
+        self.assertEqual(check_asset("docs/diagrams/workflow-en.svg", simple)["status"], "blocked")
+        self.assertEqual(check_asset("docs/assets/unknown.svg", simple)["status"], "blocked")
+
     def test_self_contained_diagrams(self):
         def svg(body):
             return b'<svg xmlns="http://www.w3.org/2000/svg">' + body + b'</svg>'

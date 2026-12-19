@@ -110,5 +110,36 @@ class CaptureTest(unittest.TestCase):
             pen.reference_png(path, dict(width=1, height=1))
 
 
+class DesktopBridgeTests(unittest.TestCase):
+    def test_untrusted_or_ambiguous_bridge_never_runs(self):
+        with patch.object(pen.pen_hosts, "select_server", side_effect=ValueError("untrusted")), \
+                patch.object(pen.subprocess, "Popen") as launch:
+            with self.assertRaisesRegex(ValueError, "untrusted"), pen.desktop(None):
+                self.fail("No bridge expected")
+            launch.assert_not_called()
+
+    def test_get_app_state_over_verified_stdio(self):
+        from io import BytesIO
+        from unittest.mock import MagicMock
+        proc = MagicMock()
+        proc.stdin = BytesIO()
+        responses = [{"serverInfo": {"name": "pencil"}},
+                     {"tools": [{"name": t, "inputSchema": {}}
+                                for t in ("execute", "get_app_state")]},
+                     {"content": [{"type": "text", "text": "ready"}]}]
+        proc.stdout = BytesIO(b"".join(json.dumps({"id": n, "result": result}).encode() + b"\n"
+                                       for n, result in zip((1, 3, 4), responses)))
+        with patch.object(pen.pen_hosts, "select_server", return_value="signed.exe"), \
+                patch.object(pen.subprocess, "Popen", return_value=proc), \
+                patch.object(pen.subprocess, "CREATE_NO_WINDOW", 0, create=True):
+            with pen.desktop(None) as (tools, call):
+                self.assertIn("get_app_state", tools)
+                self.assertEqual(call("get_app_state", {}), "ready")
+                with self.assertRaises(ValueError):
+                    call("save", {})
+        self.assertTrue(proc.stdin.closed)
+        self.assertTrue(proc.stdout.closed)
+
+
 if __name__ == "__main__":
     unittest.main()

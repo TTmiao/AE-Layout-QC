@@ -22,7 +22,7 @@
 
 ## 离线试一次
 
-下面的命令用 Windows PowerShell。在仓库根目录运行，保留同一个窗口。几何示例只需 Python 3.9+，无需启动 AE。
+下面的命令用 Windows PowerShell。在仓库根目录运行，保留同一个窗口。几何示例只需 Python 3.10+，无需启动 AE。
 
 ```powershell
 $skill = (Get-Location).Path
@@ -137,7 +137,9 @@ python -B -X utf8 "$s\run_qc.py" $inputFile --png-dir $run --out "$run\report.js
 
 ## Pen Desktop
 
-### 在 Windows 安装常驻面板 · v0.6.1
+**v0.6.2 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
+
+### 手动安装常驻面板
 
 将下载包解压到长期保留、可写的目录。安装依赖后，在含 `SKILL.md` 的目录运行以下命令。
 
@@ -171,7 +173,7 @@ python -B scripts/pen_shortcut.py panel --mode canvas --out "Pen AE Layout QC.js
 
 ### 1. 准备工作副本
 
-本例环境为 Windows、Pen Desktop 2.0.5、After Effects 27.0 和 Python 3.9+。确认两端能用微软雅黑常规和粗体。AE 需要支持 ExtendScript 并允许脚本写文件。先启动 Pen 桌面客户端，**只打开一个 AE 实例**，首次导入使用独立的空白未命名工程。
+本例环境为 Windows、Pen Desktop 2.0.5、After Effects 27.0 和 Python 3.10+。确认两端能用微软雅黑常规和粗体。AE 需要支持 ExtendScript 并允许脚本写文件。先启动 Pen 桌面客户端，**只打开一个 AE 实例**，首次导入使用独立的空白未命名工程。
 
 在仓库外新建一个本地可写的空目录，避开网络盘和目录链接。用 PowerShell 打开仓库根目录，激活自己的 Python 虚拟环境。运行以下命令时输入刚建好的目录路径，不加引号。后面继续用同一窗口。依赖已装好可跳过最后一行。
 
