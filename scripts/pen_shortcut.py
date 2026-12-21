@@ -15,11 +15,14 @@ HERE = Path(__file__).resolve().parent
 SYNC = HERE / "pen_sync.py"
 MODES = ("smart", "locked", "manual", "canvas")
 ACTIONS = ("sync", "diff", "status", "rollback", "open","boards","mapping","pull","compare")
+REVIEWS = ("fork", "review", "approve", "reject", "archive", "annotate")
+ACTIONS += REVIEWS
 CHANGES = (("added", "新增"), ("removed", "移除"), ("moved", "移位"), ("changed", "修改"))
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def command(action, file, board, mode, duration,bind="",reuse="",follow="",target="",reviewed=""):
+def command(action, file, board, mode, duration, bind="", reuse="", follow="", target="", reviewed="",
+            guard="", name="", title="", author="", note=""):
     if action not in ACTIONS or mode not in MODES or not 1 <= float(duration) <= 3:
         raise ValueError("Expected a supported action, mode and 1–3 seconds")
     doc = Path(file)
@@ -28,12 +31,22 @@ def command(action, file, board, mode, duration,bind="",reuse="",follow="",targe
         raise ValueError("Choose a saved local .pen file without links")
     if board and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", board):
         raise ValueError("Invalid board ID")
-    if action in ("pull","compare","mapping") and mode!="canvas":
+    if action in ("pull", "compare", "mapping") + REVIEWS and mode != "canvas":
         raise ValueError("请切到自由画板模式")
     if (bind or reuse or follow or reviewed) and (action!="sync" or mode!="canvas"):
         raise ValueError("Apply mappings only during free canvas sync")
-    if target and not (action=="rollback" and mode=="canvas" and re.fullmatch(r"V[0-9]{2}",target)):
-        raise ValueError("Invalid rollback revision")
+    if target or action in REVIEWS:
+        if action not in ("rollback",) + REVIEWS or mode != "canvas" or not re.fullmatch(r"V[0-9]{2}", target):
+            raise ValueError("请选择有效版本")
+    if (action in REVIEWS and not re.fullmatch("[0-9a-f]{64}", guard)) or (guard and action not in REVIEWS):
+        raise ValueError("请重新打开历史记录")
+    for value, limit in ((name, 32), (title, 80), (author, 32), (note, 300)):
+        if len(value) > limit or re.search(r"[\x00-\x1f\x7f]", value):
+            raise ValueError("输入过长或有不支持的字符")
+    if ((action == "fork" and not name.strip()) or (name and action != "fork")
+            or (action == "annotate" and not title.strip()) or ((title or author) and action != "annotate")
+            or (action == "reject" and not note.strip()) or (note and action not in ("approve", "reject"))):
+        raise ValueError("请检查方案名、版本说明或审核意见")
     if follow not in ("","1") or reviewed and not re.fullmatch("[0-9a-f]{64}",reviewed):
         raise ValueError("Invalid mapping preview")
     if action=="boards":
@@ -51,7 +64,12 @@ def command(action, file, board, mode, duration,bind="",reuse="",follow="",targe
     if board:
         argv.append("--board=" + board)
     if action=="pull":argv.append("--open-copy")
+    if action == "fork" or (action == "rollback" and target):
+        argv.append("--open-copy")
     if target:argv.append("--target="+target)
+    for key, value in (("guard", guard), ("name", name), ("title", title), ("author", author), ("note", note)):
+        if value.strip():
+            argv.append("--" + key + "=" + value.strip())
     if follow:argv.append("--follow")
     if reviewed:argv.append("--reviewed="+reviewed)
     for flag,entries in [("--bind=",bind),("--reuse=",reuse)]:
@@ -67,7 +85,7 @@ def request(payload):
     if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
         raise ValueError("Invalid panel request")
     parts = bytes.fromhex(payload).decode("utf-16-be").split("\n")
-    if len(parts) not in (5,10):
+    if len(parts) not in (5, 10, 15):
         raise ValueError("Invalid panel fields")
     return command(*parts)
 
@@ -81,14 +99,26 @@ def headers(data,action):
         rows.append("copy "+escaped(data["copy"]))
     if action=="compare" and data.get("report"):
         rows.append("report "+escaped(data["report"]))
+    if action == "review":
+        if not re.fullmatch(r"V[0-9]{2}", data["revision"]) or not re.fullmatch("[0-9a-f]{64}", data["guard"]):
+            raise ValueError("Invalid review target")
+        rows.append("report " + escaped(data["report"]) + " " + data["revision"] + " " + data["guard"])
+    if action in ("fork", "rollback", "open") and data.get("file"):
+        rows.append("design " + escaped(data["file"]))
     if action=="boards":
         for row in data.get("boards",[]):
             rows.append("board "+row["id"]+" "+escaped(row["name"]))
     if action=="status":
         for h in data.get("history",[]):
-            rows.append("revision "+h["revision"]+" "+(h["previous"] or "-")+" "+
-                        ("1" if h["revision"]==data.get("revision") else "0")+" "+
-                        ("1" if h["accepted"] else "0"))
+            # Keep the first five fields compatible with the previous panel.
+            fields = ["revision", h["revision"], h["previous"] or "-",
+                      "1" if h["revision"] == data.get("revision") else "0"]
+            fields.extend("1" if h.get(k) else "0" for k in ("accepted", "confirmed", "tip", "archived"))
+            fields.append(h.get("token") or "-")
+            fields.extend(escaped(h.get(k) or "") or "-" for k in
+                          ("branch", "title", "author", "date", "note", "status", "thumbnail", "summary", "baseline"))
+            fields.append("1" if h.get("canArchive") else "0")
+            rows.append(" ".join(fields))
     if action=="mapping":
         m=data["mapping"]
         rows.append("token "+m["token"])
@@ -137,8 +167,10 @@ def run(argv,rich=False,ticket=None):
             lines.append("、".join(row["origin"] for row in data["edits"])[:320])
         if data.get("message"):
             lines.append(str(data["message"])[:480])
-        if action=="compare" and data.get("report"):
+        if action in ("compare", "review") and data.get("report"):
             lines.append(str(data["report"]))
+        if action in ("fork", "rollback", "open") and data.get("file"):
+            lines.append("Pen · " + Path(data["file"]).name)
         if action=="pull" and data.get("copy"):
             lines.append("Pen · "+Path(data["copy"]).name)
         if data.get("project"):
@@ -165,7 +197,7 @@ def dispatch(ticket, payload):
         raise FileExistsError(output)
     try:
         values=request(payload)
-        rich=bytes.fromhex(payload).decode("utf-16-be").count("\n")==9
+        rich = bytes.fromhex(payload).decode("utf-16-be").count("\n") in (9, 14)
         text = run(values,rich,ticket if rich else None)
     except (OSError, ValueError) as e:
         text = "未完成 · " + str(e)

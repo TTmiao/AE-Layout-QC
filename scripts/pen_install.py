@@ -33,6 +33,7 @@ REQUIRED = ("agents/openai.yaml", "references/install.md", "references/glass.md"
         "pen_shortcut.py", "pen_panel.jsxinc", "pen_capture.py", "pen_canvas.py",
         "pen_sync.py", "pen_canvas.jsxinc", "pen_bridge.py", "pen_bridge.jsxinc",
         "pen_artwork.py", "pen_glass.py", "pen_exchange.py", "pen_mapping.py", "pen_materials.py",
+        "revision_book.py", "pen_versions.py", "pen_review.py",
         "pen_paths.py", "pen_pixel_compare.py", "pen_scene.py", "run_qc.py",
         "audit_layout.py", "check_contrast.py", "check_motion.py", "check_pixels.py",
         "collect_ae.jsxinc", "measure_ae.jsxinc", "prepare_ae.py",

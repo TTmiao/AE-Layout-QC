@@ -4,6 +4,18 @@
 
 > **v0.7.0** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
 
+## 版本历史、方案分支与修改审核
+
+1. 保存 Pen 和 AE，在「自由画板」同步。点击「历史」可按方案筛选，查看缩略图、来源版本、说明、修改来源、日期和状态。「编辑说明」可写明改动和原因。新同步版初始为「待审核」，通过重开检查不会自动获得人工确认。旧记录保留为「历史版本」，首次查看差异后会补缩略图。
+2. 选中一个版本，点「新建方案」并命名。工具从当时的 Pen 快照派生同目录的独立设计文件，另存引用图片和 AE 工程，保留原稿、确认稿与原方案。编辑面板指向的副本，保存后同步。首个副本标为「起始副本」，有新改动后再审核。切勿改名或混用方案文件。旧版没有独立 AE 快照时，只能沿用当时留存的工作工程。
+3. 选择待审末版，点「查看差异」。审核页默认对比确认稿，没有确认稿时对比来源版本。首版只显示单幅。拖动分割线，按图层名、ID 或属性筛选。列表里的「对上版」始终相对直接来源。报告对比的是两个版本同步时第 3 秒的 AE 画面，另列受管图层的排版和动效记录。复杂效果、AE 自建层和完整播放请另查。
+4. 回到「历史」点「采用版本」或「退回修改」。退回需填写原因，原确认稿保持不变。采用会更新唯一的确认稿标记，保留先前的决定，不自动切换当前工程，也不合并单独图层。改过说明、工程或对照基准后需重新查看差异。保存了 AE 动画时先同步成新版本，可回传的静态改动先回传到 Pen 副本。退回后继续编辑并同步即可重新送审。
+5. 「切换版本」打开对应 AE 工作文件，跨方案还会切换 Pen 路径。不会改写 Pen 内容。同方案试排旧稿请用「新建方案」。「当前」表示打开的工作版，「确认稿」表示最后一次人工采用的同步快照。重开工具后可用「打开当前版」找回路径。「归档方案」保留文件，可以再派生。仅可归档不含当前版或确认稿的方案，须选中该方案末版。
+
+**存储与兼容。** 每次同步保留一份额外的 AE 快照。分支复制引用图片。项目转移时保留同目录的全部方案、素材、工程、`work` 与 `核验`。不要用旧版本工具写入升级后的项目。离线报告内含真实画面，仅在本机审阅。原有 V01–V99 编号范围适用于同目录的全部方案，达到上限请另建目录开展新一轮工作。
+
+**其他工具接入。** `scripts/revision_book.py` 是不依赖 AE 或 Pen 的 Python 标准库模块。每次在项目锁内，按版本与父版本的映射、当前指针和保存的数据加载 `RevisionBook`。由宿主实现独立快照、预览、文件指纹检查和恢复。预览成功后记录该版本的 guard，决定前用 check 重新核对并检查候选文件，再调用 decide。将 book.data 与宿主的历史索引和当前版本一起原子写入。失败时丢弃本次内存改动。可参考 `pen_versions.py` 与 `test_pen_versions.py`。
+
 ## 轨道海报
 
 **想试一次保留动效的改稿，先做这组练习。** 在 Windows 打开 Pen Desktop 和一个空白的 AE 工程。保存所有正在编辑的内容。用已安装依赖的 Python，在 Skill 根目录运行以下 PowerShell 命令。目录必须是新的，本例使用微软雅黑与 Arial。
@@ -50,7 +62,7 @@ python -B scripts/pen_canvas.py status "$next" --board Orbit
 - **跨组。** 同一画板内同 ID 换组会重新连接定位父层。换组或复用时，两边继承的动画不同时默认停下。接受局部曲线跟随新父组后，勾选「跟随新组的动画」或加 `--follow`。这会改变屏幕轨迹或叠加后的透明度。涉及分离维度、轨道遮罩、自定义表达式或 3D 层时，先隔离并检查。复杂未支持的关系会中止。
 - **回传范围。** 可逆字段包括普通文字、字号、水平对齐、简单实色、字距、显式行距、部分实例的文字覆盖、简单矩形和椭圆的尺寸、圆角矩形的半径，以及自由定位层的静态位移和旋转。字体家族、字重、图像、复杂路径、自动布局内的顺序和几何关系在 Pen 修改。缩放、透明度、已动画化的通道、AE 自建层和效果留在 AE。回传不按播放头烘焙动画。命令为 `python -B scripts/pen_canvas.py pull "$next" --board Orbit --open-copy`。
 - **对照口径。** 同步过程要求 AE 第 3 秒保存与重开像素一致。对照页另比较上次同步时的 Pen 参考帧和 AE 第 3 秒，黑底白底各算一次，任一颜色通道差值大于 20/255 即标记差异。橙色热区显示局部差异密度，支持拖动、原尺寸与 Esc 取消定位。字体、材质近似和还在运动的物体都会产生差异。对照百分比不能替代播放与交付验收。
-- **恢复。** 双方改了同一字段且结果不同时，先查提示的节点与字段，在一端修正再重试。回传后又换了工程版本或改变待接收的 AE 属性时，重新生成回传副本。保存异常时不要覆盖旧工程，确认当前原稿与候选稿，撤销本次改动或从空工程点「打开验收版」。超时先核对宿主是否还在运行。旧版工程第一次升级会另存一份以复检文字对齐。
+- **恢复。** 双方改了同一字段且结果不同时，先查提示的节点与字段，在一端修正再重试。回传后又换了工程版本或改变待接收的 AE 属性时，重新生成回传副本。保存异常时不要覆盖旧工程，确认当前原稿与候选稿，撤销本次改动或从空工程点「打开当前版」。超时先核对宿主是否还在运行。旧版工程第一次升级会另存一份以复检文字对齐。
 - **版本和隐私。** 同目录同画板 ID 对应一段历史。保留整个项目目录、`work`、`核验`、本地素材和原始工程。只在可信的本机目录使用。对照页内嵌实际画面，生成的面板记录本机解释器及脚本路径。不要将项目目录或生成的面板上传到公开仓库。
 
 ## 快速验证
@@ -69,7 +81,7 @@ python -B scripts/pen_shortcut.py panel --out "$run/PenSync.jsx" --file "$doc" -
 3. 在 Pen 打开 `poster-0.pen`，保存。AE 菜单选择「文件 → 脚本 → 运行脚本文件」，打开刚生成的 `PenSync.jsx`。确认是「自由画板」，点「差异」，再点「同步到 AE」。单画板的 ID 可留空。多画板填顶层 Frame ID。等待面板显示完成。
 4. 在 AE 的「波形」文字层设置一段入场动画。从第 0 帧到第 24 帧，位置从 (0,80) 到 (0,0)，缩放从 95% 到 100%，不透明度从 0 到 100%。设自己喜欢的缓动，保存 AEP。
 5. 在 Pen 打开同目录下的 `poster-1.pen`。面板点文件夹选择它，先看差异再同步。标题移到右侧，变为「波形图谱」，字号从 80 到 96。核对文字仍可编辑，关键帧时刻、缓动曲线和入场距离不变。检查图片替换、橙色短线的归档与新建、层序及自己添加的 AE 图层。
-6. 点击「历史」可选择上一份已验收工程。Pen 文件保留原样。要从空工程回到当前验收稿，点「打开验收版」。需要在 Pen 侧操作时，在终端运行 `python -B scripts/pen_shortcut.py hotkey "$doc" --mode canvas`，前台保存指定文件后按 **Ctrl+Alt+F9**，结束时用 Ctrl+C。快捷键绑定启动时指定的文档。
+6. 点击「历史」可选择上一份已同步工程。Pen 文件保留原样。要从空工程回到当前工作稿，点「打开当前版」。需要在 Pen 侧操作时，在终端运行 `python -B scripts/pen_shortcut.py hotkey "$doc" --mode canvas`，前台保存指定文件后按 **Ctrl+Alt+F9**，结束时用 Ctrl+C。快捷键绑定启动时指定的文档。
 
 ## 复杂外观与局部图片
 
@@ -110,6 +122,8 @@ python -B scripts/pen_shortcut.py panel --file "$doc" --board Spectrum --mode ca
 生成的合成为 10 秒、30 fps、方形像素。首次建立后不更改用户的原有关键帧时间。脚本检查身份、位置、文字、动效属性及第 3 秒保存前后渲染的一致性。最后请对照 Pen 参考帧检查字形和叠层，并实际播放。可见组控制层负责组动画，隐藏的基准层负责排版。用独立新版本处理冲突。失败时检查当前工程与状态文件，避免保存覆盖上版。
 
 ## English
+
+**History and review.** In Free canvas, use 历史 to browse saved versions and 新建方案 to fork a saved design with its own assets and working project. Save your edits in the new Pen file, sync, then choose 查看差异. Check the two AE snapshots, layer changes and actual playback. 采用版本 pins the reviewed snapshot. 退回修改 records the reason and keeps the last confirmed version. Neither changes the active project. 切换版本 opens a working AEP without rewinding Pen. Keep all project files, including work and verification directories. Legacy records lack separate frozen AEPs. Only use the upgraded tool to write to upgraded histories.
 
 > **v0.7.0** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
 

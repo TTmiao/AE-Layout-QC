@@ -672,11 +672,22 @@
             if(locked)l.locked=true;
         }
     }
+    var previousProject=null, forkInput=null;
     function build() {
         var i, all;
         if(job.old){
             ensure(P.file && P.file.fsName===File(root+"/Pen_"+job.old.revision+".aep").fsName,
                    "Open the correct previous AEP");
+            if(rules.useSnapshot){
+                var source=File(root+"/work/"+job.old.revision+"/snapshot.aep");
+                forkInput=File(root+"/work/"+rev+"/fork.aep");
+                ensure(source.exists && !forkInput.exists && !P.dirty,"Check the snapshot and save edits");
+                ensure(source.copy(forkInput.fsName),"Cannot copy snapshot");
+                previousProject=P.file;
+                ensure(P.close(CloseOptions.DO_NOT_SAVE_CHANGES),"Cannot switch to snapshot");
+                app.open(forkInput);P=app.project;
+                ensure(P.file && P.file.fsName===forkInput.fsName && !P.dirty,"Cannot open snapshot");
+            }
             comp=findComp(job.evidence.board);folder=comp.parentFolder;
             all=job.old.nodes.concat(job.old.parked);
             for(i=0;i<all.length;i++)old[":"+all[i].id]=all[i];
@@ -727,6 +738,12 @@
         write(status,"DONE "+rev);
     }catch(e){
         if(began)app.endUndoGroup();
+        if(previousProject && !app.project.dirty){
+            P=app.project;
+            if(P.file && P.file.fsName===forkInput.fsName)P.close(CloseOptions.DO_NOT_SAVE_CHANGES);
+            if(!app.project.file && !app.project.numItems)app.open(previousProject);
+            P=app.project;
+        }
         var hint="";
         // No interactive work can intervene while this synchronous JSX is running.
         if(changed && P.dirty)hint=" Undo this import before continuing. Do not save over the previous AEP.";

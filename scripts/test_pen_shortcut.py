@@ -71,7 +71,7 @@ class PanelTests(unittest.TestCase):
                 with self.subTest(mode=mode, action=action):
                     payload = "\n".join((action, str(self.doc), "Frame_15", mode, "2.5",
                                           "", "", "", "", "")).encode("utf-16-be").hex()
-                    if mode != "canvas" and action in {"mapping", "pull", "compare"}:
+                    if action in ui.REVIEWS or (mode != "canvas" and action in {"mapping", "pull", "compare"}):
                         with self.assertRaises(ValueError):
                             ui.request(payload)
                         continue
@@ -80,6 +80,82 @@ class PanelTests(unittest.TestCase):
                     self.assertIn("--board=Frame_15", argv)
                     self.assertEqual(Path(argv[4]).name, "pen_canvas.py" if
                                      mode == "canvas" or action == "boards" else "pen_sync.py")
+
+    def test_canvas_versions_bridge(self):
+        guard = "e" * 64
+
+        def request(action, target="V03", token=guard, name="", title="", author="", note="", mode="canvas"):
+            values = [action, str(self.doc), "Frame_15", mode, "2.5", "", "", "", target, "",
+                      token, name, title, author, note]
+            return ui.request("\n".join(values).encode("utf-16-be").hex())
+
+        for action in ui.REVIEWS:
+            with self.subTest(action=action):
+                options = dict(fork=dict(name="新方案 & 50%"),
+                               annotate=dict(title="  改字号  ", author="人工 + AI"),
+                               reject=dict(note="第 2 屏缩进"), approve=dict(note="通过")).get(action, {})
+                argv = request(action, **options)
+                self.assertEqual(argv[5], action)
+                self.assertIn("--target=V03", argv)
+                self.assertIn("--guard=" + guard, argv)
+                self.assertEqual("--open-copy" in argv, action == "fork")
+                for name, value in options.items():
+                    self.assertIn("--" + name + "=" + value.strip(), argv)
+                for invalid in [dict(mode="manual"), dict(token=""), dict(token="g"*64), dict(target="../V03")]:
+                    with self.assertRaises(ValueError):
+                        request(action, **options, **invalid)
+        self.assertIn("--open-copy", request("rollback", token=""))
+        for action, options in [
+            ("sync", {}), ("fork", {}), ("fork", dict(name="x" * 33)), ("annotate", dict(author="AI")),
+            ("review", dict(title="x")), ("approve", dict(note="a\nb")), ("reject", dict(note=" ")),
+            ("reject", dict(note="x" * 301)), ("archive", dict(note="y"))
+        ]:
+            with self.subTest(action=action, options=options), self.assertRaises(ValueError):
+                request(action, **options)
+
+    @unittest.skipUnless(shutil.which("node"), "Node needed for ScriptUI review checks")
+    def test_panel_version_receipt_is_scoped_and_expires(self):
+        row = dict(revision="V03", previous="V01", branch="玻璃 方案", summary="新增 1，修改 2", title="中英 50%",
+                   note="需复检", author="AI", status="待审核", token="a"*64, accepted=True,
+                   thumbnail="test/核验/V03_thumb.png", tip=True, confirmed=False, canArchive=True)
+        status = ui.headers(dict(revision="V01", history=[row]), "status")
+        self.assertTrue(status[1].startswith("revision V03 V01 0 1 "))
+        report = "test/核验/V03_review-123456789abc.html"
+        headers = ui.headers(dict(revision="V03", guard=row["token"], report=report), "review")
+        design = ui.headers(dict(file="test/Pen-branch-V03-12345678.pen"), "fork")
+        source = (Path(ui.__file__).parent / "pen_panel.jsxinc").read_text("utf-8")
+        logic = (source[source.index("    function decode("):source.index("    function modal(")] +
+                 source[source.index("    var viewed=null;"):source.index("    function historyAction(")] +
+                 source[source.index("    function finish("):source.index("    function readResult(")])
+        js = "const data=" + json.dumps([status, headers, design]) + ";\n" + logic + r"""
+const assert = require('node:assert/strict');
+const doc={text:'test/source.pen'},board={text:'BoardA'};
+let pending={},wired=true,calls=[],opened=[],canOpen=true;
+const trim=s=>s.trim(), request=action=>calls.push(action), report=()=>{}, describe=()=>{};
+const Folder=path=>({fsName:path});
+const File=path=>({name:path.split('/').pop(),fsName:path,exists:true,parent:Folder(path.slice(0,path.lastIndexOf('/'))),
+  execute(){opened.push(path);return canOpen;}});
+let r=versionRow(data[0][1].split(" "));
+assert.equal(r.branch,"玻璃 方案");
+assert.equal(r.thumb,"test/核验/V03_thumb.png"); assert.equal(r.author,"AI");
+assert.equal(r.summary,"新增 1，修改 2"); assert.equal(r.canArchive,true);assert.equal(r.returned,true);
+assert.equal(reviewState(r).ready,false);
+canOpen=false;finish('review',data[1].join('\n'));assert.equal(reviewState(r).ready,false);
+canOpen=true;finish('review',data[1].join('\n'));assert.equal(reviewState(r).ready,true);
+assert.deepEqual(calls,["status"]);
+assert.equal(opened[0],"test/核验/V03_review-123456789abc.html");
+assert.throws(()=>evidenceFile('test/other/V03_thumb.png',/\.png$/));
+for(const patch of [{guard:'b'.repeat(64)},{tip:false},{archived:true},{id:'V02'},{status:'已退回'}])
+    assert.equal(reviewState({...r,...patch}).ready,false);
+board.text="BoardB";assert.equal(reviewState(r).ready,false);board.text="BoardA";
+doc.text="test/other.pen";assert.equal(reviewState(r).ready,false);doc.text="test/source.pen";
+finish('fork',data[2].join('\n'));
+assert.equal(doc.text,"test/Pen-branch-V03-12345678.pen");
+assert.equal(viewed,null);assert.equal(pending,null);assert.equal(wired,false);
+"""
+        result = subprocess.run([shutil.which("node"), "-"], input=js, encoding="utf-8",
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "Node needed for the ScriptUI timer simulation")
     def test_panel_drops_closed_and_unreadable_jobs(self):
