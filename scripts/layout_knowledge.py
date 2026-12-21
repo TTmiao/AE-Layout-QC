@@ -3,7 +3,7 @@ import argparse
 import hashlib
 import json
 import math
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import subprocess
 import sys
@@ -72,7 +72,21 @@ RANGE = re.compile(r"^("+CLOCK+r")\s+-->\s+("+CLOCK+r")(?:\s.*)?$")
 CASE_KEYS = {"id", "topic", "source", "start", "end", "when", "action", "exception", "check", "verified"}
 
 
+def local_path(path):
+    """Validate path syntax before touching the filesystem, including on non-Windows CI."""
+    win = PureWindowsPath(path)
+    parts = win.parts[1:] if win.anchor else win.parts
+    if (win.drive.startswith("\\") or (win.drive and not win.root)
+            or any(p.endswith((".", " ")) or re.search(r'[<>:"|?*\x00-\x1f]',p)
+                   or re.fullmatch(r"(?i:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)",
+                                   p.partition(".")[0].rstrip()) for p in parts)
+            or path.absolute() != path.resolve() or path.is_symlink()):
+        raise ValueError("Use a local path without links, reserved names or streams")
+    return path
+
+
 def read(path, cap=8_000_000):
+    local_path(path)
     if not path.is_file() or path.stat().st_size > cap:
         raise ValueError("Expect a small local file")
     return path.read_bytes()
@@ -234,9 +248,9 @@ def extract(source, limit=4, video=None, frames=None, topic=None, at=None):
     if video is not None or frames is not None:
         from io import BytesIO
         from PIL import Image
-        if (video is None or frames is None or not video.is_file() or
+        if (video is None or frames is None or not local_path(video).is_file() or
                 video.suffix.lower() not in (".mp4", ".mov", ".mkv", ".webm") or
-                frames.exists() or not frames.parent.is_dir() or frames.absolute() != frames.resolve()):
+                local_path(frames).exists() or not frames.parent.is_dir()):
             raise ValueError("Use a local video and a new directory for frames")
         def samples():
             for t in sorted({t for w in windows for t in w["samples"]}):
@@ -277,7 +291,7 @@ def case_data(file):
 
 def add_case(file, collection):
     obj = case_data(file)
-    if not collection.is_absolute() or collection.resolve() != collection:
+    if not local_path(collection).is_absolute():
         raise ValueError("Choose an absolute library folder without links")
     collection.mkdir(exist_ok=True)
     with (collection/(obj["id"]+".json")).open("x", encoding="utf8") as f:
@@ -291,7 +305,7 @@ def find(query, limit=3, collection=None):
     hits = ranked(score(query))[:limit]
     results = {k:dict(INDEX[k], cases=[]) for k in hits}
     if collection is not None:
-        if not collection.is_dir() or collection.resolve() != collection.absolute():
+        if not local_path(collection).is_dir():
             raise ValueError("Missing local collection")
         for path in sorted(collection.glob("*.json")):
             if path.resolve() != path.absolute():
@@ -324,7 +338,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, help="New JSON file, before the subcommand")
     args = parser.parse_args(argv)
     if args.out:
-        if args.out.exists() or args.out.absolute() != args.out.resolve() or args.out.is_symlink():
+        if local_path(args.out).exists():
             raise FileExistsError("Choose an unused, unlinked report path")
         if not args.out.parent.is_dir():
             raise ValueError("Missing report folder")

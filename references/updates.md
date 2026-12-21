@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v0.8.1 · 构图候选与中文断行 / Measured type and layout options
+
+用 `python -B scripts/layout_plan.py --example` 试排。输入角色、安全区和重点词后可导出对照页、JSON 与可编辑的 Pen 画板。保留指定换行，保护常见单位、型号和专名，提示相邻标点与层级冲突。实际字体、图层和最终效果仍需在 Pen 与 AE 复核。
+
+Run `python -B scripts/layout_plan.py --example`. Specify the reading focus, safe area and protected phrases to generate a comparison page, JSON and an editable Pen canvas. Manual line breaks are preserved. The planner flags punctuation and hierarchy risks. Verify final typography in both hosts.
+
+[操作说明 · Guide](layout-plan.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.8.0 · 本地设计知识库 / Offline design library
 
 用 `python -B scripts/layout_knowledge.py find "标点 换行"` 查询。内置 16 个设计主题，返回适用条件、处理建议、例外和复检方法。支持本地字幕筛选、定点回看、可选 FFmpeg 抽帧去重和私有案例索引。新资料先进入候选，复核后再入库。工具不自动下载、训练或上传素材。
