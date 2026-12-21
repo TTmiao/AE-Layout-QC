@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v0.8.2 · 背景分析与主体避让 / Background-aware placement
+
+排版候选支持 `protect` 保护区与多张 `--plate` 无字 PNG。按文字框计算对比度、边缘密度、明暗跨度与帧间变化，记录采样图的像素校验值。显著区域通过边界色差估计，默认只提示。可显式引用第一张底图，文字层保持独立。候选排序不能代替实际墨迹检验和完整回看。
+
+Supply protected rectangles and ordered text-free PNGs. The planner reports rectangular contrast, texture and temporal risks, frame identities and unverified regions. Color-based proposals are advisory by default. Link one adjacent background only with --place-plate. Check the actual glyphs and playback separately.
+
+[操作说明 · Guide](layout-plan.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.8.1 · 构图候选与中文断行 / Measured type and layout options
 
 用 `python -B scripts/layout_plan.py --example` 试排。输入角色、安全区和重点词后可导出对照页、JSON 与可编辑的 Pen 画板。保留指定换行，保护常见单位、型号和专名，提示相邻标点与层级冲突。实际字体、图层和最终效果仍需在 Pen 与 AE 复核。

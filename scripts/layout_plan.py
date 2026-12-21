@@ -220,7 +220,8 @@ def candidate(layout_result, safe, anchor, width):
     left,top,right,bottom = safe
     if h>bottom-top:
         return None
-    x = right-width if anchor=="right" else left
+    # Pin the actual text group to the right edge, keeping all lines left aligned.
+    x = right-max(row["w"] for row in rows) if anchor=="right" else left
     y = top if anchor=="top" else bottom-h if anchor=="bottom" else round((top+bottom-h)/2,3)
     placed = []
     for row in rows:
@@ -234,7 +235,7 @@ def candidate(layout_result, safe, anchor, width):
                 bounds=[x,y,max(r["box"][2] for r in placed),y+h])
 
 
-def plan(doc, measure=None):
+def plan(doc, measure=None, plates=()):
     board,size,safe,gap,items,focus,prefer = prepare(doc, measure or Fonts())
     family = doc.get("family","Microsoft YaHei")
     require(isinstance(family,str) and family.isprintable() and family.strip() and len(family)<=80
@@ -264,6 +265,9 @@ def plan(doc, measure=None):
                                 sum("orphan" in r["advice"] for r in option["items"])*3 +
                                 (0 if anchor==prefer else .8) + fraction*.2, 3)
         result["options"].append(option)
+    if plates or any(k in doc for k in ("protect", "avoidInferred", "minContrast")):
+        from layout_background import rank
+        rank(result, doc, plates, box)
     return finish(result)
 
 
@@ -271,6 +275,7 @@ def finish(result):
     result["options"].sort(key=lambda o:o["score"])
     result["status"] = "candidate" if result["options"] else "blocked"
     if result["options"]:
+        result["advice"].extend(result["options"][0].get("risk",{}).get("advice",[]))
         for x in result["options"][0]["items"]:
             result["advice"].extend(x["advice"])
     result["advice"] = list(dict.fromkeys(result["advice"]))
@@ -283,6 +288,9 @@ def pen(result, choice=0):
     o = result["options"][choice]
     w,h = result["size"]
     nodes = []
+    if result.get("plate"):
+        nodes.append(dict(id="LayoutPlate",type="rectangle",name="Background",x=0,y=0,
+                          width=w,height=h,fill=dict(type="image",url=result["plate"],mode="cover")))
     for row in o["items"]:
         x,y = row["box"][:2]
         nodes.append(dict(id=row["id"], type="text", name=row["role"]+" / "+row["id"],
@@ -310,6 +318,8 @@ def preview(result):
     for i,o in enumerate(result["options"]):
         out.append(f'<figure><svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg">')
         out.append(f'<rect width="{w}" height="{h}" fill="{result["background"]}"/>')
+        if result.get("plate"):
+            out.append(f'<image href="{escape(result["plate"],quote=True)}" width="{w}" height="{h}"/>')
         for x,y,r,b in result.get("protect", []):
             out.append(f'<rect x="{x}" y="{y}" width="{r-x}" height="{b-y}" fill="#959EA5" fill-opacity=".28"/>')
         for row in o["items"]:
@@ -319,7 +329,13 @@ def preview(result):
                 out.append(f'<text x="{x}" y="{base}" xml:space="preserve" font-size="{row["size"]}" '
                            f'font-family="{escape(result["family"],quote=True)}" font-weight="{row["weight"]}" '
                            f'fill="{row["color"]}">{escape(t)}</text>')
-        out.append(f'</svg><figcaption>0{i+1}　{labels[o["anchor"]]} · {o["width"]} px</figcaption></figure>')
+        note = ""
+        if "risk" in o:
+            sample = o["risk"]["worst"]
+            share = "&lt;0.1%" if 0<sample["below"]<.001 else f'{sample["below"]:.1%}'
+            note = (f' · 底图 {sample["plate"]} / {escape(sample["id"])}'
+                    f' · 对比不足 {share} · 边缘 {sample["edges"]:.1%}')
+        out.append(f'</svg><figcaption>0{i+1}　{labels[o["anchor"]]} · {o["width"]} px{note}</figcaption></figure>')
     out.append('</main><p>浏览器示意，按实机字形与最终背景复核。灰色区域表示主体保护区。</p></html>')
     return "".join(out)
 
@@ -345,6 +361,8 @@ def main(argv=None):
     a.add_argument("--preview", type=Path)
     a.add_argument("--pen", type=Path)
     a.add_argument("--choice", type=int, default=1)
+    a.add_argument("--plate", type=Path, action="append", default=[], help="Ordered text-free sRGB PNG")
+    a.add_argument("--place-plate", action="store_true", help="Link the first PNG in adjacent outputs")
     args = a.parse_args(argv)
     data = example() if args.example else json.loads(read(args.brief).decode("utf-8-sig"))
     require(isinstance(data,dict), "Expected a composition brief")
@@ -352,7 +370,10 @@ def main(argv=None):
             "Provide a matching family, regular and bold together")
     require(args.bold or data.get("family","Microsoft YaHei")=="Microsoft YaHei",
             "Provide local font files for a custom family")
-    result = plan(data, Fonts(args.regular,args.bold))
+    result = plan(data, Fonts(args.regular,args.bold), args.plate)
+    if args.place_plate:
+        from layout_background import attach
+        attach(result, args.plate[0] if args.plate else None, args.pen, args.preview)
     outputs = {}
     raw = json.dumps(result,ensure_ascii=False,indent=2)
     if args.out:

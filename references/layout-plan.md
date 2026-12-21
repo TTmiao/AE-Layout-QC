@@ -45,6 +45,21 @@ python -B scripts/layout_plan.py --brief brief.json --out plan.json --preview pr
 - `prefer` 的 left、right、top、bottom 描述文字区。先少换行，再考虑孤字、偏好和用宽。左右两栏各试安全区宽度的 52%，上下位置各试 82%。右侧也是左对齐文字块。规则是启发式，不代表观众真实的眼动。
 - 返回码 0 有候选，1 全部放不下，2 输入或文件异常。JSON 的 options 含每行实测宽度、字阶和位置框。Pillow 的字体度量不等于 Pen 和 AE 的最终像素。确认版必须另验实际图层、字体替换、视觉主次及运动过程。
 
+## 背景和主体保护
+
+输入文件里可加 `"protect": [[1040,80,1800,990]]`、`"minContrast": 4.5`。坐标是画布像素，保护区可包含多个时刻的主体外框、拼缝和必须留白的位置。与任一文字框相交的候选会被排除。边缘相接仍允许。先按动效最大范围扩充保护区。4.5 是演示用对比阈值，交付按项目约定。
+
+```powershell
+python -B scripts/layout_plan.py --brief brief.json --plate dark.png --plate light.png --out risks.json --preview compare.html --place-plate --pen scene.pen
+```
+
+1. 按时间顺序给 1 至 24 张同画幅、同调色的 sRGB 8 位不透明无字 PNG。保留本来会显示的材质、底板和遮挡。第一张用作可选参考画面。仅获授权加入底图时使用 `--place-plate`，此时输出的 Pen 和 HTML 都必须与第一张图同目录，且引用同名文件，移动时请一起带走。其他帧只参与分析。省略开关时，输出不会引用图片。
+2. `proposals` 通过边界颜色和连通区域估算醒目区域，可能把灯光、墙面识别成主体。先看框再填写 `protect`。只有显式设置 `"avoidInferred": true` 才避开推测区域，若所有位置被挡则换版或核对框选。空结果不表示画面没有主体。
+3. `risk.worst` 定位风险最高的底图片号（从 1 开始）和文字 ID。按矩形统计对比度第 5 百分位、低于阈值的面积占比、亮度边缘密度、明暗跨度和相邻样帧变化。按风险重新排序，数值是候选比较提示。时序变化按相邻样片亮度差计算，不能推导运动速度或连续闪烁。无合适背景就先改位置，再试[局部底板和玻璃](glass.md)。
+4. 文字框不是实际墨迹。选版后用[墨迹对比度抽测](contrast.md)和[动态检查](motion.md)复核，另看真实播放。预览只显示第一张底图，最差时刻请依据报告打开对应原帧。
+
 ## English
 
 Run the example above from the Skill directory with fresh output names. Pass a UTF-8 brief and choose a one-based option with `--choice`. The board is an editable free canvas. Use stable IDs when syncing revisions. The first reading target is explicit, while other text blocks retain their input order. The planner measures full strings, preserves explicit line breaks and protects listed phrases, typical model numbers and units. Supply custom family names with matching regular and bold font files. A blocked plan does not emit a Pen file. Verify fonts and actual glyph bounds after sync.
+
+Supply `protect` rectangles in left, top, right, bottom pixels. Repeat `--plate` with aligned, opaque, text-free sRGB PNGs in chronological order. The planner ranks placements by contrast, texture, luminance spread and changes between samples. Suggested subject boxes are color-based estimates. They are only enforced with `avoidInferred: true`. Only `--place-plate` links the first plate into adjacent preview and Pen files. The rectangular risk estimate is no substitute for actual glyph inspection or playback.

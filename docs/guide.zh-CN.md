@@ -281,7 +281,7 @@ python -B -X utf8 "$s\run_qc.py" $inputFile --png-dir $run --out "$run\report.js
 
 ## Pen Desktop
 
-**v0.8.1 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
+**v0.8.2 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
 
 ### 手动安装常驻面板
 

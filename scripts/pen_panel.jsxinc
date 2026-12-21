@@ -2,7 +2,7 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="0.8.1", working=false, pending=null, lastPen="", wired=false;
+    var version="0.8.2", working=false, pending=null, lastPen="", wired=false;
     var ink=rgb(232,232,232), sub=rgb(164,164,164), muted=rgb(146,146,146);
     var dark=rgb(17,17,17), surface=rgb(28,29,31), raised=rgb(42,42,43), line=rgb(56,56,57);
     var brand=rgb(255,135,67), active=rgb(255,156,99), warning=brand, dim=rgb(106,106,106);
