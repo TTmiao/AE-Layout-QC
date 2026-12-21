@@ -111,6 +111,7 @@ var QCSequence=(function(){
         try{
             if(preview){
                 target=comp.duplicate();target.name=comp.name+" · 编排预览";target.comment="AEQC.SequencePreview";
+                if(typeof QCLinks!=="undefined")QCLinks.rebind(comp,target);
             }
             for(i=0;i<p.items.length;i++)entries.push(target.layer(p.items[i].row.index));
             for(i=0;i<p.items.length;i++){

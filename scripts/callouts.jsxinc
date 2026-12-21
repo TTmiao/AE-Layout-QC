@@ -1,0 +1,420 @@
+// Native, editable callouts. Layer Controls hold references when the stack changes.
+var QCLinks=(function(){
+    var prefix="AEQC.Callout|",owner="AEQC | Target",tagRef="AEQC | Label";
+    var point="AEQC | Pin %",progress="AEQC | Trace",focus="AEQC | Focus";
+    function check(ok,msg){if(!ok)throw Error(msg);}
+    function valid(n,min,max){return typeof n==="number"&&isFinite(n)&&n>=min&&n<=max;}
+    function number(n){return (n<10?"0":"")+n;}
+    function content(s){
+        check(typeof s==="string"&&s.length<=60&&/\S/.test(s)&&!/[\x00-\x1F\u2028\u2029]/.test(s),
+              "每条标注请填 1–60 个字符，使用单行。");
+        return s.replace(/^\s+|\s+$/g,"");
+    }
+    function rect(x,y,w,h){return [x-w/2,y-h/2,x+w/2,y+h/2];}
+    function expand(b,d){return [b[0]-d,b[1]-d,b[2]+d,b[3]+d];}
+    function inside(p,r){return p[0]>=r[0]&&p[0]<=r[2]&&p[1]>=r[1]&&p[1]<=r[3];}
+    function touch(a,b){return !(a[2]<b[0]||a[0]>b[2]||a[3]<b[1]||a[1]>b[3]);}
+    function direction(a,b,c){
+        var v=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        if(Math.abs(v)<.0001)return 0;return v>0?1:-1;
+    }
+    function between(a,b,c){
+        return c[0]>=Math.min(a[0],b[0])-.0001&&c[0]<=Math.max(a[0],b[0])+.0001&&
+               c[1]>=Math.min(a[1],b[1])-.0001&&c[1]<=Math.max(a[1],b[1])+.0001;
+    }
+    function cross(a,b,c,d){
+        var x=direction(a,b,c),y=direction(a,b,d),z=direction(c,d,a),w=direction(c,d,b);
+        return (x*y<0&&z*w<0)||(!x&&between(a,b,c))||(!y&&between(a,b,d))||(!z&&between(c,d,a))||(!w&&between(c,d,b));
+    }
+    function intersects(line,r){
+        for(var i=1;i<line.length;i++){
+            var a=line[i-1],b=line[i];
+            if(Math.max(a[0],b[0])<r[0]||Math.min(a[0],b[0])>r[2]||
+               Math.max(a[1],b[1])<r[1]||Math.min(a[1],b[1])>r[3])continue;
+            if(inside(a,r)||inside(b,r))return true;
+            var t=[r[0],r[1]],u=[r[2],r[1]],v=[r[2],r[3]],w=[r[0],r[3]];
+            if(cross(a,b,t,u)||cross(a,b,u,v)||cross(a,b,v,w)||cross(a,b,w,t))return true;
+        }
+        return false;
+    }
+    function route(pin,center,w,h){
+        var s=center[0]<pin[0]?-1:1,ex=center[0]-s*w/2,y=center[1];
+        var j=ex-s*Math.min(36,Math.abs(ex-pin[0])*.45);
+        return {box:rect(center[0],y,w,h),path:[pin,[j,y],[ex,y]]};
+    }
+    function clash(a,b,pad){
+        var f=expand(a.box,pad),g=expand(b.box,pad);
+        if(touch(f,b.box)||intersects(a.path,g)||intersects(b.path,f))return true;
+        for(var i=1;i<a.path.length;i++)for(var j=1;j<b.path.length;j++)
+            if(cross(a.path[i-1],a.path[i],b.path[j-1],b.path[j]))return true;
+        return false;
+    }
+    function problem(a,frame,safe,pad){
+        var r=a.box,tip=a.path[0];
+        if(r[0]<safe[0]||r[1]<safe[1]||r[2]>safe[2]||r[3]>safe[3]||!inside(tip,safe))return "edge";
+        for(var i=0;i<frame.boxes.length;i++){
+            var b=frame.boxes[i],z=expand(b.box,pad);
+            if(touch(r,z))return "label";
+            // Near a neighbor, the pin can already be inside its margin. The actual
+            // obstacle is still binding and a line pointing away need not be rejected.
+            if(b.text&&intersects(a.path,z))return "leader";
+            if(!b.text&&!inside(tip,b.box)&&intersects(a.path,inside(tip,z)?b.box:z))return "leader";
+        }
+        for(var j=0;j<frame.used.length;j++)if(clash(a,frame.used[j],pad))return "cross";
+        return "";
+    }
+    function place(items,frames,w,h,margin){
+        check(items.length>=1&&items.length<=16&&frames.length>0,"每次选择 1–16 个目标。");
+        var safe=[margin,margin,w-margin,h-margin],scale=Math.min(w,h)/1080;
+        var pad=Math.max(4,scale*10),results=[],budget=6000;
+        function trial(index){
+            if(index===items.length)return true;
+            var x=items[index],preferred=x.side==="left"?-1:1;
+            if(x.side==="auto"&&x.pins[0][0]>w/2)preferred=-1;
+            var step=Math.max(x.h*1.28,78*scale);
+            var ys=[-1,1,0,-2,2,-3,3,-4,4,5,-5],gaps=[108,185,292,410];
+            var variants=x.variants||[{pin:x.pin,pins:x.pins}];
+            for(var m=0;m<variants.length;m++)for(var d=0;d<gaps.length;d++)
+            for(var v=0;v<ys.length;v++)for(var side=0;side<2;side++){
+                if(side&&x.side!=="auto")continue;
+                if(--budget<0)return false;
+                var dx=(side?-preferred:preferred)*(x.w/2+Math.max(42,gaps[d]*scale)),dy=ys[v]*step;
+                var routes=[],i;
+                for(i=0;i<frames.length;i++){
+                    if(frames[i].time>x.until+.00001){routes.push(null);continue;}
+                    var pin=variants[m].pins[i],a=route(pin,[pin[0]+dx,pin[1]+dy],x.w,x.h);
+                    if(problem(a,frames[i],safe,pad))break;
+                    routes.push(a);
+                }
+                if(routes.length!==frames.length)continue;
+                for(i=0;i<frames.length;i++)if(routes[i])frames[i].used.push(routes[i]);
+                results.push([dx,dy]);
+                var ok=trial(index+1);
+                for(i=0;i<frames.length;i++)if(routes[i])frames[i].used.pop();
+                if(ok){x.pin=variants[m].pin;return true;}
+                results.pop();
+            }
+            return false;
+        }
+        check(trial(0),"采样时刻没有找到安全位置。请换锚点、方向、字号或减少本组选层。");
+        return results;
+    }
+    function visual(l){return l instanceof ShapeLayer||l instanceof TextLayer||l instanceof AVLayer;}
+    function supported(l){
+        for(var p=l;p;p=p.parent)if(p.threeDLayer||(p instanceof TextLayer&&p.threeDPerChar))return false;
+        return true;
+    }
+    function corners(l,t){
+        var b=l.sourceRectAtTime(t,false),x=b.left,y=b.top,u=x+b.width,v=y+b.height;
+        var pts=[[x,y],[u,y],[u,v],[x,v]],r=[Infinity,Infinity,-Infinity,-Infinity];
+        for(var i=0;i<pts.length;i++){
+            var q=l.sourcePointToComp(pts[i]);
+            for(var j=0;j<=1;j++){r[j]=Math.min(r[j],q[j]);r[j+2]=Math.max(r[j+2],q[j]);}
+        }
+        return r;
+    }
+    function pinAt(l,p,t){
+        var r=l.sourceRectAtTime(t,false);
+        return l.sourcePointToComp([r.left+r.width*p[0]/100,r.top+r.height*p[1]/100]);
+    }
+    function control(l,title,match){
+        var f=l.property("ADBE Effect Parade"),found=null;
+        for(var i=1;i<=f.numProperties;i++)if(f(i).name===title){
+            check(!found&&f(i).matchName===match&&f(i).enabled!==false,"检查同名或已关闭的标注控制器。");
+            found=f(i);
+        }
+        check(found,"缺少标注控制器 "+title);return found.property(1);
+    }
+    function link(l,k){
+        var p=control(l,k,"ADBE Layer Control");
+        check(!p.expression&&!p.numKeys&&p.value>0,"标注目标已断开。");return l.containingComp.layer(p.value);
+    }
+    function timing(l){
+        var p=control(l,progress,"ADBE Slider Control");
+        check(p.numKeys===2&&!p.expression&&p.keyValue(1)===0&&p.keyValue(2)===100,"请保留两枚标注进度键。");
+        return p;
+    }
+    function read(c){
+        var seen={},out=[],i,k;
+        for(i=1;i<=c.numLayers;i++){
+            var l=c.layer(i);
+            if(l.comment.indexOf(prefix)!==0)continue;
+            var a=l.comment.split("|");
+            check(a.length===4&&/^(label|leader)$/.test(a[1])&&/^[1-9]\d{0,2}$/.test(a[2]),"标注绑定记录无效。");
+            k=":"+a[2];var entry=seen[k];
+            if(!entry){entry=seen[k]={number:Number(a[2]),id:Number(a[3])};out.push(entry);}
+            check(entry.id===Number(a[3])&&!entry[a[1]],"标注编号重复或目标不匹配。");
+            entry[a[1]]=l;
+        }
+        for(i=0;i<out.length;i++){
+            var x=out[i],tag=x.label,line=x.leader;
+            check(tag instanceof TextLayer&&line instanceof ShapeLayer&&tag.index+1===line.index&&
+                  !tag.parent&&!line.parent&&!tag.threeDLayer&&!line.threeDLayer,"请保留成对相邻的标注和引线。");
+            x.target=link(tag,owner);
+            check(x.target.id===x.id&&link(line,tagRef).id===tag.id&&supported(x.target),"标注与产品的链接不符。");
+            var src=tag.text.sourceText;
+            check(!src.numKeys&&!src.expression&&src.value.text.indexOf(number(x.number)+"  ")===0,"请核对文字编号与标注编号。");
+            content(src.value.text.slice(number(x.number).length+2));
+            check(tag.enabled===line.enabled,"标注与引线的可见性不一致。");
+            var p=timing(tag);
+            x.start=p.keyTime(1);x.end=p.keyTime(2);
+            x.pinControl=control(tag,point,"ADBE Point Control");
+            x.pin=pinValue(x,x.start);
+            control(tag,focus,"ADBE Slider Control");
+            var g=line.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group");
+            x.path=g.property(1).property("ADBE Vector Shape");
+            var props=[x.path,tag.transform.position,tag.transform.anchorPoint,tag.transform.opacity,line.transform.opacity];
+            for(var j=0;j<props.length;j++)check(props[j].expressionEnabled&&!props[j].expressionError,"标注表达式失效。");
+        }
+        out.sort(function(a,b){return a.number-b.number;});
+        return out;
+    }
+    function pinValue(pair,t){
+        var q=pair.pinControl.valueAtTime(t,false);
+        check(!pair.pinControl.expressionError&&q.length>=2&&valid(q[0],0,100)&&valid(q[1],0,100),
+              "请检查标注 "+number(pair.number)+" 的锚点位置。");
+        return q;
+    }
+    function visible(l,t){return l.enabled&&l.inPoint<=t+.00001&&l.outPoint>t+.00001&&!l.guideLayer;}
+    function target(c,l){
+        check(l&&l.containingComp.id===c.id&&visual(l),"请选择可见的二维产品图层。");
+        if(l.nullLayer&&/^PenArt\|[^|]+\|node$/.test(l.comment)){
+            var skin=l.comment.replace(/\|node$/,"|skin");
+            for(var i=1;i<=c.numLayers;i++){
+                var child=c.layer(i);
+                if(child.comment===skin&&child.parent&&child.parent.id===l.id){l=child;break;}
+            }
+        }
+        check(visual(l)&&!l.nullLayer&&!l.adjustmentLayer&&!l.guideLayer&&!l.isTrackMatte&&
+              !l.locked&&l.enabled&&supported(l)&&l.comment.indexOf("AEQC.")!==0,
+              "请选已启用、未锁定的二维实体层。组请选具体部件。");
+        return l;
+    }
+    function inspect(c,rows,o){
+        check(c instanceof CompItem&&rows.length>0&&rows.length<=16,"选择同一合成内 1–16 个部件。");
+        check(valid(o.size,12,180)&&valid(o.frames,3,600)&&Math.floor(o.frames)===o.frames&&
+              valid(o.gap,0,60)&&Math.floor(o.gap)===o.gap&&valid(o.start,0,c.duration),
+              "请核对字号 12–180、入场 3–600 帧和间隔 0–60 帧。");
+        var pairs=read(c),next=pairs.length?pairs[pairs.length-1].number+1:1,used={},data=[];
+        check(next+rows.length-1<=999,"编号最多为 999。");
+        for(var j=1;j<=c.numLayers;j++)check(!c.layer(j).solo,"请先关闭独显。");
+        var dt=c.frameDuration,start=Math.round(o.start/dt)*dt,end=start+(o.frames+o.gap*(rows.length-1))*dt;
+        var stop=c.duration-dt;
+        for(var i=0;i<rows.length;i++){
+            var r=rows[i],l=target(c,r.layer),s=content(r.text);
+            check(!used[":"+l.id],"请勿重复选择同一部件。");used[":"+l.id]=true;
+            check(r.pin&&valid(r.pin[0],0,100)&&valid(r.pin[1],0,100)&&/^(left|right|auto)$/.test(r.side),
+                  "请填写 0–100 的横向和纵向锚点百分比。");
+            check(l.inPoint<=start+.00001&&l.outPoint-dt>=end-.00001,"标注入场必须位于目标可见时间内。");
+            stop=Math.min(stop,l.outPoint-dt);
+            var b=l.sourceRectAtTime(start,false);
+            check(b.width>0&&b.height>0,"部件没有可见边界。");
+            var pins=[],variants=[{pin:r.pin,pins:pins}];
+            if(r.autoPin){
+                var edges=[[0,50],[100,50],[50,0],[50,100]];
+                for(var z=0;z<edges.length;z++)variants.push({pin:edges[z],pins:[]});
+            }
+            var until=(Math.ceil(Math.min(c.duration,l.outPoint)/dt-.00001)-1)*dt;
+            data.push({layer:l,index:l.index,number:next+i,text:s,pin:r.pin,side:r.side,variants:variants,until:until,
+                       start:start+i*o.gap*dt,end:start+(o.frames+i*o.gap)*dt,pins:pins});
+        }
+        check(stop>=end-.00001,"合成剩余时间不足。");
+        return {items:data,pairs:pairs,start:start,end:end,stop:stop,size:o.size};
+    }
+    function geometry(pair,t){
+        var label=pair.label,box=label.sourceRectAtTime(t,false),center=label.transform.position.valueAtTime(t,false);
+        var pos=pinAt(pair.target,pinValue(pair,t),t);
+        return route(pos,center,box.width+32,box.height+20);
+    }
+    function obstacles(c,t,pairs,targets){
+        var frame={boxes:[],used:[],time:t};
+        for(var i=1;i<=c.numLayers;i++){
+            var l=c.layer(i);
+            if(!visual(l)||l.adjustmentLayer||l.nullLayer||l.isTrackMatte||
+               !visible(l,t)||l.comment.indexOf("AEQC.")===0||!supported(l))continue;
+            var r=corners(l,t);
+            var area=(r[2]-r[0])*(r[3]-r[1]);
+            if(area<1||(area>c.width*c.height*.65&&!(l instanceof TextLayer)))continue;
+            frame.boxes.push({box:r,text:l instanceof TextLayer&&!(targets&&targets[":"+l.id]),id:l.id});
+        }
+        for(i=0;i<pairs.length;i++){
+            var pair=pairs[i];
+            if(visible(pair.label,t)&&visible(pair.target,t))frame.used.push(geometry(pair,t));
+        }
+        return frame;
+    }
+    function sample(c,p){
+        var prev=c.time,frames=[],targets={},times=[p.start,p.end],dt=c.frameDuration,seen={};
+        for(var i=0;i<p.items.length;i++){
+            var elem=p.items[i];targets[":"+elem.layer.id]=true;
+            times.push((p.end+elem.until)/2);times.push(elem.until);
+        }
+        try{
+            for(var j=0;j<times.length;j++){
+                var t=Math.floor(times[j]/dt+.00001)*dt;
+                if(seen[":"+t])continue;
+                seen[":"+t]=true;
+                c.time=t;
+                for(i=0;i<p.items.length;i++){
+                    var item=p.items[i];
+                    for(var n=0;n<item.variants.length;n++){
+                        var samplePoint=item.variants[n];
+                        samplePoint.pins.push(t>item.until+.00001?null:pinAt(item.layer,samplePoint.pin,t));
+                    }
+                }
+                frames.push(obstacles(c,t,p.pairs,targets));
+            }
+        }finally{c.time=prev;}
+        return frames;
+    }
+    function fx(l,match,title,value){
+        var e=l.property("ADBE Effect Parade").addProperty("ADBE "+match+" Control");e.name=title;
+        if(value!==null)e.property(1).setValue(value);return e.property(1);
+    }
+    function exp(prop,expr){
+        prop.expression=expr;
+        check(prop.expressionEnabled&&!prop.expressionError,"标注表达式失效 "+prop.matchName+" "+prop.expressionError);
+    }
+    var locate="var r=obj.sourceRectAtTime(time,false);var pin=obj.toComp([r.left+r.width*uv[0]/100,r.top+r.height*uv[1]/100]);\n";
+    var mark="var obj=effect('"+owner+"')(1);var uv=effect('"+point+"')(1);\n";
+    var joined="var tag=effect('"+tagRef+"')(1);var obj=tag.effect('"+owner+"')(1);"+
+        "var m=clamp(tag.effect('"+progress+"')(1).value/100,0,1);"+
+        "var f=clamp(tag.effect('"+focus+"')(1).value/100,0,1);\n";
+    var anchor=joined+"var uv=tag.effect('"+point+"')(1);\n"+locate;
+    var bounds="var b=tag.sourceRectAtTime(time,false);var center=tag.toComp([b.left+b.width/2,b.top+b.height/2]);\n";
+    function newLabel(c,item,size,made){
+        var s=number(item.number)+"  "+item.text,l=c.layers.addText(s);made.push(l);
+        l.name="AEQC · "+s;l.comment=prefix+"label|"+item.number+"|"+item.layer.id;
+        var src=l.text.sourceText,d=src.value;
+        d.fontSize=size;d.tracking=0;d.justification=ParagraphJustification.LEFT_JUSTIFY;
+        d.applyFill=true;d.fillColor=[.965,.98,1];d.applyStroke=false;d.fauxItalic=false;d.fauxBold=false;
+        src.setValue(d);
+        var r=l.sourceRectAtTime(item.start,false);
+        check(r.width>0&&r.height>0,"请检查标注字体。");item.w=r.width+32;item.h=r.height+20;
+        l.inPoint=item.start;l.outPoint=Math.min(c.duration,item.layer.outPoint);
+        fx(l,"Layer",owner,item.layer.index);fx(l,"Point",point,item.pin);fx(l,"Slider",focus,0);
+        var p=fx(l,"Slider",progress,null);
+        p.setValueAtTime(item.start,0);p.setValueAtTime(item.end,100);
+        for(var i=1;i<=2;i++)p.setInterpolationTypeAtKey(i,KeyframeInterpolationType.LINEAR,KeyframeInterpolationType.LINEAR);
+        exp(l.transform.anchorPoint,"var b=sourceRectAtTime(time,false);[b.left+b.width/2,b.top+b.height/2];");
+        exp(l.transform.opacity,mark+"var m=clamp(effect('"+progress+"')(1).value/100,0,1);"+
+            "obj.active?obj.transform.opacity*ease(m,.46,.98,0,1):0;");
+        item.label=l;return l;
+    }
+    function vectors(root,title){
+        var g=root.addProperty("ADBE Vector Group");g.name=title;return g.property("ADBE Vectors Group");
+    }
+    function stroke(g,w,color){
+        var s=g.addProperty("ADBE Vector Graphic - Stroke");
+        s.property("ADBE Vector Stroke Color").setValue(color);
+        s.property("ADBE Vector Stroke Width").setValue(w);
+        return s;
+    }
+    function paint(g,color){
+        var p=g.addProperty("ADBE Vector Graphic - Fill");p.property("ADBE Vector Fill Color").setValue(color);return p;
+    }
+    function draw(c,item,offset,made){
+        var l=item.label,n=item.number,s=c.layers.addShape();made.push(s);
+        control(l,point,"ADBE Point Control").setValue(item.pin);
+        l.transform.position.setValue(offset);
+        exp(l.transform.position,mark+locate+"[pin[0]+value[0],pin[1]+value[1]];");
+        s.name="AEQC · "+number(n)+"  引线";s.comment=prefix+"leader|"+n+"|"+item.layer.id;
+        s.transform.anchorPoint.setValue([0,0]);s.transform.position.setValue([0,0]);
+        s.inPoint=l.inPoint;s.outPoint=l.outPoint;s.moveAfter(l);
+        fx(s,"Layer",tagRef,l.index);
+        exp(s.transform.opacity,joined+"obj.active&&tag.active?obj.transform.opacity*ease(m,0,.14,0,1):0;");
+        var root=s.property("ADBE Root Vectors Group"),g=vectors(root,"Leader");
+        var shape=g.addProperty("ADBE Vector Shape - Group");
+        exp(shape.property("ADBE Vector Shape"),anchor+bounds+
+            "var side=center[0]<pin[0]?-1:1;var x=center[0]-side*(b.width/2+16);"+
+            "var k=x-side*Math.min(36,Math.abs(x-pin[0])*.45);"+
+            "createPath([[pin[0],pin[1]],[k,center[1]],[x,center[1]]],[],[],false);");
+        var orange=[1,.55,.25,1],teal=[.53,.91,.98,1],w=Math.max(1.4,c.height/540);
+        var line=stroke(g,w,teal);
+        exp(line.property("ADBE Vector Stroke Color"),joined+"linear(f,0,1,[.53,.91,.98,1],[1,.55,.25,1]);");
+        var trim=g.addProperty("ADBE Vector Filter - Trim");
+        exp(trim.property("ADBE Vector Trim End"),joined+"ease(m,.04,.74,0,100);");
+        g=vectors(root,"Caption");var back=g.addProperty("ADBE Vector Shape - Rect");
+        exp(back.property("ADBE Vector Rect Size"),joined+bounds+"[b.width+32,b.height+20];");
+        exp(back.property("ADBE Vector Rect Position"),joined+bounds+"[center[0],center[1]];");
+        back.property("ADBE Vector Rect Roundness").setValue(8);
+        var surface=paint(g,[.044,.106,.16,1]);
+        exp(surface.property("ADBE Vector Fill Color"),joined+"linear(f,0,1,[.044,.106,.16,1],[.37,.14,.03,1]);");
+        stroke(g,w*.67,teal);
+        g=root.property(2);exp(g.property("ADBE Vector Transform Group").property("ADBE Vector Group Opacity"),
+            joined+"ease(m,.4,.9,0,100);");
+        g=vectors(root,"Tip");var dot=g.addProperty("ADBE Vector Shape - Ellipse");
+        exp(dot.property("ADBE Vector Ellipse Position"),anchor+"[pin[0],pin[1]];");
+        dot.property("ADBE Vector Ellipse Size").setValue([w*5,w*5]);paint(g,orange);
+        g=vectors(root,"Focus");var ring=g.addProperty("ADBE Vector Shape - Ellipse");
+        exp(ring.property("ADBE Vector Ellipse Position"),anchor+"[pin[0],pin[1]];");
+        exp(ring.property("ADBE Vector Ellipse Size"),joined+
+            "var rad="+w+"*(12+9*f+8*Math.sin(m*Math.PI));[rad,rad];");
+        stroke(g,w,orange);
+        item.leader=s;
+    }
+    function rebind(c,dest){
+        check(c.id!==dest.id&&c.numLayers===dest.numLayers,"请仅重连刚生成的合成副本。");
+        var pairs=read(c),i;
+        for(i=0;i<pairs.length;i++){
+            var pair=pairs[i],n=pair.number,id=dest.layer(pair.target.index).id;
+            dest.layer(pair.label.index).comment=prefix+"label|"+n+"|"+id;
+            dest.layer(pair.leader.index).comment=prefix+"leader|"+n+"|"+id;
+        }
+        for(i=1;i<=c.numLayers;i++){
+            var l=c.layer(i);
+            if(!/^AEQC\.Intro\|/.test(l.comment))continue;
+            check(l.parent&&l.parent instanceof TextLayer,"请核对文字动效的色块归属。");
+            var intro=QCText.read(l.parent),copy=dest.layer(i);
+            check(intro&&intro.helper&&intro.helper.id===l.id&&copy.parent&&copy.parent.id===dest.layer(l.parent.index).id,
+                  "无法确认文字动效所属图层。");
+            copy.comment="AEQC.Intro|"+intro.kind+"|"+copy.parent.id;
+        }
+        read(dest);
+    }
+    function run(c,rows,o,preview){
+        var p=inspect(c,rows,o),frames=sample(c,p),made=[],dest=c,targets=[],i;
+        try{
+            if(preview){
+                dest=c.duplicate();dest.name=c.name+" · 标注预览";dest.comment="AEQC.CalloutPreview";
+                rebind(c,dest);
+            }
+            for(i=0;i<p.items.length;i++)targets.push(dest.layer(p.items[i].index));
+            for(i=0;i<p.items.length;i++){
+                p.items[i].layer=targets[i];newLabel(dest,p.items[i],o.size,made);
+            }
+            var offsets=place(p.items,frames,c.width,c.height,Math.round(Math.min(c.width,c.height)*.04));
+            for(i=0;i<p.items.length;i++)draw(dest,p.items[i],offsets[i],made);
+            check(read(dest).length===p.pairs.length+rows.length,"标注未全部生成。");
+            if(preview){dest.openInViewer();dest.time=p.start;}
+            return dest;
+        }catch(e){
+            if(dest!==c)dest.remove();
+            else for(i=made.length-1;i>=0;i--)made[i].remove();
+            throw e;
+        }
+    }
+    function highlight(c,layers,on){
+        var all=read(c),hits=[],i,j;
+        for(i=0;i<all.length;i++){
+            var a=all[i];
+            for(j=0;j<layers.length;j++){
+                var l=layers[j];
+                var sameGroup=false;
+                if(a.target.parent&&l.nullLayer)sameGroup=l.id===a.target.parent.id&&/^PenArt\|[^|]+\|node$/.test(l.comment);
+                if(l.id===a.label.id||l.id===a.leader.id||l.id===a.target.id||sameGroup){
+                    var level=control(a.label,focus,"ADBE Slider Control");
+                    check(!a.label.locked&&!level.numKeys&&!level.expression,"保留已有的强调动画或锁定状态。");
+                    hits.push({prop:level,old:level.value});break;
+                }
+            }
+        }
+        check(hits.length>0,"请选择已关联的产品、标注或引线。");
+        try{for(i=0;i<hits.length;i++)hits[i].prop.setValue(on?100:0);}
+        catch(e){while(i-->0)hits[i].prop.setValue(hits[i].old);throw e;}
+        return hits.length;
+    }
+    return {route:route,cross:cross,intersects:intersects,clash:clash,place:place,problem:problem,read:read,rebind:rebind,
+            corners:corners,pinAt:pinAt,number:number,content:content,run:run,inspect:inspect,target:target,
+            highlight:highlight,geometry:geometry,obstacles:obstacles,visible:visible,supported:supported,pinValue:pinValue};
+})();

@@ -79,6 +79,8 @@ def make_job(root, scene, prior, proof, plan, readback, inspect=None):
     source = source.replace("// QC_TEXT_ENGINE", (HERE / "text_motion.jsxinc").read_text("utf-8"))
     require(source.count("// QC_SEQUENCE_ENGINE") == 1, "Missing timing engine slot")
     source = source.replace("// QC_SEQUENCE_ENGINE", (HERE / "motion_plan.jsxinc").read_text("utf-8"))
+    require(source.count("// QC_LINKS_ENGINE") == 1, "Missing callout engine slot")
+    source = source.replace("// QC_LINKS_ENGINE", (HERE / "callouts.jsxinc").read_text("utf-8"))
     require(source.count("__CANVAS_JOB__") == 1, "Invalid JSX template")
     source = source.replace("__CANVAS_JOB__", body)
     write_new(job, re.sub(r"[^\x00-\x7f]", lambda m: json.dumps(m[0])[1:-1], source))
@@ -134,6 +136,7 @@ def inspect_result(scene, saved, reopened, prior=None):
         and same(saved["layers"], reopened["layers"])
         and same(saved["users"], reopened["users"])
         and same(saved.get("sample", {}), reopened.get("sample", {}))
+        and same(saved.get("callouts", []), reopened.get("callouts", []))
         and reopened["board"] == saved["board"]
         and reopened["source"] == saved["source"]
         and reopened["revision"] == saved["revision"],
@@ -164,6 +167,7 @@ def inspect_result(scene, saved, reopened, prior=None):
             "Animation changed: " + before["id"],
         )
     require(saved["usersBefore"] == saved["users"], "Unmanaged AE layers changed")
+    require(same(saved.get("calloutsBefore", []), saved.get("callouts", [])), "Callouts changed during sync")
     for n in scene["nodes"]:
         row = index[n["id"]]
         require(

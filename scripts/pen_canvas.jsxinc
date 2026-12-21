@@ -2,6 +2,8 @@
 (function () {
     // QC_TEXT_ENGINE
     // QC_SEQUENCE_ENGINE
+    // QC_LINKS_ENGINE
+    var calloutsBefore=[],front=[];
     var captured=null;
     var job = __CANVAS_JOB__, S = job.scene, P = app.project, rev = S.revision;
     var script = File($.fileName), root = (job.inspect ? script.parent.parent.parent : script.parent).fsName;
@@ -457,6 +459,27 @@
         }
         return row;
     }
+    function links(remember,entries){
+        var report=[],i;
+        if(!entries)entries=QCLinks.read(comp);
+        if(remember&&entries.length){
+            for(i=1;i<=entries.length*2;i++){
+                var member=comp.layer(i);
+                if(member.comment.indexOf("AEQC.Callout|")!==0){front=[];break;}
+                ensure(!member.locked,"Check locked callout: "+member.name);
+                front.push(member);
+            }
+        }
+        for(i=0;i<entries.length;i++){
+            var e=entries[i],l=e.label,ctrl=l.property("ADBE Effect Parade");
+            report.push({number:e.number,layer:l.id,line:e.leader.id,target:e.target.id,
+                         text:l.text.sourceText.value.text,offset:keys(l.transform.position),
+                         pin:keys(ctrl.property("AEQC | Pin %").property(1)),
+                         timing:keys(ctrl.property("AEQC | Trace").property(1)),
+                         emphasis:keys(ctrl.property("AEQC | Focus").property(1)),path:e.path.expression});
+        }
+        return report;
+    }
     function audit() {
         var rows=[],last=comp.numLayers+1,i,n,pair;
         for(i=0;i<S.nodes.length;i++) {
@@ -472,8 +495,16 @@
             ensure(!row.enabled && (!table[":"+n.id].skin || !table[":"+n.id].skin.enabled),"Visible archive");
             rows.push(row);
         }
-        captured=QCSequence.sample(rows,comp.frameDuration,comp.duration);
+        var activeLinks=QCLinks.read(comp),linksNow=links(false,activeLinks),sampleRows=rows.slice(0);
+        for(i=0;i<activeLinks.length;i++){
+            var item=activeLinks[i],lab=item.label,obj=item.target;
+            if(!lab.enabled||!obj.enabled)continue;
+            sampleRows.push({enabled:true,text:true,motion:{intro:{keys:linksNow[i].timing},
+                range:[0,Math.max(lab.inPoint,obj.inPoint),Math.min(lab.outPoint,obj.outPoint),100]}});
+        }
+        captured=QCSequence.sample(sampleRows,comp.frameDuration,comp.duration);
         return {revision:rev,board:comp.id,source:S.source,layers:rows,users:userLayers(),sample:captured,
+                callouts:linksNow,calloutsBefore:calloutsBefore,
                 before:before,usersBefore:usersBefore};
     }
     function checkOld() {
@@ -724,6 +755,10 @@
                 if(under)h.moveAfter(s.layer);else h.moveBefore(s.layer);
             }
         }
+        // Newly inserted Pen artwork must stay beneath an existing front callout stack.
+        if(front.length&&front[0].index!==1){
+            for(i=front.length-1;i>=0;i--)front[i].moveToBeginning();
+        }
     }
     var previousProject=null, forkInput=null;
     function build() {
@@ -745,6 +780,7 @@
             all=job.old.nodes.concat(job.old.parked);
             for(i=0;i<all.length;i++)old[":"+all[i].id]=all[i];
             scan();checkOld();feasibility();usersBefore=userLayers();
+            calloutsBefore=links(true);
         }else ensure(!P.file&&!P.numItems,"First sync requires an empty project");
         app.beginUndoGroup("Pen | Free canvas");began=true; changed=true;
         if(job.old)applyBindings();
@@ -759,6 +795,7 @@
         order();
         app.endUndoGroup();began=false;
         var report=audit();
+        ensure(string(report.callouts)===string(calloutsBefore),"Callout links or keys changed");
         ensure(string(report.users)===string(usersBefore),"Unmanaged layers changed");
         P.save(target);
         ensure(P.file && P.file.fsName===target.fsName && !P.dirty,"Candidate was not saved");

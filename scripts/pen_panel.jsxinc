@@ -2,7 +2,7 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="0.9.1", working=false, pending=null, lastPen="", wired=false;
+    var version="0.9.2", working=false, pending=null, lastPen="", wired=false;
     var ink=rgb(232,232,232), sub=rgb(164,164,164), muted=rgb(146,146,146);
     var dark=rgb(17,17,17), surface=rgb(28,29,31), raised=rgb(42,42,43), line=rgb(56,56,57);
     var brand=rgb(255,135,67), active=rgb(255,156,99), warning=brand, dim=rgb(106,106,106);
@@ -272,8 +272,9 @@
     detail.helpTip="查看完整状态、工程路径和操作结果";
     var material=button(root,"glass","材质","玻璃材质 · 在独立合成中预览选中矩形的环境透光",false,"tool");
     var animate=button(root,"type","文字动效","选一个点文本调预设，选多个文字层按角色编排入场",false,"tool");
+    var mark=button(root,"link","智能标注","为二维部件添加编号、动态引线和高亮",false,"tool");
     var more=button(root,"grid","更多","切换模式、选择画板、打开工具与查看状态",false,"tool");
-    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,animate,more];
+    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,animate,mark,more];
     // AE stacked panel groups can allocate as little as 96 px on first dock.
     // The compact menu proxies the existing buttons, including their enabled state.
     more.onClick=function(){
@@ -283,7 +284,7 @@
             [[free,"grid"],[template,"list"]],[[choose,"folder"],[browse,"layers"]],
             [[go,"send"],[pull,"receive"]],[[inspect,"diff"],[mapping,"link"],[compare,"split"]],
             [[history,"history"],[back,"undo"],[settings,"gear"]],[[show,"open"],[detail,"open"]],
-            [[material,"glass"],[animate,"type"]]
+            [[material,"glass"],[animate,"type"],[mark,"link"]]
         ];
         function add(row,entry){
             var source=entry[0],text=source===detail?"运行详情":source.text;
@@ -365,8 +366,8 @@
         row([status],sizeFor(17,20,24,24),mini?1:3);
         var footer=tight?24:30;
         row([detail],Math.max(23,H-y-footer-gap-(tight?5:12)),gap);
-        if(W>=275)row([show,material,animate],footer);
-        else{animate.visible=false;row([show,material,more],footer);}
+        if(W>=328)row([show,material,animate,mark],footer);
+        else{animate.visible=mark.visible=false;row([show,material,more],footer);}
     }
     win.layout={layout:arrange,resize:arrange};
     win.onResizing=win.onResize=arrange;
@@ -466,6 +467,90 @@
     }
     // QC_TEXT_ENGINE
     // QC_SEQUENCE_ENGINE
+    // QC_LINKS_ENGINE
+    function calloutDialog(c,layers){
+        var d=modal("智能标注","预览按实际字框，在开始、到位、停留中段和末帧安排标注。");
+        var rows=[],i,busy=true,selected=0,existing=QCLinks.read(c);
+        var next=existing.length?existing[existing.length-1].number+1:1;
+        var list=d.add("listbox",undefined,[],{multiselect:false});
+        list.preferredSize=[465,116];
+        for(i=0;i<layers.length;i++){
+            var l=layers[i],s=l.name.replace(/^[↳· ]+/,"").replace(/[\r\n]/g," ");
+            list.add("item",QCLinks.number(next+i)+"     "+brief(s,43));
+            rows.push({layer:l,text:s,pin:[50,50],side:"auto",autoPin:true});
+        }
+        var row=group(d,false,9);label(row,"名称",sub);
+        var title=field(row,"",22);title.preferredSize.width=199;
+        var side=row.add("dropdownlist",undefined,["自动选侧","放在左侧","放在右侧"]);side.selection=0;
+        row=group(d,false,8);
+        var mode=row.add("dropdownlist",undefined,["自动选点","指定锚点"]);mode.selection=0;
+        label(row,"横向 %",sub);var x=field(row,"50",5);
+        label(row,"纵向 %",sub);var y=field(row,"50",5);
+        row=group(d,false,8);
+        label(row,"字号",sub);var size=field(row,String(Math.max(16,Math.round(c.height/36))),5);
+        label(row,"入场帧",sub);var frames=field(row,String(Math.max(6,Math.round(.85/c.frameDuration))),5);
+        label(row,"间隔帧",sub);var gap=field(row,String(Math.round(.2/c.frameDuration)),4);
+        if(existing.length){
+            row=group(d,false,8);label(row,"已有标注",sub);
+            var light=button(row,"link","关联高亮","强调选中产品、端点和标注");
+            var reset=button(row,"undo","取消高亮","还原关联标注配色");
+            light.onClick=function(){d.close(4);};reset.onClick=function(){d.close(5);};
+        }
+        var help=label(d,"",brand,true);help.characters=55;
+        var actions=group(d,false,6);
+        dialogAction(actions,d,"cancel","取消",false);
+        var preview=button(actions,"split","预览副本","先在副本确认位置和移动范围");
+        var apply=dialogAction(actions,d,"check","创建标注",true);
+        function options(){return {start:c.time,size:Number(size.text),frames:Number(frames.text),gap:Number(gap.text)};}
+        function validate(){
+            if(busy)return;
+            var r=rows[selected];r.text=title.text;r.autoPin=mode.selection.index===0;
+            r.pin=r.autoPin?[50,50]:[Number(x.text),Number(y.text)];
+            r.side=["auto","left","right"][side.selection.index];x.enabled=y.enabled=!r.autoPin;
+            try{
+                var p=QCLinks.inspect(c,rows,options());
+                preview.enabled=apply.enabled=true;
+                help.text=p.items.length+" 个目标   /   到位 "+p.end.toFixed(2)+" s   /   生成后请核实编号与实际部件。";
+            }catch(e){
+                help.text=brief(e.message||e.toString(),53);
+                if(/^AEQC\.Callout\|/.test(layers[0].comment))help.text="选中了已有标注。可切换关联高亮，新增时请直接选择部件。";
+                preview.enabled=apply.enabled=false;
+            }
+        }
+        function select(){
+            if(!list.selection)return;
+            busy=true;selected=list.selection.index;var r=rows[selected];
+            title.text=r.text;mode.selection=r.autoPin?0:1;
+            x.text=String(r.pin[0]);y.text=String(r.pin[1]);
+            var index=0;if(r.side==="left")index=1;else if(r.side==="right")index=2;
+            side.selection=index;busy=false;validate();
+        }
+        list.onChange=select;title.onChanging=mode.onChange=side.onChange=x.onChanging=y.onChanging=validate;
+        size.onChanging=frames.onChanging=gap.onChanging=validate;
+        preview.onClick=function(){if(preview.enabled)d.close(3);};
+        list.selection=0;select();
+        var action=d.show();
+        if(action!==1&&action!==3&&action!==4&&action!==5)return;
+        app.beginUndoGroup("AE Layout QC · 智能标注");
+        try{
+            if(action>=4){
+                var count=QCLinks.highlight(c,layers,action===4);
+                report((action===4?"已高亮":"已还原")+" · "+count+" 条标注",false);
+            }else{
+                if(!apply.enabled)return;
+                QCLinks.run(c,rows,options(),action===3);
+                report((action===3?"预览副本":"已创建")+" · "+rows.length+" 条标注\n回看引线、交叉和物件遮挡。",false);
+            }
+        }finally{app.endUndoGroup();}
+    }
+    mark.onClick=function(){
+        if(working)return;
+        var c=app.project.activeItem;
+        if(!(c instanceof CompItem)||!c.selectedLayers.length||c.selectedLayers.length>16){
+            report("智能标注 · 选择 1–16 个部件，或已有的标注和引线。",true);return;
+        }
+        try{calloutDialog(c,c.selectedLayers);}catch(e){report(e.toString(),true);}
+    };
     function sequenceDialog(comp,layers){
         var d=modal("文字编排","播放头为起点。先看出场顺序和到位帧，再决定是否应用。");
         var row=group(d,false,9);label(row,"风格",sub);
@@ -598,6 +683,7 @@
         try{
             if(previewOnly){
                 copy=comp.duplicate();copy.name=comp.name+" · 文字预览";
+                QCLinks.rebind(comp,copy);
                 copy.comment="AEQC.TextPreview";comp=copy;l=copy.layer(index);
             }
             var made=QCText.apply(comp,l,opt);
@@ -846,6 +932,7 @@
         app.beginUndoGroup("AE Layout QC · 玻璃材质");
         try{
             copy=comp.duplicate();
+            if(typeof QCLinks!=="undefined")QCLinks.rebind(comp,copy);
             copy.comment="AEQC.Material";
             copy.name=comp.name+(preview?" · 玻璃预览":" · 玻璃应用");
             copy.time=comp.time;

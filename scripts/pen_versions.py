@@ -177,6 +177,10 @@ def measured(root, scene):
         return {"nodes": []}
     proof = load(record(root, scene["revision"], "AE.json"))
     motion = {layer["id"]: layer["motion"] for layer in proof["layers"]}
+    for layer in proof["layers"]:
+        links = [m for m in proof.get("callouts", []) if m["target"] in (layer["layer"], layer.get("skin"))]
+        if links:
+            motion[layer["id"]] = dict(layer["motion"], callouts=links)
     return {"nodes": [dict(node, motion=motion.get(node["id"])) for node in scene["nodes"]]}
 
 

@@ -121,6 +121,7 @@ let c=new CompItem(),l=new TextLayer(c);
 const inspect=()=>QCText.inspect(c,l,opt);
 assert.equal(inspect().end,1);
 c.numLayers=1;c.layer=()=>({solo:true});assert.throws(inspect);c.layer=()=>l;
+l.comment="AEQC.Callout|label|1|47";assert.throws(inspect);l.comment="";
 for(const k of ["locked","threeDLayer","hasTrackMatte","isTrackMatte","guideLayer"]){
     l[k]=true;assert.throws(inspect);l[k]=false;
 }

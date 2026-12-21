@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v0.9.2 · 产品标注与动态引线 / Product labels and animated leaders
+
+新增「智能标注」。从实际图层边界选点、分配编号、安排左右位置，检测采样时刻的重叠和交叉。用原生形状与图层控制器跟随目标，保留进度键和手工调节。附两版可编辑仪器练习稿生成器。动图来自 AE 实际渲染，展示目标移动、引线延伸与关联高亮。
+
+Create numbered labels with native shape layers, automatic or explicit attachment points and linked focus. The planner samples obstacles and crossings, while layer controls follow 2D targets. Run the bundled generator for two editable instrument boards. The GIF shows a real AE render. Review movement between the sampled times.
+
+[操作说明 · Guide](callouts.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.9.1 · 文字编排与改稿适配 / Text sequencing and revisions
 
 多选点文本后进入「文字编排」。四种风格按角色、字号与内容给出推荐，支持逐行改选、层序优先、最少停留和副本预览。换稿保留既有时间与可读的手工动画属性。长文案可沿主体保护区收窄断行。对照页报告真实取帧时间，文字没有共同停留帧时提示分段复核。
