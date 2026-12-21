@@ -1,0 +1,154 @@
+// Role-aware scheduling. Integer frame indices make all decisions reproducible at 23.976/29.97.
+var QCSequence=(function(){
+    var styles=["balanced","quiet","tech","focus"],names=["均衡","克制","科技","突出重点"];
+    var labels={title:"主标题",product:"产品名",subtitle:"副标题",emphasis:"重点",metric:"数值",body:"说明",label:"注释"};
+    var ranks={title:0,product:1,subtitle:2,metric:3,emphasis:4,body:5,label:6};
+    function need(ok,msg){if(!ok)throw Error(msg);}
+    function whole(n,min,max){return typeof n==="number"&&isFinite(n)&&Math.floor(n)===n&&n>=min&&n<=max;}
+    function numeric(s){
+        if(/[\r\n]/.test(s))return false;
+        return /^[+\-\u2212]?\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?:\s*(?:%|‰|°[CF]?|℃|[A-Za-z]{1,6}(?:\/[A-Za-z]{1,4})?|[万亿千百人次元台套个米秒吨年天时分度公里小时平方]{1,5}))?$/i.test(s);
+    }
+    function role(r){
+        var s=r.text.replace(/^\s+|\s+$/g,""),n=r.name.toLowerCase(),a=n.split(" / ")[0];
+        if(/subtitle|subhead|副标/.test(a))return "subtitle";
+        if(/title|headline|主标|标题/.test(a))return "title";
+        if(/product|model|型号|产品名/.test(a))return "product";
+        if(/emphasis|highlight|重点|优势/.test(a))return "emphasis";
+        if(/label|caption|注释|单位/.test(a))return "label";
+        if(numeric(s))return "metric";
+        if(/metric|reading|参数|数值/.test(a))return "metric";
+        if(/body|desc|说明|正文/.test(a)||/[\r\n]/.test(s)||s.length>20)return "body";
+        if(/^[A-Za-z]{1,6}-?[0-9]+[A-Za-z0-9-]*$/.test(s))return "product";
+        return r.largest?"title":"body";
+    }
+    function recommendation(r,style){
+        var job=role(r),s=r.text,kind="blur",group="all",step=1,amount=54;
+        var compact=s.length<=16&&!/[\r\n]/.test(s);
+        if(style!=="quiet"){
+            if(job==="title"&&compact){kind="tracking";group="chars";amount=78;}
+            if(job==="product"){kind="rise";group=compact?"chars":"lines";amount=82;}
+            if(job==="metric"&&numeric(s)){kind="odometer";group="chars";amount=70;}
+            if(job==="emphasis"&&compact){kind="marker";amount=84;}
+            if(job==="body"&&/[\r\n]/.test(s)){kind="rise";group="lines";step=3;}
+            if(style==="focus"&&job==="title"&&compact){kind="block";group="chars";}
+            if(style==="tech"&&job==="product"&&compact&&/^[A-Za-z0-9 -]+$/.test(s)&&/[A-Za-z0-9]/.test(s)){
+                kind="decode";group="chars";
+            }
+        }
+        if(style==="quiet"&&(job==="title"||job==="product")){kind="rise";amount=38;}
+        if(r.override){
+            kind=r.override;group=compact?"chars":"lines";amount=85;
+        }
+        if(/^(odometer|decode|shuffle|block)$/.test(kind))group="chars";
+        if(group==="all"||kind==="block")step=0;
+        return {role:job,rank:ranks[job],kind:kind,group:group,step:step,strength:amount};
+    }
+    function schedule(rows,o){
+        need(rows&&rows.length>=1&&rows.length<=64,"请选择 1–64 个点文本，较大的画面请按阅读组拆分。");
+        need(o&&whole(o.start,0,10000000)&&whole(o.window,3,600)&&whole(o.gap,0,60)&&
+             whole(o.hold,0,3600)&&typeof o.dt==="number"&&o.dt>0&&isFinite(o.dt),"请检查帧数、层间隔与停留时间。");
+        need(/^(balanced|quiet|tech|focus)$/.test(o.style),"请选择编排风格。");
+        var maxSize=0,i,seen={},list=[],latest=Infinity,letters=0;
+        for(i=0;i<rows.length;i++)maxSize=Math.max(maxSize,rows[i].size);
+        for(i=0;i<rows.length;i++){
+            var r=rows[i];
+            need(whole(r.index,1,1000000)&&!seen[":"+r.index],"图层重复或不存在。");
+            seen[":"+r.index]=true;
+            var rec=recommendation({name:r.name,text:r.text,largest:r.size===maxSize,override:r.override},o.style);
+            QCText.validateText(r.text,rec.kind);
+            latest=Math.min(latest,r.last);
+            letters+=r.text.replace(/\s/g,"").length;
+            list.push({row:r,pick:rec,order:i});
+        }
+        list.sort(function(a,b){
+            if(o.stack)return a.row.index-b.row.index;
+            return a.pick.rank-b.pick.rank||b.row.size-a.row.size||a.row.index-b.row.index;
+        });
+        var last=o.start+o.window,span=list.length-1;
+        var stagger=span?Math.min(o.gap,Math.floor(Math.min(o.window-3,.6*o.window)/span)):0;
+        var duration=o.window-span*stagger,previous=o.start;
+        need(last+o.hold<=latest,"全部到位后无法停留 "+o.hold+" 帧。请提前播放头或缩短入场。");
+        for(i=0;i<list.length;i++){
+            var item=list[i],pick=item.pick;
+            var start=Math.max(item.row.first,o.start+i*stagger,previous);
+            var frames=Math.min(duration,last-start);
+            need(frames>=3,item.row.name+" 入点过晚，无法保留 3 帧运动。");
+            var option={kind:pick.kind,start:start*o.dt,frames:frames,group:pick.group,step:pick.step,
+                        strength:pick.strength,ease:o.style==="quiet"?"smooth":"out"};
+            QCText.check(option);
+            item.option=option;item.begin=start;item.end=start+frames;previous=start;
+        }
+        return {items:list,first:list[0].begin,last:last,gap:stagger,hold:latest-last,
+                units:letters,compressed:span>0&&stagger<o.gap};
+    }
+    function input(comp,l,override){
+        need(l instanceof TextLayer&&l.containingComp.id===comp.id,"请只选择同一合成中的文字图层。");
+        var d=l.text.sourceText.value,dt=comp.frameDuration;
+        return {layer:l,index:l.index,name:l.name,text:d.text,size:d.fontSize,override:override,
+                first:Math.ceil(Math.max(0,l.inPoint)/dt-.00001),
+                last:Math.ceil(Math.min(comp.duration,l.outPoint)/dt-.00001)-1};
+    }
+    function plan(comp,layers,o,choices){
+        var rows=[],i;
+        for(i=0;i<layers.length;i++)rows.push(input(comp,layers[i],choices&&choices[i]));
+        var p=schedule(rows,o);
+        for(i=0;i<p.items.length;i++){
+            var item=p.items[i];
+            try{QCText.inspect(comp,item.row.layer,item.option);}
+            catch(e){throw Error(item.row.name+" · "+(e.message||e.toString()));}
+        }
+        return p;
+    }
+    function run(comp,p,preview){
+        var target=comp,states=[],entries=[],i,item,l;
+        // Resolve all indices before adding shapes. No prior animation is an eligible target.
+        for(i=0;i<p.items.length;i++){
+            item=p.items[i];l=item.row.layer;
+            need(l.index===item.row.index&&l.text.sourceText.value.text===item.row.text,"选择或文案已变，请重新预览。");
+            QCText.inspect(comp,l,item.option);
+        }
+        try{
+            if(preview){
+                target=comp.duplicate();target.name=comp.name+" · 编排预览";target.comment="AEQC.SequencePreview";
+            }
+            for(i=0;i<p.items.length;i++)entries.push(target.layer(p.items[i].row.index));
+            for(i=0;i<p.items.length;i++){
+                var state=QCText.apply(target,entries[i],p.items[i].option);
+                states.push(state);
+                need(QCText.read(entries[i]).kind===p.items[i].option.kind,"动效回读不一致。");
+            }
+            if(preview){target.openInViewer();target.time=p.first*target.frameDuration;}
+            return target;
+        }catch(e){
+            if(target!==comp)target.remove();
+            else{
+                for(i=states.length-1;i>=0;i--){
+                    var s=states[i];
+                    if(s.helper)s.helper.remove();
+                    while(s.layer.text.animator.numProperties)s.layer.text.animator(1).remove();
+                    s.layer.property("ADBE Effect Parade").property(QCText.sliderName).remove();
+                }
+            }
+            throw e;
+        }
+    }
+    function sample(rows,dt,duration){
+        var last=Math.ceil(duration/dt-.00001)-1,first=0,stop=last,found=false;
+        var normal=Math.max(0,Math.min(last,Math.round(3/dt)));
+        for(var i=0;i<rows.length;i++){
+            var r=rows[i],m=r.motion;
+            if(!r.enabled||r.parked||!r.text||!m)continue;
+            if(m.intro){
+                found=true;first=Math.max(first,Math.ceil(m.intro.keys[1][1][0]/dt-.00001));
+            }
+            first=Math.max(first,Math.ceil(m.range[1]/dt-.00001));
+            stop=Math.min(stop,Math.ceil(m.range[2]/dt-.00001)-1);
+        }
+        var overlap=first<=stop;
+        var frame=Math.min(last,Math.max(first,Math.min(stop,normal)));
+        return {seconds:frame*dt,frame:frame,shared:overlap,managed:found};
+    }
+    return {styles:styles,names:names,labels:labels,role:role,recommendation:recommendation,
+            schedule:schedule,plan:plan,run:run,sample:sample};
+})();

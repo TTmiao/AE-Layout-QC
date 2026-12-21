@@ -120,6 +120,7 @@ class TextLayer {
 let c=new CompItem(),l=new TextLayer(c);
 const inspect=()=>QCText.inspect(c,l,opt);
 assert.equal(inspect().end,1);
+c.numLayers=1;c.layer=()=>({solo:true});assert.throws(inspect);c.layer=()=>l;
 for(const k of ["locked","threeDLayer","hasTrackMatte","isTrackMatte","guideLayer"]){
     l[k]=true;assert.throws(inspect);l[k]=false;
 }

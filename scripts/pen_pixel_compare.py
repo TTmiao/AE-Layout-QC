@@ -3,6 +3,7 @@
 import base64
 import html
 import json
+import math
 
 import numpy as np
 from pen_bridge import require, write_new
@@ -63,7 +64,7 @@ def metrics(first, second):
     )
 
 
-def review(pen, ae, output, scene, current=False):
+def review(pen, ae, output, scene, current=False, sample=None):
     """The Pen frame is always the saved sync snapshot, even for a live comparison."""
     output = safe(output)
     data = safe(output.with_suffix(".json"))
@@ -71,10 +72,14 @@ def review(pen, ae, output, scene, current=False):
     with Image.open(pen, formats=["PNG"]) as left, Image.open(ae, formats=["PNG"]) as right:
         require(left.size == (scene["width"], scene["height"]), "Unexpected preview size")
         result = metrics(left, right)
+    seconds = (sample or {}).get("seconds", 3)
+    require(type(seconds) in (int, float) and math.isfinite(seconds) and seconds >= 0, "Invalid frame time")
+    shared = (sample or {}).get("shared", True)
     result.update(
         board=scene["board"],
         revision=scene["revision"],
-        seconds=3,
+        seconds=seconds,
+        shared=shared,
         source="live" if current else "sync",
     )
     page = PAGE
@@ -83,6 +88,8 @@ def review(pen, ae, output, scene, current=False):
     # Pass only numbers to JS. Board labels cannot introduce scripts or markup.
     page = page.replace("__TILES__", json.dumps(result["tiles"], separators=(",", ":")))
     for key, value in dict(
+        SECONDS=f"{seconds:.3f}",
+        TIME=f"{seconds:.3f} 秒" + ("" if shared else "，各层没有共同停留帧，请分段验收"),
         REV=result["revision"],
         W=result["width"],
         H=result["height"],
@@ -129,7 +136,7 @@ h2{font-size:15px;margin:24px 0 0}p,footer{color:var(--dim);font-size:13px;margi
 </style>
 </head>
 <body>
-<header><b><i></i>AE LAYOUT QC &nbsp; / &nbsp; 对照检查</b><code>__REV__ &nbsp; · &nbsp; __MODE__ &nbsp; · &nbsp; 03.00 s</code></header>
+<header><b><i></i>AE LAYOUT QC &nbsp; / &nbsp; 对照检查</b><code>__REV__ &nbsp; · &nbsp; __MODE__ &nbsp; · &nbsp; __SECONDS__ s</code></header>
 <section class="head"><div><h1>__BOARD__</h1><code>__W__ × __H__ px &nbsp; / &nbsp; PEN + AFTER EFFECTS</code></div>
 <div class="stats">
 <div><strong>__RATE__%</strong>差异像素 / Pixels</div>
@@ -141,14 +148,14 @@ h2{font-size:15px;margin:24px 0 0}p,footer{color:var(--dim);font-size:13px;margi
 <output id="xy" aria-live="off">X — &nbsp; Y —</output><div><button id="zoom" aria-label="原尺寸 / Actual pixels" aria-pressed="false">1∶1</button> <button id="toggle" aria-pressed="false">差异分布 / Heatmap</button></div></nav>
 <div id="scroller"><div id="view">
 <img alt="Saved Pen artboard" src="data:image/png;base64,__PEN__">
-<img id="overlay" alt="After Effects at 3s" src="data:image/png;base64,__AE__">
+<img id="overlay" alt="After Effects at __SECONDS__s" src="data:image/png;base64,__AE__">
 <div id="heat" hidden></div><div id="pick" hidden></div><div id="line"></div></div></div>
 <div class="track"><b>Pen</b><input type="range" min="0" max="100" step="0.1" value="50" aria-label="拖动比较分割线"><b>AE</b></div></aside>
 <h2>优先复查区域 &nbsp; <small>HOTSPOTS</small></h2>
 <div id="band"></div>
 <p>点击坐标定位，选 1∶1 放大原图。橙色越深，区域内差异像素比例越高。按 <b>Esc</b> 清除定位。</p>
-<p>Pen 取上次同步参考图，AE 取第 3 秒。黑白背景上逐通道比较，任一差值超过 __LIMIT__ / 255 即计入。动态位移、字体渲染和材质近似都会产生差异，需结合画面判断。</p>
-<footer>Last synced Pen snapshot vs AE at 3s. Max channel delta &gt; __LIMIT__/255 on black or white. Motion and font rendering affect the result. Click a region to inspect. Use 1∶1 for actual pixels and Esc to clear.<code>OFFLINE · RGB + ALPHA</code></footer>
+<p>Pen 取上次同步参考图，AE 取第 __TIME__。黑白背景上逐通道比较，任一差值超过 __LIMIT__ / 255 即计入。动态位移、字体渲染和材质近似都会产生差异，需结合画面判断。</p>
+<footer>Last synced Pen snapshot vs AE at __SECONDS__s. Max channel delta &gt; __LIMIT__/255 on black or white. Motion and font rendering affect the result. Click a region to inspect. Use 1∶1 for actual pixels and Esc to clear.<code>OFFLINE · RGB + ALPHA</code></footer>
 <script>
 const by=id=>document.getElementById(id),stage=by('view'),slider=document.querySelector('input'),pick=by('pick'),band=by('band'),tiles=__TILES__,W=__W__,H=__H__;
 const modes=document.querySelectorAll('button[data-x]');

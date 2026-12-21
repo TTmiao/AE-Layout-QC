@@ -250,6 +250,9 @@ def plan(doc, measure=None, plates=()):
     if any(v>=scores[focus] and k!=focus for k,v in scores.items()):
         result["advice"].append("hierarchy")
     measured = {}
+    protected = doc.get("protect", [])
+    require(isinstance(protected, list) and len(protected) <= 100, "Specify up to 100 protected boxes")
+    protected = [box(p, size) for p in protected]
     for anchor in ANCHORS:
         fraction = .52 if anchor in ("left","right") else .82
         width = int((safe[2]-safe[0])*fraction)
@@ -258,6 +261,25 @@ def plan(doc, measure=None, plates=()):
         if width not in measured:
             measured[width] = layout(items,width,gap)
         option = candidate(measured[width],safe,anchor,width)
+        # A longer revision can still fit by wrapping inside the free side column.
+        # Keep manual line breaks, unbreakable names, font sizes and the protected boxes.
+        if option and protected and anchor in ("left", "right"):
+            from layout_background import intersects
+            for _ in protected:
+                hits = [p for p in protected if any(intersects(r["box"], p) for r in option["items"])]
+                if not hits:
+                    break
+                available = min(p[0]-safe[0] if anchor=="left" else safe[2]-p[2] for p in hits)
+                narrow = math.floor(available)
+                if not 0 < narrow < option["width"]:
+                    break
+                if narrow not in measured:
+                    measured[narrow] = layout(items, narrow, gap)
+                wrapped = candidate(measured[narrow], safe, anchor, narrow)
+                if not wrapped:
+                    break
+                option = wrapped
+                option["reflow"] = dict(previousWidth=width, reason="protectedColumn")
         if not option:
             result["rejected"].append(dict(anchor=anchor, reason="doesNotFit"))
             continue

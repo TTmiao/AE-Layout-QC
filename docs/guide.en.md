@@ -292,7 +292,7 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Recommended for v0.9.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+**Recommended for v0.9.1**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
 
 ### Install the panel manually
 
@@ -317,7 +317,7 @@ Hover over compact icons for hints. Use 更多 (More) in the smallest layout. Cl
 | --- | --- |
 | Keep animation | Select file and board → 差异 (changes) → 同步到 AE (sync). If a redraw has a new ID, use 绑定 to reconnect it first. |
 | Return a static edit | Save AE → 回传到 Pen (return) → check the Pen copy → sync it under the generated name. Resolve conflicting fields first. |
-| Inspect a frame | 对照 → 查看对照 → choose a hotspot. Compare the last synced Pen snapshot with AE at 3 seconds. |
+| Inspect a frame | 对照 → 查看对照 → choose a hotspot. Compare the last synced Pen snapshot with AE at the reported time. The default 3 s sample follows visible text and its intro timing. |
 | Restore a project | 历史 (history) → choose a verified version → 切换版本 (switch). Pen stays unchanged. |
 
 The instructions below cover **信息板模板** (list template) only. This mode provides row timing options. Free-canvas bindings, frame comparison and return buttons are disabled.

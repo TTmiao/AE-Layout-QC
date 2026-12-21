@@ -12,7 +12,7 @@ from datetime import datetime
 import pen_hosts as hosts
 import pen_shortcut
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 NAME = "ae-layout-qc"
 PANEL = "Pen AE Layout QC.jsx"
 RECEIPT = ".ae-layout-qc-install.json"
@@ -36,7 +36,7 @@ REQUIRED = ("agents/openai.yaml", "references/install.md", "references/glass.md"
         "pen_sync.py", "pen_canvas.jsxinc", "pen_bridge.py", "pen_bridge.jsxinc",
         "pen_artwork.py", "pen_glass.py", "pen_exchange.py", "pen_mapping.py", "pen_materials.py",
         "revision_book.py", "pen_versions.py", "pen_review.py", "layout_knowledge.py", "layout_plan.py",
-        "layout_background.py", "text_motion.jsxinc",
+        "layout_background.py", "text_motion.jsxinc", "motion_plan.jsxinc",
         "pen_paths.py", "pen_pixel_compare.py", "pen_scene.py", "run_qc.py",
         "audit_layout.py", "check_contrast.py", "check_motion.py", "check_pixels.py",
         "collect_ae.jsxinc", "measure_ae.jsxinc", "prepare_ae.py",

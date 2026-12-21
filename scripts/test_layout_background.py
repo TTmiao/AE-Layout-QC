@@ -38,6 +38,21 @@ class Background(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan(protect=[[5,1,0,4]])
 
+    def test_longer_copy_reflows_in_remaining_column(self):
+        self.brief["items"][0]["text"] = "新一代观测站"
+        out = self.plan(protect=[[154,0,480,270]])
+        choice = out["options"][0]
+        self.assertEqual(choice["reflow"]["reason"], "protectedColumn")
+        self.assertEqual(choice["width"], 134)
+        item = choice["items"][0]
+        self.assertEqual(("".join(item["lines"]),item["size"]), ("新一代观测站", 32))
+        self.assertGreater(len(item["lines"]), 1)
+        self.assertLessEqual(item["box"][2],154)
+        out = self.plan(protect=[[154,0,480,270], [110,94,154,113]])
+        self.assertEqual(out["options"][0]["width"], 90)
+        self.brief["items"][0]["phrases"] = ["新一代观测站"]
+        self.assertEqual(self.plan(protect=[[154,0,480,270]])["status"],"blocked")
+
     def test_frame_change_reorders_the_safe_choices(self):
         out = self.plan(self.plate(self.dark),self.plate(self.subject,"day.png"),minContrast=4)
         self.assertEqual(out["options"][0]["anchor"], "right")

@@ -170,7 +170,7 @@ footer b{font-weight:500;color:var(--ink)}
 </style>
 </head>
 <body>
-<header><b>AE LAYOUT QC &nbsp; / &nbsp; 修改审核</b><span>本地快照　·　AE 第 3 秒</span></header>
+<header><b>AE LAYOUT QC &nbsp; / &nbsp; 修改审核</b><span>本地快照　·　AE 同步取帧</span></header>
 <div class="heading"><div><h1><code>$revision</code>$title</h1>
 <p class="sub">方案　$branch　 /　 $author　 /　 $date</p></div><span class="status">$status</span></div>
 <main>

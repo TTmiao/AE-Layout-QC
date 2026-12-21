@@ -39,6 +39,7 @@ var QCText = (function () {
     function inspect(comp,l,o){
         check(o);
         need(comp instanceof CompItem&&l instanceof TextLayer&&l.containingComp.id===comp.id,"请选择合成中的文字层。");
+        for(var i=1;i<=comp.numLayers;i++)need(!comp.layer(i).solo,"请先关闭合成中的独显，再检查入场和色块。");
         need(!l.locked&&l.enabled&&!l.threeDLayer&&!l.hasTrackMatte&&!l.isTrackMatte&&
              !l.adjustmentLayer&&!l.guideLayer&&l.stretch===100,"请选可见、未锁定的常速 2D 文字，避开遮罩和引导层。");
         var src=l.text.sourceText, fx=l.property("ADBE Effect Parade");

@@ -283,6 +283,12 @@ def manage(root, state, book, action, target, guard, title, author, note, verify
     details["checks"] = "同步时已复检工程重开、图层和静帧。请另查整段播放、排版和素材。"
     if modified(root, target, book):
         details["checks"] = "工作工程已更改，此处只显示原同步快照。请同步新版本后再作决定。"
+    for rev in (base, target):
+        if rev:
+            sample = load(record(root, rev, "AE.json")).get("sample", {})
+            details["checks"] += f" {rev} 取第 {sample.get('seconds', 3):.3f} 秒。"
+            if sample.get("shared") is False:
+                details["checks"] += "此版本的文字没有共同停留帧，请分段验收。"
     before = load(record(root, base, "scene.json")) if base else None
     rows = change_rows(measured(root, before), measured(root, load(record(root, target, "scene.json"))))
     html = render_review(record(root, base, "AE.png") if base else None,

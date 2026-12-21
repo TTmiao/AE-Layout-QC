@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v0.9.1 · 文字编排与改稿适配 / Text sequencing and revisions
+
+多选点文本后进入「文字编排」。四种风格按角色、字号与内容给出推荐，支持逐行改选、层序优先、最少停留和副本预览。换稿保留既有时间与可读的手工动画属性。长文案可沿主体保护区收窄断行。对照页报告真实取帧时间，文字没有共同停留帧时提示分段复核。
+
+Select multiple point-text layers for role-based timing, four styles, per-layer choices and minimum hold. Revisions retain manual animation records and can rewrap against explicit protected regions. Comparison captures the actual settled time when possible and flags disjoint intervals. The GIF is a synthetic example rendered in After Effects.
+
+[操作说明 · Guide](text-motion.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.9.0 · 八种原生文字入场动效 / Eight native text intros
 
 新增「文字动效」入口。支持模糊渐显、逐字上浮、字距收拢、色块揭示、色块标记、数字滚动、字符解码与字符重组。保留源文本、用户变换与可编辑性。自由画板改稿时核对进度关键帧、选择器与色块归属。下方为 AE 实际渲染的八种入场。

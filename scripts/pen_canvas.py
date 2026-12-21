@@ -77,6 +77,8 @@ def make_job(root, scene, prior, proof, plan, readback, inspect=None):
     source = (HERE / "pen_canvas.jsxinc").read_text("utf-8")
     require(source.count("// QC_TEXT_ENGINE") == 1, "Missing text engine slot")
     source = source.replace("// QC_TEXT_ENGINE", (HERE / "text_motion.jsxinc").read_text("utf-8"))
+    require(source.count("// QC_SEQUENCE_ENGINE") == 1, "Missing timing engine slot")
+    source = source.replace("// QC_SEQUENCE_ENGINE", (HERE / "motion_plan.jsxinc").read_text("utf-8"))
     require(source.count("__CANVAS_JOB__") == 1, "Invalid JSX template")
     source = source.replace("__CANVAS_JOB__", body)
     write_new(job, re.sub(r"[^\x00-\x7f]", lambda m: json.dumps(m[0])[1:-1], source))
@@ -114,14 +116,14 @@ def live_read(root, lease, scene, proof, action, ae, timeout, driver):
     return scan, image
 
 
-def compare_frame(root, scene, frame, current=False):
+def compare_frame(root, scene, frame, current=False, sample=None):
     from pen_pixel_compare import review
 
     rev = scene["revision"]
     label = "live-" + secrets.token_hex(6) if current else "comparison"
     html = record(root, rev, label + ".html")
-    report = review(record(root, rev, "Pen.png"), frame, html, scene, current)
-    return dict(report=str(html), changed=report["percent"], mae=report["mae"])
+    report = review(record(root, rev, "Pen.png"), frame, html, scene, current, sample)
+    return dict(report=str(html), changed=report["percent"], mae=report["mae"], sample=sample)
 
 
 def inspect_result(scene, saved, reopened, prior=None):
@@ -131,6 +133,7 @@ def inspect_result(scene, saved, reopened, prior=None):
         and saved["board"] > 0
         and same(saved["layers"], reopened["layers"])
         and same(saved["users"], reopened["users"])
+        and same(saved.get("sample", {}), reopened.get("sample", {}))
         and reopened["board"] == saved["board"]
         and reopened["source"] == saved["source"]
         and reopened["revision"] == saved["revision"],
@@ -377,7 +380,7 @@ def run(
             actual, image = live_read(root, lease, prior, report, action, ae, timeout, driver)
             if action == "compare":
                 progress(76, "对照像素和差异区域")
-                comparison = compare_frame(root, prior, image, True)
+                comparison = compare_frame(root, prior, image, True, actual.get("sample"))
                 return dict(
                     result(
                         head,
@@ -462,9 +465,9 @@ def run(
             progress(78, "重开工程并检查关键帧")
             driver(root, lease, rev, rev, "reopen", second, ae, timeout)
             progress(91, "核对图层和渲染结果")
-            verify(root, board, rev)
+            _, measured = verify(root, board, rev)
             progress(95, "生成差异分布和报告")
-            comparison = compare_frame(root, scene, record(root, rev, "AE.png"))
+            comparison = compare_frame(root, scene, record(root, rev, "AE.png"), sample=measured.get("sample"))
             versions.add_version(book, root, path, scene, prior, name if fork else None)
             history[rev] = dict(previous=head, binding=binding, nativeAlignment=True)
             if adopted:

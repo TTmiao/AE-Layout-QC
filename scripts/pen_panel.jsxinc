@@ -2,7 +2,7 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="0.9.0", working=false, pending=null, lastPen="", wired=false;
+    var version="0.9.1", working=false, pending=null, lastPen="", wired=false;
     var ink=rgb(232,232,232), sub=rgb(164,164,164), muted=rgb(146,146,146);
     var dark=rgb(17,17,17), surface=rgb(28,29,31), raised=rgb(42,42,43), line=rgb(56,56,57);
     var brand=rgb(255,135,67), active=rgb(255,156,99), warning=brand, dim=rgb(106,106,106);
@@ -235,7 +235,7 @@
     var toolLine=section("03","TOOLS");
     var inspect=button(root,"diff","差异","差异 · 预览相对当前版的改动与重连建议",false,"tool");
     var mapping=button(root,"link","绑定","绑定 · 重连或复用关键帧，设置跟随新组",false,"tool");
-    var compare=button(root,"split","对照","对照 · 上次 Pen 快照与当前 AE 第 3 秒",false,"tool");
+    var compare=button(root,"split","对照","对照 · 上次 Pen 快照与当前 AE 自动选帧",false,"tool");
     var history=button(root,"history","历史","历史 · 查看版本、新建方案、审核修改",false,"tool");
     var back=button(root,"undo","回退","回退 · 返回上一个同步版，保留原稿",false,"tool");
     var settings=button(root,"gear","设置","设置 · 稿件路径、画板 ID 和信息板时序",false,"tool");
@@ -271,7 +271,7 @@
     },true);
     detail.helpTip="查看完整状态、工程路径和操作结果";
     var material=button(root,"glass","材质","玻璃材质 · 在独立合成中预览选中矩形的环境透光",false,"tool");
-    var animate=button(root,"type","文字动效","原生文字动效 · 选择 AE 点文本，按播放头设置入场",false,"tool");
+    var animate=button(root,"type","文字动效","选一个点文本调预设，选多个文字层按角色编排入场",false,"tool");
     var more=button(root,"grid","更多","切换模式、选择画板、打开工具与查看状态",false,"tool");
     var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,animate,more];
     // AE stacked panel groups can allocate as little as 96 px on first dock.
@@ -465,6 +465,79 @@
         return b;
     }
     // QC_TEXT_ENGINE
+    // QC_SEQUENCE_ENGINE
+    function sequenceDialog(comp,layers){
+        var d=modal("文字编排","播放头为起点。先看出场顺序和到位帧，再决定是否应用。");
+        var row=group(d,false,9);label(row,"风格",sub);
+        var style=row.add("dropdownlist",undefined,QCSequence.names);style.selection=0;
+        label(row,"顺序",sub);var order=row.add("dropdownlist",undefined,["内容优先","图层从上至下"]);order.selection=0;
+        row=group(d,false,7);
+        label(row,"总帧数",sub);var duration=field(row,String(Math.round(1.35/comp.frameDuration)),5);
+        label(row,"层间隔",sub);var gap=field(row,String(Math.round(.14/comp.frameDuration)),4);
+        label(row,"最少停留",sub);var hold=field(row,String(Math.round(1/comp.frameDuration)),5);
+        label(row,"帧",sub);
+        var list=d.add("listbox",undefined,[],{multiselect:false});
+        list.preferredSize=[480,174];
+        var choices=[],current=0,p=null,busy=false;
+        row=group(d,false,12);
+        label(row,"选中行",sub);
+        var override=row.add("dropdownlist",undefined,["跟随推荐"].concat(QCText.labels));
+        override.selection=0;
+        var desc=label(row,"",sub);desc.characters=26;
+        var hint=label(d,"",brand,true);hint.characters=54;
+        var buttons=group(d,false,6);
+        dialogAction(buttons,d,"cancel","取消",false);
+        var preview=button(buttons,"split","预览副本","在独立合成检查出场顺序和最后一行");
+        var apply=dialogAction(buttons,d,"check","应用编排",true);
+        function choice(k){for(var i=0;i<QCText.ids.length;i++)if(k===QCText.ids[i])return i;return -1;}
+        function select(){
+            if(!list.selection||!p)return;
+            busy=true;
+            var item=p.items[list.selection.index];current=item.order;
+            override.selection=choice(choices[current])+1;
+            desc.text=brief(item.row.name,21);
+            busy=false;
+        }
+        function update(){
+            if(busy)return;
+            busy=true;
+            try{
+                var o={dt:comp.frameDuration,start:Math.round(comp.time/comp.frameDuration),window:Number(duration.text),
+                       gap:Number(gap.text),hold:Number(hold.text),stack:order.selection.index===1,
+                       style:QCSequence.styles[style.selection.index]};
+                var next=QCSequence.plan(comp,layers,o,choices),index=0;
+                p=next;list.removeAll();
+                for(var i=0;i<p.items.length;i++){
+                    var x=p.items[i],role=QCSequence.labels[x.pick.role];
+                    var labelText=QCText.labels[choice(x.option.kind)];
+                    list.add("item",String(i+1)+"    "+role+"    "+labelText+"    "+x.begin+"–"+x.end+" f    "+brief(x.row.name,24));
+                    if(current===x.order)index=i;
+                }
+                list.selection=index;
+                hint.text="全部到位 "+p.last+" f   /   可停留 "+(p.hold*o.dt).toFixed(2)+" s   /   约 "+p.units+" 字符"+
+                          (p.compressed?"   /   层间隔已缩到 "+p.gap+" 帧":"");
+                preview.enabled=apply.enabled=true;
+            }catch(e){
+                hint.text=brief(e.message||e.toString(),52);preview.enabled=apply.enabled=false;
+            }
+            busy=false;select();
+        }
+        list.onChange=function(){if(!busy)select();};
+        override.onChange=function(){
+            if(!busy&&override.selection){choices[current]=QCText.ids[override.selection.index-1]||"";update();}
+        };
+        style.onChange=order.onChange=duration.onChanging=gap.onChanging=hold.onChanging=update;
+        preview.onClick=function(){if(preview.enabled)d.close(3);};
+        update();
+        var answer=d.show();
+        if(answer!==1&&answer!==3)return;
+        if(!p||!apply.enabled)return;
+        app.beginUndoGroup("AE Layout QC · 文字编排");
+        try{
+            QCSequence.run(comp,p,answer===3);
+            report((answer===3?"预览副本":"已应用")+" · "+p.items.length+" 层文字\n请检查到位、遮挡和留读时间。",false);
+        }finally{app.endUndoGroup();}
+    }
     function motionDialog(comp,l){
         var d=modal("文字动效","起点为当前帧，所有字符共用到位时间。");
         label(d,"图层    "+brief(l.name,32),ink,true);
@@ -473,8 +546,11 @@
             var m=r.add("dropdownlist",undefined,items);
             m.preferredSize=[245,28];m.selection=index;return m;
         }
-        var preset=menu("入场预设",QCText.labels,1);
-        var unit=menu("拆分方式",["逐字","逐词","逐行","整体"],0);
+        var rec=QCSequence.recommendation({name:l.name,text:l.text.sourceText.value.text,largest:true},"balanced");
+        var startIndex=0;
+        for(var k=0;k<QCText.ids.length;k++)if(rec.kind===QCText.ids[k])startIndex=k;
+        var preset=menu("入场预设",QCText.labels,startIndex);
+        var unit=menu("拆分方式",["逐字","逐词","逐行","整体"],rec.group==="all"?3:(rec.group==="lines"?2:0));
         var ease=menu("缓动曲线",["减速到位","平滑起落","匀速"],0);
         var r=group(d,false,8);label(r,"时长 / 帧",sub);
         var duration=field(r,String(Math.max(6,Math.round(.9/comp.frameDuration))),5);
@@ -534,10 +610,15 @@
     animate.onClick=function(){
         if(working)return;
         var comp=app.project.activeItem;
-        if(!(comp instanceof CompItem)||comp.selectedLayers.length!==1||!(comp.selectedLayers[0] instanceof TextLayer)){
-            report("文字动效 · 在当前合成选中一个点文本图层。",true);return;
+        if(!(comp instanceof CompItem)||!comp.selectedLayers.length){
+            report("文字动效 · 选一个点文本调预设，选多个点文本做编排。",true);return;
         }
-        try{motionDialog(comp,comp.selectedLayers[0]);}catch(e){report(e.toString(),true);}
+        try{
+            var layers=comp.selectedLayers;
+            for(var i=0;i<layers.length;i++)if(!(layers[i] instanceof TextLayer))throw Error("请只选择文字层。");
+            if(layers.length>1)sequenceDialog(comp,layers);
+            else motionDialog(comp,layers[0]);
+        }catch(e){report(e.toString(),true);}
     };
     // GLASS_ENGINE_BEGIN
     function glassPreset(i){

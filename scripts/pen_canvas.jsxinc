@@ -1,6 +1,8 @@
 // Generated for a trusted local .pen in an isolated project. ES3 / After Effects.
 (function () {
     // QC_TEXT_ENGINE
+    // QC_SEQUENCE_ENGINE
+    var captured=null;
     var job = __CANVAS_JOB__, S = job.scene, P = app.project, rev = S.revision;
     var script = File($.fileName), root = (job.inspect ? script.parent.parent.parent : script.parent).fsName;
     var proof = root + "/核验/" + rev;
@@ -387,6 +389,25 @@
         for(var k=1;k<=fx.numProperties;k++)if(!/^Pen\./.test(fx(k).name))count++;
         return count;
     }
+    function textTree(prop){
+        var rec={type:prop.matchName,name:prop.name};
+        if(prop.canSetEnabled)rec.enabled=prop.enabled;
+        if(prop.propertyType!==PropertyType.PROPERTY){
+            rec.parts=[];
+            for(var j=1;j<=prop.numProperties;j++)rec.parts.push(textTree(prop.property(j)));
+        }else{
+            if(prop.canSetExpression&&prop.expression)rec.expression=[prop.expressionEnabled,prop.expression];
+            try{
+                if(prop.propertyValueType===PropertyValueType.NO_VALUE||
+                   prop.propertyValueType===PropertyValueType.CUSTOM_VALUE)rec.unreadable=true;
+                else rec.timing=keys(prop);
+            }catch(e){
+                ensure(!prop.numKeys,"Cannot verify text keyframes: "+prop.name);
+                rec.unreadable=true;
+            }
+        }
+        return rec;
+    }
     function motion(l) {
         var t=l.transform;
         var out={name:l.name,position:keys(t.position),scale:keys(t.scale),rotation:keys(t.rotation),
@@ -399,6 +420,7 @@
                 helpers[":"+intro.helper.id]=true;companions.push(intro);
             }
         }
+        if(l instanceof TextLayer&&l.text.animator.numProperties)out.textAnimators=textTree(l.text.animator);
         return out;
     }
     function alignment(v){
@@ -450,7 +472,8 @@
             ensure(!row.enabled && (!table[":"+n.id].skin || !table[":"+n.id].skin.enabled),"Visible archive");
             rows.push(row);
         }
-        return {revision:rev,board:comp.id,source:S.source,layers:rows,users:userLayers(),
+        captured=QCSequence.sample(rows,comp.frameDuration,comp.duration);
+        return {revision:rev,board:comp.id,source:S.source,layers:rows,users:userLayers(),sample:captured,
                 before:before,usersBefore:usersBefore};
     }
     function checkOld() {
@@ -752,7 +775,7 @@
             ensure(comp.width===S.width&&comp.height===S.height,"Changed board size");
             scan();
             var live=audit();
-            if(job.inspect==="compare")comp.saveFrameToPng(time,File(evidence+".png"));
+            if(job.inspect==="compare")comp.saveFrameToPng(captured.seconds,File(evidence+".png"));
             write(evidence+".json",string(live));
             return;
         }
@@ -763,8 +786,8 @@
             ensure(!target.exists,"New revision required");
             build();
         }
-        if(job.check){comp.openInViewer();comp.time=Math.min(time,comp.duration-comp.frameDuration);}
-        comp.saveFrameToPng(time,File(evidence+".png"));
+        if(job.check){comp.openInViewer();comp.time=captured.seconds;}
+        comp.saveFrameToPng(captured.seconds,File(evidence+".png"));
         write(status,"DONE "+rev);
     }catch(e){
         if(began)app.endUndoGroup();

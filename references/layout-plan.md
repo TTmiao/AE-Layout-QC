@@ -58,6 +58,10 @@ python -B scripts/layout_plan.py --brief brief.json --plate dark.png --plate lig
 3. `risk.worst` 定位风险最高的底图片号（从 1 开始）和文字 ID。按矩形统计对比度第 5 百分位、低于阈值的面积占比、亮度边缘密度、明暗跨度和相邻样帧变化。按风险重新排序，数值是候选比较提示。时序变化按相邻样片亮度差计算，不能推导运动速度或连续闪烁。无合适背景就先改位置，再试[局部底板和玻璃](glass.md)。
 4. 文字框不是实际墨迹。选版后用[墨迹对比度抽测](contrast.md)和[动态检查](motion.md)复核，另看真实播放。预览只显示第一张底图，最差时刻请依据报告打开对应原帧。
 
+### 改稿时的侧栏
+
+文案变长并进入手工保护区时，左右两侧候选会按剩余可用宽度重新断行。出现多块保护区时逐步收窄，记录 `reflow` 和原栏宽。保留字号、专名、数量单位与原来的手动断行。仅推测出的区域不参与这一步。换行算法不能判断所有中文词义，请把重要词组列在 `phrases` 中，并查看实测图。
+
 ## English
 
 Run the example above from the Skill directory with fresh output names. Pass a UTF-8 brief and choose a one-based option with `--choice`. The board is an editable free canvas. Use stable IDs when syncing revisions. The first reading target is explicit, while other text blocks retain their input order. The planner measures full strings, preserves explicit line breaks and protects listed phrases, typical model numbers and units. Supply custom family names with matching regular and bold font files. A blocked plan does not emit a Pen file. Verify fonts and actual glyph bounds after sync.
