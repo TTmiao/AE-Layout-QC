@@ -6,11 +6,11 @@
 
 Design in Pen and animate in After Effects. Keep text editable and preserve existing motion as the layout changes. Check type, spacing, clipping and entrance timing before delivery.
 
-**Version review and round trips**　Branch from a saved canvas, compare revisions and keep one explicit approval. [↗ Updates](references/updates.md)
+**Offline design library**　Retrieve design advice, extract short lesson windows and index reviewed cases offline. [↗ Updates](references/updates.md)
 
 ## Install with your agent
 
-**Windows · v0.7.1**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
+**Windows · v0.8.0**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
 
 ```text
 Install the AE Layout QC Skill and AE panel.
@@ -36,7 +36,7 @@ Flag untested steps. Never close my work
 or overwrite conflicting files.
 ```
 
-[Setup](references/install.md#english) · [Download](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Demo](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.7.1/demo.gif) · [Diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.7.1/workflow.png)
+[Setup](references/install.md#english) · [Download](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Demo](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.8.0/demo.gif) · [Diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.8.0/workflow.png)
 
 Save your work and restart AE. Choose **Window → Pen AE Layout QC.jsx**, dock the tab and save your workspace. Complete any account, permission or version selection prompts yourself.
 
@@ -107,7 +107,7 @@ Move a headline into a new group, replace an image or redraw a title in Pen. **�
 
 Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.7.1) · [Offline diagram](docs/diagrams/studio-en.html)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.8.0) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 

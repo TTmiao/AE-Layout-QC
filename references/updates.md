@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v0.8.0 · 本地设计知识库 / Offline design library
+
+用 `python -B scripts/layout_knowledge.py find "标点 换行"` 查询。内置 16 个设计主题，返回适用条件、处理建议、例外和复检方法。支持本地字幕筛选、定点回看、可选 FFmpeg 抽帧去重和私有案例索引。新资料先进入候选，复核后再入库。工具不自动下载、训练或上传素材。
+
+Run `python -B scripts/layout_knowledge.py find wrap` to explore 16 design topics. Rank local caption excerpts, inspect specific times, sample frames with optional FFmpeg and index reviewed cases. Unreviewed text cannot install rules. No media download, upload or model training is included.
+
+[操作说明 · Guide](knowledge.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.7.1 · 方案审核与双向复检 / Version review and round trips
 
 从自由画板的「历史」查看快照、分支和审核决定。同步后的修改先进入待审核，退回时保留原确认稿。安装联测现已覆盖回传副本再同步，第三次重开后检查可编辑文字、静态位置和两帧位置动画。对照图取同步时的第 3 秒，完整播放仍需另查。
