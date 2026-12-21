@@ -75,6 +75,8 @@ def make_job(root, scene, prior, proof, plan, readback, inspect=None):
     data = dict(scene=scene, old=prior, plan=plan, evidence=proof, check=readback, inspect=inspect)
     body = json.dumps(data, ensure_ascii=True, allow_nan=False, indent=1).replace("#", r"\u0023")
     source = (HERE / "pen_canvas.jsxinc").read_text("utf-8")
+    require(source.count("// QC_TEXT_ENGINE") == 1, "Missing text engine slot")
+    source = source.replace("// QC_TEXT_ENGINE", (HERE / "text_motion.jsxinc").read_text("utf-8"))
     require(source.count("__CANVAS_JOB__") == 1, "Invalid JSX template")
     source = source.replace("__CANVAS_JOB__", body)
     write_new(job, re.sub(r"[^\x00-\x7f]", lambda m: json.dumps(m[0])[1:-1], source))

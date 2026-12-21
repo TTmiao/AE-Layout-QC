@@ -1,5 +1,6 @@
 // Generated for a trusted local .pen in an isolated project. ES3 / After Effects.
 (function () {
+    // QC_TEXT_ENGINE
     var job = __CANVAS_JOB__, S = job.scene, P = app.project, rev = S.revision;
     var script = File($.fileName), root = (job.inspect ? script.parent.parent.parent : script.parent).fsName;
     var proof = root + "/核验/" + rev;
@@ -68,11 +69,16 @@
             ensure(!rec[role], "Duplicate Pen layer " + v); rec[role]=l;
         }
     }
+    var companions=[],helpers={};
     function userLayers() {
         var out=[];
         for(var i=1;i<=comp.numLayers;i++){
             var l=comp.layer(i);
-            if(l.comment.indexOf(owned)!==0)out.push([l.id,l.name,l.parent?l.parent.id:null,l.enabled]);
+            if(l.comment.indexOf(owned)!==0&&!helpers[":"+l.id]){
+                ensure(!/^AEQC\.Intro\|/.test(l.comment)||!l.parent||l.parent.comment.indexOf(owned)!==0,
+                       "Check detached intro shape: "+l.name);
+                out.push([l.id,l.name,l.parent?l.parent.id:null,l.enabled]);
+            }
         }
         return out;
     }
@@ -327,6 +333,11 @@
         ensure(matches.length===1, "Missing or ambiguous font: "+f.family+" "+f.style+" / "+n.id);
         return matches[0];
     }
+    function layoutInk(l){
+        // Intro tracking and vertical travel must not move the static design pivot.
+        var intro=QCText.read(l);
+        return l.sourceRectAtTime(intro?intro.end:time,false);
+    }
     function text(n,l) {
         var src=l.text.sourceText,d=src.value,b=n.b,face=postscript(n);
         ensure(!src.numKeys&&!src.expressionEnabled,"Animated source text: "+n.id);
@@ -341,7 +352,7 @@
         d=src.value;
         ensure(alignment(d)===n.align,"Text alignment changed at "+n.id);
         ensure(d.font===face && !d.fontObject.isSubstitute,"Substituted font at "+n.id);
-        var ink=l.sourceRectAtTime(time,false),px,py;
+        var ink=layoutInk(l),px,py;
         ensure(ink.width>0 && ink.height>0,"No visible text: "+n.id);
         ensure(n.flow==="auto" || ink.width<=b.width+1,"Text needs explicit line breaks: "+n.id);
         px=ink.left+ink.width/2;
@@ -378,9 +389,17 @@
     }
     function motion(l) {
         var t=l.transform;
-        return {name:l.name,position:keys(t.position),scale:keys(t.scale),rotation:keys(t.rotation),
+        var out={name:l.name,position:keys(t.position),scale:keys(t.scale),rotation:keys(t.rotation),
                 opacity:keys(t.opacity),range:[l.startTime,l.inPoint,l.outPoint,l.stretch],
                 effects:userFx(l)};
+        var intro=QCText.read(l);
+        if(intro){
+            out.intro=intro.data;out.intro.keys=keys(intro.drive);
+            if(intro.helper&&!helpers[":"+intro.helper.id]){
+                helpers[":"+intro.helper.id]=true;companions.push(intro);
+            }
+        }
+        return out;
     }
     function alignment(v){
         var j=v.justification;
@@ -407,7 +426,7 @@
         ensure(!!(pair.glass&&pair.glass.enabled)===!!(!parked&&n.visible&&n.fx&&n.fx.background_blur)
             && !!(pair.art&&pair.art.enabled)===!!(!parked&&n.visible&&n.art),"Missing or visible parked art: "+n.id);
         if(n.kind==="text"){
-            var v=l.text.sourceText.value,box=l.sourceRectAtTime(time,false);
+            var v=l.text.sourceText.value,box=layoutInk(l);
             row.text={content:v.text.replace(/\r/g,"\n"),post:v.font,size:v.fontSize,
                       color:v.fillColor,tracking:v.tracking,leading:v.leading,
                       animated:!!(l.text.sourceText.numKeys||l.text.sourceText.expressionEnabled),
@@ -525,6 +544,10 @@
         for(j=0;j<S.nodes.length;j++){
             n=S.nodes[j];p=old[":"+was(n.id)];if(!p)continue;
             z=table[":"+p.id];
+            if(n.kind==="text"){
+                var intro=QCText.read(z.node);
+                if(intro)QCText.validateText(n.text,intro.kind);
+            }
             if(move[":"+n.id]){
                 ensure(!moving(ancestors(p,true),ancestors(n,false))||rules.follow,
                     "Animated parent at "+n.id+". Inspect and enable Follow group.");
@@ -670,6 +693,13 @@
             if(locked)l.locked=false;
             if(!prior)l.moveToBeginning();else l.moveAfter(prior);
             if(locked)l.locked=true;
+        }
+        // Rejoin only previously verified AEQC helpers to their own text.
+        for(i=0;i<companions.length;i++){
+            var s=companions[i],h=s.helper,under=s.kind==="marker";
+            if(h.index!==s.layer.index+(under?1:-1)){
+                if(under)h.moveAfter(s.layer);else h.moveBefore(s.layer);
+            }
         }
     }
     var previousProject=null, forkInput=null;

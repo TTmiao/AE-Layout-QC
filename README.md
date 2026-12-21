@@ -6,11 +6,11 @@
 
 在 Pen 里排版，在 After Effects 里做动效。改稿时按图层身份更新位置与文案，保留可编辑文字和已有动画。交付前，逐行检查字号、间距、裁切和入场节奏。
 
-**背景分析与主体避让**　给出主体保护区或多张无字底图，排除覆盖主体的候选，找出高风险文字和采样时刻。 [↗ 版本记录](references/updates.md)
+**八种原生文字入场动效**　在 AE 面板选中点文本，先在副本试播，再应用动画器和两枚可调进度关键帧。 [↗ 版本记录](references/updates.md)
 
 ## 交给智能体安装
 
-**Windows · v0.8.2**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
+**Windows · v0.9.0**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
 
 ```text
 请安装 AE Layout QC 完整 Skill 和 AE 常驻面板。
@@ -33,7 +33,7 @@ python -B scripts/pen_install.py
 如实列出未测项。
 ```
 
-[安装与修复](references/install.md) · [下载](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [版本演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.8.2/demo.gif) · [版本流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.8.2/workflow.png)
+[安装与修复](references/install.md) · [下载](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [版本演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.9.0/demo.gif) · [版本流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v0.9.0/workflow.png)
 
 保存工程并重启 AE，打开 **Window → Pen AE Layout QC.jsx**。拖动标签停靠，保存工作区。Pen 需要登录时，请在官方客户端完成。多版本选择、权限提示和账号验证可能需要本人操作。
 
@@ -101,7 +101,7 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.8.2) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v0.9.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 

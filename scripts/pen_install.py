@@ -12,7 +12,7 @@ from datetime import datetime
 import pen_hosts as hosts
 import pen_shortcut
 
-VERSION = "0.8.2"
+VERSION = "0.9.0"
 NAME = "ae-layout-qc"
 PANEL = "Pen AE Layout QC.jsx"
 RECEIPT = ".ae-layout-qc-install.json"
@@ -28,14 +28,15 @@ FILES = ("SKILL.md", "requirements.txt", "README.md", "README.en.md",
 
 
 REQUIRED = ("agents/openai.yaml", "references/install.md", "references/glass.md",
-            "references/knowledge.md", "references/updates.md", "references/layout-plan.md", *(
+            "references/knowledge.md", "references/updates.md", "references/layout-plan.md",
+            "references/text-motion.md", *(
     "scripts/" + name for name in (
         "pen_install.py", "pen_hosts.py", "pen_setup.py", "pen_smoke.py",
         "pen_shortcut.py", "pen_panel.jsxinc", "pen_capture.py", "pen_canvas.py",
         "pen_sync.py", "pen_canvas.jsxinc", "pen_bridge.py", "pen_bridge.jsxinc",
         "pen_artwork.py", "pen_glass.py", "pen_exchange.py", "pen_mapping.py", "pen_materials.py",
         "revision_book.py", "pen_versions.py", "pen_review.py", "layout_knowledge.py", "layout_plan.py",
-        "layout_background.py",
+        "layout_background.py", "text_motion.jsxinc",
         "pen_paths.py", "pen_pixel_compare.py", "pen_scene.py", "run_qc.py",
         "audit_layout.py", "check_contrast.py", "check_motion.py", "check_pixels.py",
         "collect_ae.jsxinc", "measure_ae.jsxinc", "prepare_ae.py",

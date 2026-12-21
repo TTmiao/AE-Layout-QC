@@ -88,7 +88,7 @@ const c=new CompItem(1),o=glassPreset(0);o.background=2;
 
 class GlassPanel(unittest.TestCase):
     def test_entries_and_copy_workflow(self):
-        for item in ('row([show,material],footer)', '[material,"glass"]', '预览副本',
+        for item in ('row([show,material,animate],footer)', '[material,"glass"]', '预览副本',
                      '应用副本', '浅色文字保护', '取色跟随背景'):
             self.assertIn(item, SOURCE)
         self.assertNotIn("app.project.save", ENGINE)

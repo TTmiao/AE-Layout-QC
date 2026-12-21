@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v0.9.0 · 八种原生文字入场动效 / Eight native text intros
+
+新增「文字动效」入口。支持模糊渐显、逐字上浮、字距收拢、色块揭示、色块标记、数字滚动、字符解码与字符重组。保留源文本、用户变换与可编辑性。自由画板改稿时核对进度关键帧、选择器与色块归属。下方为 AE 实际渲染的八种入场。
+
+Preview and apply native blur, rise, tracking, block reveal, marker, rolling digits, decode and shuffle. Source Text stays editable. The sync checks intro timing, selectors and ownership of shape helpers. The GIF shows an actual render from After Effects.
+
+[操作说明 · Guide](text-motion.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.8.2 · 背景分析与主体避让 / Background-aware placement
 
 排版候选支持 `protect` 保护区与多张 `--plate` 无字 PNG。按文字框计算对比度、边缘密度、明暗跨度与帧间变化，记录采样图的像素校验值。显著区域通过边界色差估计，默认只提示。可显式引用第一张底图，文字层保持独立。候选排序不能代替实际墨迹检验和完整回看。

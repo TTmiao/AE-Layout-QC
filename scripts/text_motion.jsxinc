@@ -1,0 +1,238 @@
+// Native point-text intros. The progress slider owns time, never Source Text.
+// This file is embedded by pen_shortcut at panel build time.
+var QCText = (function () {
+    var sliderName="AEQC | Intro";
+    var ids=["blur","rise","tracking","block","marker","odometer","decode","shuffle"];
+    var labels=["模糊渐显","逐字上浮","字距收拢","色块揭示","色块标记","数字滚动","字符解码","字符重组"];
+    function need(ok,s){if(!ok)throw Error(s);}
+    function integer(n,lo,hi){return typeof n==="number"&&isFinite(n)&&n===Math.round(n)&&n>=lo&&n<=hi;}
+    function known(key){for(var i=0;i<ids.length;i++)if(key===ids[i])return true;return false;}
+    function check(o){
+        need(o&&known(o.kind),"请选择文字动效。");
+        need(integer(o.frames,3,600)&&integer(o.step,0,60),"时长 3–600 帧，错峰 0–60 帧。");
+        need(integer(o.strength,1,200),"强度范围 1–200%。");
+        need(o.group==="all"||o.group==="chars"||o.group==="words"||o.group==="lines","请检查拆分方式。");
+        need(o.ease==="out"||o.ease==="smooth"||o.ease==="linear","请检查缓动。");
+        need(typeof o.start==="number"&&isFinite(o.start),"请检查开始时间。");
+    }
+    function isCode(k){return k==="odometer"||k==="decode"||k==="shuffle";}
+    // Keep narrow Latin characters in their own slots in proportional type.
+    var bins=["0-9","\u4E00-\u9FFF","IJfijlt","MWmw","A-HKLN-VX-Za-eg-hkn-suvx-z"];
+    function validateText(s,kind) {
+        need(typeof s==="string"&&/\S/.test(s),"请选择有内容的文字。");
+        if(kind==="odometer")need(/[0-9]/.test(s),"数字滚动需要 0–9 数字。");
+        if(isCode(kind)){
+            need(!/[\uD800-\uDFFF\u0300-\u036F\u200D\uFE00-\uFE0F]/.test(s),
+                 "字符替换暂不处理组合字符或表情，请用整组渐显。");
+            need(!/[\r\n]/.test(s),"字符替换请先选单行文字。");
+            need(/[A-Za-z0-9\u4E00-\u9FFF]/.test(s),"请选择含数字、中文或英文字母的行。");
+        }
+        if(kind==="shuffle"){
+            var viable=false;
+            for(var i=0;i<bins.length;i++){
+                var chars=s.replace(new RegExp("[^"+bins[i]+"]","g"),"");
+                if(chars.length>1&&chars.replace(new RegExp(chars.charAt(0),"g"),"").length)viable=true;
+            }
+            need(viable,"字符重组需要同组内至少两个不同的汉字、字母或数字。");
+        }
+    }
+    function inspect(comp,l,o){
+        check(o);
+        need(comp instanceof CompItem&&l instanceof TextLayer&&l.containingComp.id===comp.id,"请选择合成中的文字层。");
+        need(!l.locked&&l.enabled&&!l.threeDLayer&&!l.hasTrackMatte&&!l.isTrackMatte&&
+             !l.adjustmentLayer&&!l.guideLayer&&l.stretch===100,"请选可见、未锁定的常速 2D 文字，避开遮罩和引导层。");
+        var src=l.text.sourceText, fx=l.property("ADBE Effect Parade");
+        need(!src.numKeys&&!src.expressionEnabled&&!src.expression,"保留已有的源文本动画。请在独立的静态文字上试用。");
+        var doc=src.value;
+        need(doc.pointText,"请选择点文本。");
+        need(!fx.property(sliderName)&&l.text.animator.numProperties===0,
+             "已有文字动画器或同名控制器。请保留现有动画，换空白文字层或先撤销上次应用。");
+        need(!l.property("ADBE Mask Parade").numProperties,"带蒙版的文字需要单独验收。");
+        need(fx.canAddProperty("ADBE Slider Control")&&l.text.animator.canAddProperty("ADBE Text Animator"),
+             "当前图层不能添加原生文字动画器。");
+        validateText(doc.text,o.kind);
+        var dt=comp.frameDuration, begin=Math.round(o.start/dt)*dt, end=begin+o.frames*dt;
+        need(begin>=Math.max(0,l.inPoint)-.00001&&end<=Math.min(l.outPoint,comp.duration)-dt+.00001,
+             "入场越过图层或合成范围。请移动播放头或缩短时长。");
+        var r=l.sourceRectAtTime(end,false);
+        need(r.width>0&&r.height>0&&doc.fontSize>0,"无法取得文字边界。");
+        return {layer:l,index:l.index,begin:begin,end:end,size:doc.fontSize,rect:r};
+    }
+    function prefix(o){
+        var k=o.kind, group=o.group;
+        // Character replacement and the traveling edge always need a per-character index.
+        var all=group==="all"&&!isCode(k)&&k!=="block";
+        var curve=o.ease==="out"?"1-Math.pow(1-u,3)":(o.ease==="smooth"?"u*u*(3-2*u)":"u");
+        return "var ctrl=effect('"+sliderName+"')(1);\n"+
+            "var p=Math.max(0,Math.min(1,ctrl.value/100));\n"+
+            "var len=Math.max(1,(ctrl.key(2).time-ctrl.key(1).time)/thisComp.frameDuration);\n"+
+            "var i=textIndex-1, n=textTotal;\n"+
+            "var spread="+(all||group==="all"?"0":"Math.min(.72,(n-1)*"+o.step+"/len)")+";\n"+
+            "var delay=n<2?0:spread*i/(n-1);\n"+
+            "var u=Math.max(0,Math.min(1,(p-delay)/(1-spread)));\n"+
+            "var q="+curve+";\n";
+    }
+    function expression(o,type){
+        var pre=prefix(o), k=o.kind;
+        if(type==="hide")return pre+"100*(1-Math.min(1,p*5));";
+        if(type==="edge")return pre+"(p<.49+.48*(i+.5)/Math.max(n,1))?100:0;";
+        if(type==="main")return pre+"100*(1-q);";
+        var text="var s=thisLayer.text.sourceText.toString(); var c=s.charAt(i); var ans=0;\n";
+        if(type==="roll"){
+            return pre+text+"if(/[0-9]/.test(c)&&q<1){var v=(1-q)*"+Math.max(2,Math.round(o.strength*.09))+
+                ";ans=100*(v-Math.floor(v+.5))*Math.min(1,v*2);}\nans;";
+        }
+        need(type==="letters","Invalid selector");
+        var replace;
+        if(k==="odometer"){
+            replace="if(/[0-9]/.test(c)){var cycles=Math.round((1-q)*"+Math.max(2,Math.round(o.strength*.09))+
+                ");dest=48+((orig-48-cycles)%10+10)%10;}";
+        }else if(k==="decode"){
+            replace="if(/[A-Za-z0-9\u4E00-\u9FFF]/.test(c))dest=48+((i*7+tick*3+orig)%10);";
+        }else{
+            replace="var other=/./g;";
+            for(var b=0;b<bins.length;b++){
+                replace+="if(/["+bins[b]+"]/.test(c))other=/[^"+bins[b]+"]/g;";
+            }
+            replace+=
+                "var pool=s.replace(other,'');"+
+                "if(/[A-Za-z0-9\u4E00-\u9FFF]/.test(c)&&pool.length>1){"+
+                "var idx=s.slice(0,i).replace(other,'').length;"+
+                "dest=pool.charCodeAt((idx+1+tick%(pool.length-1))%pool.length);}";
+        }
+        return pre+text+"if(q<.99999&&c){var orig=c.charCodeAt(0),dest=orig,tick=Math.floor(p*"+
+               Math.max(3,Math.round(o.strength*.12))+");"+replace+
+               "ans=(dest-orig)*100/65535;}\nans;";
+    }
+    function animator(l,o,what,props){
+        var a=l.text.animator.addProperty("ADBE Text Animator");
+        a.name="AEQC | "+o.kind+" | "+what;
+        var g=a.property("ADBE Text Animator Properties");
+        for(var i=0;i<props.length;i++)g.addProperty("ADBE Text "+props[i][0]).setValue(props[i][1]);
+        var s=a.property("ADBE Text Selectors").addProperty("ADBE Text Expressible Selector");
+        if(!isCode(o.kind)&&what!=="edge"){
+            var based=s.property("ADBE Text Range Type2");
+            if(o.group==="words")based.setValue(3);
+            if(o.group==="lines")based.setValue(4);
+        }
+        var m=s.property("ADBE Text Expressible Amount");
+        m.expression=expression(o,what);
+        need(m.expressionEnabled&&!m.expressionError,"表达式选择器未生效。"+m.expressionError);
+    }
+    function wipe(comp,l,o,parts){
+        var mark=o.kind==="marker", shape=comp.layers.addShape();parts.helper=shape;
+        shape.name="AEQC | "+o.kind+" | "+l.name;
+        shape.comment="AEQC.Intro|"+o.kind+"|"+l.id;
+        shape.setParentWithJump(l);
+        shape.transform.anchorPoint.setValue([0,0]);
+        shape.transform.position.setValue([0,0]);
+        shape.inPoint=l.inPoint;shape.outPoint=l.outPoint;
+        if(mark)shape.moveAfter(l);else shape.moveBefore(l);
+        var group=shape.property("ADBE Root Vectors Group");
+        group.addProperty("ADBE Vector Shape - Rect");
+        var fill=group.addProperty("ADBE Vector Graphic - Fill");
+        fill.property("ADBE Vector Fill Color").setValue([1,.48,.16,1]);
+        var rect=group.property(1);
+        var init="var owner=thisLayer.parent;var ctrl=owner.effect('"+sliderName+"')(1);"+
+            "var p=Math.max(0,Math.min(1,ctrl.value/100));var r=owner.sourceRectAtTime(ctrl.key(2).time,false);"+
+            "var a="+(mark?"0":"Math.max(0,(p-.48)/.52)")+",b=Math.min(1,p/.46);"+
+            "var w=r.width+16;var h=r.height;\n";
+        rect.property("ADBE Vector Rect Size").expression=init+
+            "[Math.max(.01,w*(b-a)),"+(mark?"Math.max(2,h*.19*"+(o.strength/100)+")":"h+12")+"];";
+        rect.property("ADBE Vector Rect Position").expression=init+
+            "[r.left-8+w*(a+b)/2,r.top+h*"+(mark?".93":".5")+"];";
+        shape.transform.opacity.expression=init+
+           "owner.active && p>0 && p<1 ? owner.transform.opacity*"+
+           (mark?"(.85*Math.min(1,(1-p)*4))":"1")+" : 0;";
+        need(!rect.property("ADBE Vector Rect Size").expressionError&&
+             !rect.property("ADBE Vector Rect Position").expressionError&&
+             !shape.transform.opacity.expressionError,"色块表达式未生效。");
+    }
+    function apply(comp,l,o){
+        var state=inspect(comp,l,o), oldCount=l.text.animator.numProperties, k=o.kind;
+        var fx=l.property("ADBE Effect Parade"), added=null;
+        try{
+            added=fx.addProperty("ADBE Slider Control");added.name=sliderName;
+            var drive=added.property(1);
+            drive.setValueAtTime(state.begin,0);drive.setValueAtTime(state.end,100);
+            for(var z=1;z<=2;z++)drive.setInterpolationTypeAtKey(z,KeyframeInterpolationType.LINEAR,KeyframeInterpolationType.LINEAR);
+            var px=Math.max(1,state.size*o.strength/100), props=[["Opacity",0]];
+            if(isCode(k)){
+                animator(l,o,"hide",props);
+                animator(l,o,"letters",[["Character Offset",65535],["Character Range",2]]);
+                if(k==="odometer")animator(l,o,"roll",[["Position 3D",[0,px*.72,0]]]);
+            }else if(k==="block"||k==="marker"){
+                animator(l,o,k==="block"?"edge":"main",props);
+                wipe(comp,l,o,state);
+            }else{
+                if(k==="rise")props.push(["Position 3D",[0,px*.55,0]]);
+                if(k==="blur")props.push(["Blur",[px*.34,px*.34]]);
+                if(k==="tracking")props.push(["Tracking Amount",Math.min(90,px*.25)]);
+                animator(l,o,"main",props);
+            }
+            return state;
+        }catch(e){
+            // Only remove objects created by this synchronous call.
+            if(state.helper)state.helper.remove();
+            while(l.text.animator.numProperties>oldCount)l.text.animator(l.text.animator.numProperties).remove();
+            if(added)added.remove();
+            throw e;
+        }
+    }
+    function read(l){
+        if(!(l instanceof TextLayer))return null;
+        var fx=l.property("ADBE Effect Parade"),ctrl=null,stack=l.text.animator;
+        var kind="",count=0,i;
+        for(i=1;i<=fx.numProperties;i++)if(fx(i).name===sliderName){
+            need(!ctrl,"Duplicate intro controls: "+l.name);ctrl=fx(i);
+        }
+        for(i=1;i<=stack.numProperties;i++){
+            var parts=stack(i).name.split(" | ");
+            if(parts[0]==="AEQC"){
+                need(parts.length===3&&known(parts[1])&&(!kind||kind===parts[1]),"Invalid intro: "+l.name);
+                kind=parts[1];count++;
+            }
+        }
+        if(!ctrl&&!kind)return null;
+        need(ctrl&&ctrl.matchName==="ADBE Slider Control"&&kind&&ctrl.enabled!==false,
+             "Incomplete intro control: "+l.name);
+        var drive=ctrl.property(1),schedule=isCode(kind)?["hide","letters"]:[kind==="block"?"edge":"main"];
+        if(kind==="odometer")schedule.push("roll");
+        need(count===schedule.length&&stack.numProperties===count,"Check intro animators: "+l.name);
+        need(drive.numKeys===2&&!drive.expression&&drive.keyValue(1)===0&&drive.keyValue(2)===100,
+             "Check intro keys 0 and 100: "+l.name);
+        var c=l.containingComp,end=drive.keyTime(2),start=drive.keyTime(1);
+        need(start>=Math.max(l.inPoint,0)-.00001&&end<=Math.min(c.duration,l.outPoint)-c.frameDuration+.00001,
+             "Intro outside layer: "+l.name);
+        var data={kind:kind,selectors:[]},helper=null;
+        function active(x){
+            need(x&&x.expressionEnabled&&!x.expressionError&&x.expression.indexOf(sliderName)!==-1,
+                 "Check intro expression: "+l.name);
+            return x.expression;
+        }
+        for(i=1;i<=count;i++){
+            var a=stack(i),selectors=a.property("ADBE Text Selectors");
+            need(a.name==="AEQC | "+kind+" | "+schedule[i-1]&&a.enabled!==false&&selectors.numProperties===1,
+                 "Changed intro animator: "+l.name);
+            var sel=selectors.property(1);
+            need(sel.matchName==="ADBE Text Expressible Selector"&&sel.enabled!==false,"Check selector: "+l.name);
+            data.selectors.push([a.name,sel.property("ADBE Text Range Type2").value,
+                                 active(sel.property("ADBE Text Expressible Amount"))]);
+        }
+        if(kind==="marker"||kind==="block"){
+            var idx=l.index+(kind==="marker"?1:-1);
+            if(idx>=1&&idx<=c.numLayers)helper=c.layer(idx);
+            need(helper instanceof ShapeLayer&&helper.parent===l&&helper.comment==="AEQC.Intro|"+kind+"|"+l.id&&
+                 helper.enabled&&!helper.locked&&!helper.solo&&!helper.isTrackMatte&&!helper.hasTrackMatte&&
+                 helper.inPoint<=start+.00001&&helper.outPoint>=end-.00001,"Check adjacent intro shape: "+l.name);
+            var rect=helper.property("ADBE Root Vectors Group").property(1);
+            need(rect&&rect.matchName==="ADBE Vector Shape - Rect","Check intro rectangle: "+l.name);
+            data.helper=[helper.id,helper.name,helper.parent.id,helper.enabled,active(helper.transform.opacity),
+                         active(rect.property("ADBE Vector Rect Size")),active(rect.property("ADBE Vector Rect Position"))];
+        }
+        validateText(l.text.sourceText.value.text,kind);
+        return {layer:l,kind:kind,begin:start,end:end,drive:drive,helper:helper,data:data};
+    }
+    return {ids:ids,labels:labels,sliderName:sliderName,validateText:validateText,check:check,read:read,
+            inspect:inspect,apply:apply,expression:expression};
+})();

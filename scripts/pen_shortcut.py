@@ -250,6 +250,7 @@ def panel_source(destination, file=None, board="", mode="canvas", duration=2.5):
     config = dict(python=interpreter, helper=trusted[1].encode("utf8").hex(), cache=str(cache()),
                   file=str(file or ""), board=board, mode=MODES.index(mode), duration=duration)
     raw = (HERE / "pen_panel.jsxinc").read_text("utf-8")
+    raw = raw.replace("// QC_TEXT_ENGINE", (HERE / "text_motion.jsxinc").read_text("utf-8"))
     text = raw.replace("__PEN_PANEL__", json.dumps(config, ensure_ascii=True).replace("#", r"\u0023"))
     source = re.sub(r"[^\x00-\x7f]", lambda m: json.dumps(m[0])[1:-1], text)
     return source
