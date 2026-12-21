@@ -38,7 +38,7 @@ python -B scripts/pen_install.py verify --agent codex --launch-pen
 
 ### 第一次双向联测
 
-在已获准存放测试文件的位置选择**尚不存在**的子目录。只开一个 AE，使用干净、未命名、没有素材的空工程。样例先检查 AE 字体接口和 Arial Regular，缺少时会在写入工程前停止。脚本会在指定目录新建两个设计稿、AE 工程及核验记录。先导入原生文字，给它加两帧位置动画，再修改排版并核对关键帧，最后将 AE 改字回传到新的 Pen 副本。完成后保留测试工程，不会自动关闭应用。不要拿客户工程做联测。
+在已获准存放测试文件的位置选择**尚不存在**的子目录。只开一个 AE，使用干净、未命名、没有素材的空工程。样例先检查 AE 字体接口和 Arial Regular，缺少时会在写入工程前停止。脚本会在指定目录新建两个设计稿、AE 工程及核验记录。先导入原生文字，给它加两帧位置动画，再修改排版并核对关键帧，再将 AE 改字回传到新的 Pen 副本。最后按回传副本的原文件名同步为 V03，重开检查可编辑文字、两帧位置关键帧和排版横坐标，同时复核原设计未被改写。完成后保留测试工程，不会自动关闭应用。不要拿客户工程做联测。
 
 ```powershell
 $check = Join-Path (Get-Location) "AE-QC-Check-01"
@@ -84,7 +84,7 @@ Sign in **only in Pen Desktop** if prompted. Check **Settings → Account** when
 python -B scripts/pen_install.py verify --agent codex --launch-pen
 ```
 
-Check `skill` and `panelFile` for file integrity, `aeSession` for the running target and `pen.mcp` for the desktop response. Confirm menu and agent loading separately. Use **one empty, untitled AE project** and a new directory in an approved test location for the optional write test. It creates two local designs, imports editable text, adds two position keys, revises the layout, reopens both AE versions, checks the animation and returns a text edit to a separate Pen copy. The sample checks the AE font API and Arial Regular before importing. It leaves the sample project open.
+Check `skill` and `panelFile` for file integrity, `aeSession` for the running target and `pen.mcp` for the desktop response. Confirm menu and agent loading separately. Use **one empty, untitled AE project** and a new directory in an approved test location for the optional write test. It creates two local designs, imports editable text, adds two position keys, revises the layout, reopens both AE versions, checks the animation and returns a text edit to a separate Pen copy. The copy is synced again under its generated name. A third reopen checks the edited text, both keys and the layout origin against the unchanged original design. The sample checks the AE font API and Arial Regular before importing. It leaves the sample project open.
 
 ```powershell
 $check = Join-Path (Get-Location) "AE-QC-Check-01"

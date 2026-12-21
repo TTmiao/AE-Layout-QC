@@ -23,10 +23,10 @@ def fixture(revised=False):
 
 def exercise(root, stage):
     """Target only the generated board in an exact, already checked AEP."""
-    if stage not in ("keyframes", "return"):
+    if stage not in ("keyframes", "return", "verify"):
         raise ValueError(stage)
     first = stage == "keyframes"
-    revision = "V01" if first else "V02"
+    revision = {"keyframes": "V01", "return": "V02", "verify": "V03"}[stage]
     body = """
 (function () {
     var p=app.project, c, title, i, q, t, k;
@@ -46,7 +46,7 @@ def exercise(root, stage):
     k=title.transform.position;
     require(!k.expressionEnabled && !title.text.sourceText.expressionEnabled);
     __MUTATION__
-    p.save();
+    __SAVE__
 })();
 """
     if first:
@@ -55,7 +55,7 @@ def exercise(root, stage):
     k.setValueAtTime(0,[0,24]);
     k.setValueAtTime(0.8,[0,0]);
 """
-    else:
+    elif stage == "return":
         mutation = """
     require(t.text==="Layout 02" && k.numKeys===2);
     require(Math.abs(k.keyTime(1))<0.0001 && Math.abs(k.keyTime(2)-0.8)<0.0001);
@@ -64,6 +64,15 @@ def exercise(root, stage):
     title.text.sourceText.setValue(t);
     require(title.text.sourceText.value.text==="Returned from AE");
 """
+    else:
+        mutation = """
+    require(t.text==="Returned from AE" && !title.text.sourceText.numKeys && k.numKeys===2);
+    require(Math.abs(k.keyTime(1))<0.0001 && Math.abs(k.keyTime(2)-0.8)<0.0001);
+    require(k.keyValue(1)[0]===0 && k.keyValue(1)[1]===24);
+    require(k.keyValue(2)[0]===0 && k.keyValue(2)[1]===0);
+    require(!p.dirty);
+"""
+    body = body.replace("__SAVE__", "" if stage == "verify" else "p.save();")
     target = json.dumps(str(root / ("Pen_" + revision + ".aep")), ensure_ascii=True)
     return revision, body.replace("__TARGET__", target).replace("__MUTATION__", mutation)
 
@@ -118,4 +127,18 @@ def roundtrip(root, ae, server=None):
     if not any(n.get("id") == LABEL and n.get("content") == "Returned from AE"
                for n in returned["children"][0]["children"]):
         raise RuntimeError("Returned copy does not contain the expected editable text")
-    return dict(status="pass", text="editable", keys=2, reopen=2, copy=str(copy), workspace=str(root))
+    result = canvas.run("sync", copy, board=BOARD, ae=ae, server=server)
+    if result.get("revision") != "V03" or result.get("status") != "pass":
+        raise RuntimeError("The returned Pen copy did not pass resync")
+    rev, jsx = exercise(root, "verify")
+    scene = canvas.load(canvas.record(root, rev, "scene.json"))
+    titles = [n for n in scene["nodes"] if n["id"] == LABEL]
+    if (len(titles) != 1 or titles[0]["text"] != "Returned from AE"
+            or abs(titles[0]["b"]["x"] - 72) > 0.01 or source.read_text("utf-8") != payload):
+        raise RuntimeError("The resync changed the original, text or layout position")
+    with host.exclusive(root) as lease:
+        job = root / "work" / rev / "setup-verify.jsx"
+        host.bridge.write_new(job, jsx)
+        host.dispatch(root, lease, rev, rev, "inspect", job, ae, 45)
+    return dict(status="pass", text="editable", keys=2, reopen=3, resync=rev,
+                copy=str(copy), workspace=str(root))

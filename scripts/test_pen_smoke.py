@@ -40,21 +40,31 @@ class SetupRoundTrip(unittest.TestCase):
         self.assertIn("PenArt|QCText|node", body)
         self.assertIn("!p.dirty", body)
         self.assertIn("setValueAtTime" if revision == "V01" else "k.numKeys===2", body)
+        if revision == "V03":
+            self.assertNotIn("p.save(", body)
+            self.assertIn('t.text==="Returned from AE"', body)
 
     def canvas(self, action, source, **options):
         self.calls.append(action)
         self.assertEqual(source.parent, self.root)
         self.assertEqual(options["board"], smoke.BOARD)
         doc = json.loads(source.read_text("utf-8"))
-        second = source.name == "setup-1.pen"
-        self.assertEqual(doc, smoke.fixture(second))
+        accepted = source.name.startswith("Pen-from-AE-")
+        second = source.name == "setup-1.pen" or accepted
+        if not accepted:
+            self.assertEqual(doc, smoke.fixture(second))
         if action == "sync":
-            rev = "V02" if second else "V01"
+            rev = "V03" if accepted else "V02" if second else "V01"
+            if accepted and getattr(self, "skip_resync", False):
+                return dict(status="unchanged", revision="V02")
             (self.root / "work" / rev).mkdir(parents=True)
             record = pen_canvas.record(self.root, rev, "scene.json")
             record.parent.mkdir(exist_ok=True)
             x = 72 if second and not getattr(self, "stale_position", False) else 44
-            scene = dict(nodes=[dict(id=smoke.LABEL, b=dict(x=x))])
+            scene = dict(nodes=[dict(id=smoke.LABEL, b=dict(x=x),
+                                     text=doc["children"][0]["children"][1]["content"])])
+            if accepted:
+                scene["nodes"][0].update(getattr(self, "stale_resync", {}))
             record.write_text(json.dumps(scene), encoding="utf-8")
             return dict(status="pass", revision=rev)
         self.assertEqual(action, "pull")
@@ -77,16 +87,32 @@ class SetupRoundTrip(unittest.TestCase):
             smoke.roundtrip(self.root, "ae")
         self.mock_desktop_ae.assert_not_called()
 
-    def test_two_synced_revisions_and_editable_copy(self):
+    def test_return_copy_is_resynced_and_verified(self):
         result = smoke.roundtrip(self.root, "ae")
-        self.assertEqual(self.calls, ["V00", "sync", "V01", "sync", "V02", "pull"])
+        self.assertEqual(self.calls, ["V00", "sync", "V01", "sync", "V02", "pull", "sync", "V03"])
+        self.assertEqual(result["reopen"], 3)
         self.assertEqual(result["keys"], 2)
         self.assertEqual(result["text"], "editable")
         self.assertTrue(Path(result["copy"]).exists())
 
+    def test_skipped_resync_does_not_count_as_success(self):
+        self.skip_resync = True
+        with self.assertRaisesRegex(RuntimeError, "resync"):
+            smoke.roundtrip(self.root, "ae")
+
     def test_stale_layout_does_not_pass(self):
         self.stale_position = True
         with self.assertRaisesRegex(RuntimeError, "position"):
+            smoke.roundtrip(self.root, "ae")
+
+    def test_stale_resync_position_does_not_pass(self):
+        self.stale_resync = dict(b=dict(x=100))
+        with self.assertRaisesRegex(RuntimeError, "resync changed"):
+            smoke.roundtrip(self.root, "ae")
+
+    def test_stale_resync_text_does_not_pass(self):
+        self.stale_resync = dict(text="Layout 02")
+        with self.assertRaisesRegex(RuntimeError, "resync changed"):
             smoke.roundtrip(self.root, "ae")
 
     def test_stale_copy_does_not_pass(self):
