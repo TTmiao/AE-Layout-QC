@@ -2,6 +2,8 @@
 
 [English](guide.en.md) · [返回首页](../README.md) · [在 Pen 排版后导入 AE](#pen-desktop)
 
+初次制作可跟着[光谱仪练习](../references/workflow.md)完成底图分析、文字入场、标注、改稿回传和逐帧检查。已有工程可从「动态自检」直接查看当前合成。「设计建议」支持本机搜索。
+
 <a id="prompts"></a>
 
 ## 12 个可以直接复制的用法
@@ -281,7 +283,7 @@ python -B -X utf8 "$s\run_qc.py" $inputFile --png-dir $run --out "$run\report.js
 
 ## Pen Desktop
 
-**v0.9.2 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
+**v1.0.0 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
 
 ### 手动安装常驻面板
 

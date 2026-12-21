@@ -10,7 +10,7 @@ import re
 import sys
 import unicodedata
 
-from layout_knowledge import INDEX, local_path, read
+from layout_knowledge import INDEX, by_topic, local_path, read
 
 
 OPEN = "（【「『《〈“‘([{"
@@ -23,7 +23,8 @@ ANCHORS = ("left", "right", "top", "bottom")
 # Default values are examples for a 1920 x 1080 composition, not QC thresholds.
 ROLES = {"title":(86,700,"#F7F9F8"), "subtitle":(46,400,"#F7F9F8"),
          "body":(36,400,"#CED8E0"), "label":(28,400,"#FFB781"),
-         "metric":(74,700,"#FFB781"), "note":(26,400,"#BECBD4")}
+         "metric":(74,700,"#FFB781"), "note":(26,400,"#BECBD4"),
+         "product":(62,700,"#F7F9F8"), "emphasis":(42,700,"#FFB781")}
 
 
 def require(ok, why):
@@ -180,6 +181,7 @@ def prepare(doc, measure):
     for x in items:
         require(isinstance(x,dict) and isinstance(x.get("role"),str) and x["role"] in ROLES,
                 "Unknown or missing role")
+        require(isinstance(x.get("text"), str) and x["text"].strip(), "Missing text")
         key = ident(x.get("id"))
         require(key not in ids, "Duplicate board or item ID")
         ids.add(key)
@@ -235,7 +237,7 @@ def candidate(layout_result, safe, anchor, width):
                 bounds=[x,y,max(r["box"][2] for r in placed),y+h])
 
 
-def plan(doc, measure=None, plates=()):
+def plan(doc, measure=None, plates=(), collection=None):
     board,size,safe,gap,items,focus,prefer = prepare(doc, measure or Fonts())
     family = doc.get("family","Microsoft YaHei")
     require(isinstance(family,str) and family.isprintable() and family.strip() and len(family)<=80
@@ -290,7 +292,14 @@ def plan(doc, measure=None, plates=()):
     if plates or any(k in doc for k in ("protect", "avoidInferred", "minContrast")):
         from layout_background import rank
         rank(result, doc, plates, box)
-    return finish(result)
+    result = finish(result)
+    topics = [k for k in result["advice"] if k in INDEX] + ["hierarchy", "reading", "wrap", "motion"]
+    if any(re.search(r"[，。！？、“”《》：；]", x["raw"]) for x in items):
+        topics.append("punctuation")
+    if plates:
+        topics.extend(["subject", "contrast"])
+    result["knowledge"] = by_topic(topics, collection)
+    return result
 
 
 def finish(result):
@@ -315,7 +324,8 @@ def pen(result, choice=0):
                           width=w,height=h,fill=dict(type="image",url=result["plate"],mode="cover")))
     for row in o["items"]:
         x,y = row["box"][:2]
-        nodes.append(dict(id=row["id"], type="text", name=row["role"]+" / "+row["id"],
+        position = result["reading"].index(row["id"]) + 1
+        nodes.append(dict(id=row["id"], type="text", name=f'{row["role"]} / {row["id"]} / {position:02d}',
                           content=row["text"], x=x, y=y, fontFamily=result["family"],
                           fontWeight=str(row["weight"]), fontSize=row["size"], textGrowth="auto",
                           lineHeight=row["leading"], fill=row["color"]))
@@ -358,7 +368,23 @@ def preview(result):
             note = (f' · 底图 {sample["plate"]} / {escape(sample["id"])}'
                     f' · 对比不足 {share} · 边缘 {sample["edges"]:.1%}')
         out.append(f'</svg><figcaption>0{i+1}　{labels[o["anchor"]]} · {o["width"]} px{note}</figcaption></figure>')
-    out.append('</main><p>浏览器示意，按实机字形与最终背景复核。灰色区域表示主体保护区。</p></html>')
+    out.append('</main><p>浏览器示意，按实机字形与最终背景复核。灰色区域表示主体保护区。</p>')
+    if any(x.get("sourceBits")==16 for x in result.get("sampling",{}).get("frames",[])):
+        out.append("<p>含 16 位底片，排版风险按 8 位 RGB 估算。请在母版复核细节与对比度。</p>")
+    if result["options"]:
+        out.append('<h2>进入 AE</h2><p>按节点 ID 同步画板。多选点文本，打开「文字动效」，'
+                   '通过「内容优先」读取图层名里的顺序。核对第一行、型号与参数，先在副本试播。</p>')
+    out.append('<h2>本次设计建议</h2>')
+    for r in result.get("knowledge", []):
+        out.append(f'<details><summary>{escape(r["action"])}</summary>'
+                   f'<p>适用情况　{escape(r["when"])}<br>例外　{escape(r["exception"])}'
+                   f'<br>复核　{escape(r["check"])}</p>')
+        for case in r["cases"]:
+            out.append(f'<p>本地案例　{escape(case["id"])}　/　{case["start"]:g}–{case["end"]:g} 秒'
+                       f'<br>{escape(case["when"])}　·　{escape(case["action"])}'
+                       f'<br>例外　{escape(case["exception"])}<br>复核　{escape(case["check"])}</p>')
+        out.append('</details>')
+    out.append('</html>')
     return "".join(out)
 
 
@@ -381,6 +407,7 @@ def main(argv=None):
     a.add_argument("--bold", type=Path)
     a.add_argument("--out", type=Path)
     a.add_argument("--preview", type=Path)
+    a.add_argument("--collection", type=Path, help="Include reviewed local cases in the report and preview only")
     a.add_argument("--pen", type=Path)
     a.add_argument("--choice", type=int, default=1)
     a.add_argument("--plate", type=Path, action="append", default=[], help="Ordered text-free sRGB PNG")
@@ -392,7 +419,7 @@ def main(argv=None):
             "Provide a matching family, regular and bold together")
     require(args.bold or data.get("family","Microsoft YaHei")=="Microsoft YaHei",
             "Provide local font files for a custom family")
-    result = plan(data, Fonts(args.regular,args.bold), args.plate)
+    result = plan(data, Fonts(args.regular,args.bold), args.plate, args.collection)
     if args.place_plate:
         from layout_background import attach
         attach(result, args.plate[0] if args.plate else None, args.pen, args.preview)

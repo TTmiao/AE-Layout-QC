@@ -1,0 +1,118 @@
+// The panel embeds only built-in advice. No document, caption or case archive is bundled.
+var QCReport=(function(){
+    var rules=__QC_RULES__;
+    var titles={punctuation:"中文标点",spacing:"行间留白",wrap:"语义断行",hierarchy:"视觉层级",
+                reading:"阅读顺序",composition:"画面构图",background:"背景干扰",subject:"主体避让",
+                overlap:"重叠关系",region:"范围示意",callout:"引线标注",contrast:"文字对比",
+                orientation:"方向定位",integration:"实景融合",style:"风格统一",motion:"动效节奏"};
+    var flags={error:"异常",risk:"风险",review:"复看",unknown:"未测"};
+    function find(key){for(var i=0;i<rules.length;i++)if(rules[i].id===key)return rules[i];return null;}
+    function guide(x){
+        function tip(title,when,action,exception,confirm){
+            return {id:x.rule,title:title,when:when,action:action,exception:exception,check:confirm};
+        }
+        if(x.rule==="region")return tip("屏幕边界","文字或指示点靠近边界或跨缝",
+            "按实际屏幕核对边距和拼缝，先调整位置和运动范围","有意出画的转场","入场、到位和出场帧");
+        if(x.code==="hold")return tip("共同停留","文字与标注共同显示时间过短",
+            "提前入场或延后出点，逐帧复查最短阅读窗口","多段互斥文案应分别检查工作区","按播放速度能否读完每组信息");
+        if(x.code==="unseen")return tip("未见内容","采样点没有有效显示",
+            "核对入点、到位帧、不透明度和工作区，再切换为逐帧","当前帧有意隐藏","至少一帧可见且内容正确");
+        if(x.code==="font"||x.code==="fontInfo")return tip("字体复核","宿主无法确认原字体",
+            "核对 AE 的缺失字体提示和混排字符，再按原规格复测","已确认的字体替换","字体名称、字形与标点换行");
+        if(x.rule==="integration")return tip("测量范围","文字边界无法完整判断",
+            "核对图层内容、遮罩与相机，在最终合成中查看可见像素","仅作辅助的隐藏内容","对应帧的实际可见区域");
+        return find(x.rule);
+    }
+    function lookup(query){
+        var q=query.toLowerCase().replace(/^\s+|\s+$/g,""),parts=q.split(/[\s,，]+/),items=[];
+        for(var i=0;i<rules.length;i++){
+            var r=rules[i],score=0;
+            var body=[r.id,titles[r.id],r.tags.join(" "),r.when,r.action,r.exception,r.check].join(" ").toLowerCase();
+            for(var j=0;j<parts.length;j++)if(parts[j]&&body.indexOf(parts[j])!==-1)score++;
+            if(!q||score)items.push({rule:r,score:score,index:i});
+        }
+        items.sort(function(a,b){return b.score-a.score||a.index-b.index;});return items;
+    }
+    function escape(s){
+        return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+               .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+    function json(value){
+        if(value===null||typeof value==="undefined")return "null";
+        if(typeof value==="number")return isFinite(value)?String(value):"null";
+        if(typeof value==="boolean")return String(value);
+        if(typeof value==="string")return '"'+value.replace(/[\x00-\x1f"\\<>&\u2028\u2029]/g,function(c){
+            return "\\u"+("0000"+c.charCodeAt(0).toString(16)).slice(-4);
+        })+'"';
+        var a=[],i;
+        if(value instanceof Array){for(i=0;i<value.length;i++)a.push(json(value[i]));return "["+a.join(",")+"]";}
+        for(i in value)if(value.hasOwnProperty(i))a.push(json(i)+":"+json(value[i]));
+        return "{"+a.join(",")+"}";
+    }
+    function mode(r){
+        if(r.mode==="still")return "当前帧";
+        if(r.mode==="keys")return "关键时刻抽查";
+        return "工作区逐帧";
+    }
+    function summary(r){
+        var text="需复核 "+r.issues.length+" 项";
+        if(r.status==="clear")text="已测范围未见风险";
+        if(r.status==="incomplete")text="检查范围不完整";
+        if(r.status==="error")text="含异常，共 "+r.issues.length+" 项";
+        return text+(r.omitted?"，另有未列项":"");
+    }
+    function html(r,version){
+        var a=[],i,x,span=r.last-r.first+1;
+        a.push('<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">');
+        a.push('<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">');
+        a.push('<title>'+escape(r.comp)+' · AE Layout QC</title><style>');
+        a.push('*{box-sizing:border-box}body{margin:0;background:#f6f6f3;color:#132633;font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:1120px;margin:auto;padding:4vw 5vw 6vw}');
+        a.push('header{background:#102431;color:#fff;padding:32px;border-radius:18px}small,code{font:13px/1.6 Consolas,monospace}header small{color:#a6e6e1}h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,49px);margin:8px 0;line-height:1.3}h2{font-size:22px;margin:34px 0 12px}');
+        a.push('h3{font-size:17px}header b{color:#ffb979}p{color:#456171}header p{color:#c1d6df}.numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}section,article{background:white;border:1px solid #dce5e8;border-radius:12px;padding:19px}strong{display:block;font-size:25px;color:#086b70}article{margin-top:12px}small{color:#3b6877}');
+        a.push('main{overflow-wrap:anywhere}aside{margin:9px 0 12px;background:#edf1f1;height:7px;border-radius:4px;position:relative}aside i{display:block;position:absolute;min-width:2px;max-width:100%;background:#d8682c;height:100%;border-radius:4px}summary{cursor:pointer;color:#075d69;margin:8px 0}details p{padding:0 0 5px 14px}table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:top;padding:9px;border-bottom:1px solid #d7e1e5}th{font-size:14px}footer{margin-top:30px}article,section,tr{break-inside:avoid}@media print{html,body{background:white}main{padding:0}header{background:none;color:#143442;border-bottom:1px solid #143442}header p,header small,header b{color:#344b58}}');
+        a.push('</style><main><header><small>AE LAYOUT QC　/　'+escape(version)+'　·　'+mode(r)+'</small>');
+        a.push('<h1>'+escape(r.comp)+'</h1><b>'+summary(r)+'</b><p>'+r.width+' × '+r.height+'　/　'+(1/r.dt).toFixed(3)+' fps　/　第 '+r.first+'–'+r.last+' 帧</p></header>');
+        function metric(title,value){a.push('<section><p>'+title+'</p><strong>'+value+'</strong></section>');}
+        a.push('<div class="numbers">');metric("实测帧数",r.samples.length+" / "+span);
+        metric("文字与标注",r.layers.length+" + "+r.links.length);
+        metric("共同停留上限",r.hold===null?"未测":(r.hold*r.dt).toFixed(2)+" s");
+        metric("要求停留",r.hold===null?"未设":r.required+" 帧");a.push("</div>");
+        var seamList=[];
+        for(i=0;i<r.seams.length;i++)seamList.push((r.seams[i].axis===0?"x":"y")+r.seams[i].at);
+        a.push("<p>安全边距 "+r.margin+" px　/　拼缝 "+(seamList.length?seamList.join("　"):"未指定")+"　/　帧号从合成首帧 0 起算。</p>");
+        a.push('<h2>问题定位</h2><p>横线标出首次至末次检出的位置，期间可能有正常帧。打开下方建议查看适用条件。</p>');
+        if(!r.issues.length)a.push("<article>在本次帧段内没有检出已支持的边界问题。交付前仍需回看成片。</article>");
+        for(i=0;i<r.issues.length;i++){
+            x=r.issues[i];
+            a.push('<article><small>'+flags[x.kind]+'　/　'+escape(x.code)+'　/　'+x.first+'–'+x.last+' f　/　检出 '+x.count+' 次</small>');
+            a.push('<h3>'+escape(x.layer)+'</h3><aside><i style="left:'+((x.first-r.first)*100/span).toFixed(4)+'%;width:'+((x.last-x.first+1)*100/span).toFixed(4)+'%"></i></aside>');
+            a.push('<p>'+escape(x.message)+'</p>');
+            var rule=guide(x);
+            if(rule){
+                a.push('<details><summary>'+escape(rule.title||titles[rule.id])+'建议</summary><p>'+escape(rule.when)+'时，'+escape(rule.action)+'。</p>');
+                a.push('<p>例外情况包括'+escape(rule.exception)+'。</p><p>复验时核对'+escape(rule.check)+'。</p></details>');
+            }
+            a.push('</article>');
+        }
+        if(r.omitted)a.push('<p>问题条目达到上限，另有 '+r.omitted+' 次检出未列出，请缩短工作区复核。</p>');
+        if(r.layers.length){
+            a.push('<h2>文字图层</h2><table><tr><th>图层</th><th>入场</th><th>起效或到位</th><th>测得帧数</th></tr>');
+            for(i=0;i<r.layers.length;i++){
+                x=r.layers[i];a.push('<tr><td>'+escape(x.name)+' <code>#'+x.id+'</code></td><td>'+escape(x.kind)+'</td><td>'+x.arrival.toFixed(3)+' s</td><td>'+x.measured+'</td></tr>');
+            }
+            a.push('</table>');
+        }
+        if(r.links.length){
+            a.push('<h2>产品对应关系</h2><p>引线端点最大偏差 '+r.maxTip.toFixed(4)+' px，文字端 '+r.maxTail.toFixed(4)+' px。</p>');
+            a.push('<table><tr><th>标注</th><th>目标</th><th>入场</th><th>测得帧数</th></tr>');
+            for(i=0;i<r.links.length;i++){
+                x=r.links[i];a.push('<tr><td>'+escape(x.name)+'</td><td>'+escape(x.target)+' <code>#'+x.id+'</code></td><td>'+x.begin.toFixed(2)+'–'+x.end.toFixed(2)+' s</td><td>'+x.measured+'</td></tr>');
+            }
+            a.push('</table>');
+        }
+        a.push('<footer><h2>交付前复核</h2><p>此页采用可测二维边界框和控制器数据。时间交集没有扣除淡出和遮挡。请核对内容、编号、实际字形、底片对比度、蒙版、三维层、嵌套合成、特效外扩、动模糊与观看距离。</p>');
+        a.push('<details><summary>查看检查帧号</summary><code>'+r.samples.join(" · ")+'</code></details></footer></main></html>');
+        return a.join("\n");
+    }
+    return {rules:rules,titles:titles,flags:flags,find:find,guide:guide,lookup:lookup,json:json,html:html,mode:mode,summary:summary};
+})();

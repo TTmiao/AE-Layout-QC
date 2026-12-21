@@ -43,8 +43,8 @@ var QCLinks=(function(){
         return {box:rect(center[0],y,w,h),path:[pin,[j,y],[ex,y]]};
     }
     function clash(a,b,pad){
-        var f=expand(a.box,pad),g=expand(b.box,pad);
-        if(touch(f,b.box)||intersects(a.path,g)||intersects(b.path,f))return true;
+        var f=a.box&&expand(a.box,pad),g=b.box&&expand(b.box,pad);
+        if((f&&g&&touch(f,b.box))||(g&&intersects(a.path,g))||(f&&intersects(b.path,f)))return true;
         for(var i=1;i<a.path.length;i++)for(var j=1;j<b.path.length;j++)
             if(cross(a.path[i-1],a.path[i],b.path[j-1],b.path[j]))return true;
         return false;

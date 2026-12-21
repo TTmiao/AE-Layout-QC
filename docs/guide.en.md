@@ -2,6 +2,8 @@
 
 [简体中文](guide.zh-CN.md) · [Back to the overview](../README.en.md) · [Import from Pen into AE](#pen-desktop)
 
+Start with the [instrument walkthrough](../references/workflow.md#english) for placement, motion, labels, revisions and frame-by-frame checks. To review an existing composition, open **动态自检** in the panel. **设计建议** searches local design guidance.
+
 <a id="prompts"></a>
 
 ## 12 prompts for everyday work
@@ -292,7 +294,7 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Recommended for v0.9.2**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+**Recommended for v1.0.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
 
 ### Install the panel manually
 

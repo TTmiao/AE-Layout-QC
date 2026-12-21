@@ -1,5 +1,15 @@
 # 版本记录 · Release notes
 
+## v1.0.0 · 从排版到动态自检 / From layout to motion review
+
+面板新增「设计建议」和「动态自检」。从 16 条内置规则查适用条件与例外。排版时可在本地关联已审核案例，读取不透明的 16 位 PNG 并按 8 位 RGB 估算风险。文字动效沿用首读顺序。支持当前帧、关键时刻抽查和工作区逐帧检查，可定位问题并导出离线 HTML 与 JSON。
+
+随包的光谱仪练习涵盖无字底图、两次排版、文字入场、四条引线和 AE 回传。演示使用 AE 实际渲染。单次检查上限为 2400 个采样帧。边界框和停留上限仍需结合字形、遮挡、对比度与真实播放复核。
+
+Search 16 built-in rules and carry reading priorities into native text animation. Join reviewed cases locally and estimate placement risk on opaque 16-bit plates at 8-bit RGB precision. Inspect one frame, sample key moments or check the work area frame by frame. Locate issues and save offline HTML or JSON. The editable instrument exercise covers layout, motion, four linked callouts and a return trip to Pen. The preview is rendered in After Effects. Split long scans into runs of at most 2400 samples. Check glyphs, contrast, occlusion and playback separately.
+
+[操作说明 · Guide](workflow.md) · [升级与验证 · Upgrade](install.md)
+
 ## v0.9.2 · 产品标注与动态引线 / Product labels and animated leaders
 
 新增「智能标注」。从实际图层边界选点、分配编号、安排左右位置，检测采样时刻的重叠和交叉。用原生形状与图层控制器跟随目标，保留进度键和手工调节。附两版可编辑仪器练习稿生成器。动图来自 AE 实际渲染，展示目标移动、引线延伸与关联高亮。

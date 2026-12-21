@@ -9,13 +9,18 @@ var QCSequence=(function(){
         if(/[\r\n]/.test(s))return false;
         return /^[+\-\u2212]?\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?:\s*(?:%|‰|°[CF]?|℃|[A-Za-z]{1,6}(?:\/[A-Za-z]{1,4})?|[万亿千百人次元台套个米秒吨年天时分度公里小时平方]{1,5}))?$/i.test(s);
     }
+    function planned(r){
+        return /^(title|subtitle|body|label|metric|note|product|emphasis) \/ [A-Za-z][A-Za-z0-9_-]* \/ ([0-9]{2,3})$/.exec(r.name);
+    }
     function role(r){
+        var declared=planned(r);
+        if(declared)return declared[1]==="note"?"label":declared[1];
         var s=r.text.replace(/^\s+|\s+$/g,""),n=r.name.toLowerCase(),a=n.split(" / ")[0];
         if(/subtitle|subhead|副标/.test(a))return "subtitle";
         if(/title|headline|主标|标题/.test(a))return "title";
         if(/product|model|型号|产品名/.test(a))return "product";
         if(/emphasis|highlight|重点|优势/.test(a))return "emphasis";
-        if(/label|caption|注释|单位/.test(a))return "label";
+        if(/label|caption|note|注释|单位/.test(a))return "label";
         if(numeric(s))return "metric";
         if(/metric|reading|参数|数值/.test(a))return "metric";
         if(/body|desc|说明|正文/.test(a)||/[\r\n]/.test(s)||s.length>20)return "body";
@@ -42,7 +47,9 @@ var QCSequence=(function(){
         }
         if(/^(odometer|decode|shuffle|block)$/.test(kind))group="chars";
         if(group==="all"||kind==="block")step=0;
-        return {role:job,rank:ranks[job],kind:kind,group:group,step:step,strength:amount};
+        var plan=planned(r);
+        var rank=plan?Number(plan[2])-1000:ranks[job];
+        return {role:job,rank:rank,kind:kind,group:group,step:step,strength:amount};
     }
     function schedule(rows,o){
         need(rows&&rows.length>=1&&rows.length<=64,"请选择 1–64 个点文本，较大的画面请按阅读组拆分。");

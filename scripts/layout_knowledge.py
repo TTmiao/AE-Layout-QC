@@ -302,8 +302,12 @@ def add_case(file, collection):
 def find(query, limit=3, collection=None):
     if not 1 <= limit <= 20 or len(query)>2000:
         raise ValueError("Query too long or invalid result limit")
-    hits = ranked(score(query))[:limit]
-    results = {k:dict(INDEX[k], cases=[]) for k in hits}
+    return by_topic(ranked(score(query))[:limit], collection)
+
+
+def by_topic(topics, collection=None):
+    """Join reviewed examples only when the caller names a local library."""
+    results = {k:dict(INDEX[k], cases=[]) for k in topics}
     if collection is not None:
         if not local_path(collection).is_dir():
             raise ValueError("Missing local collection")

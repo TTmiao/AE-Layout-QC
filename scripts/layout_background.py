@@ -95,6 +95,21 @@ def digest(image):
     return hashlib.sha256(np.ascontiguousarray(image)).hexdigest()
 
 
+def fingerprint(file, image):
+    with file.open("rb") as stream:
+        header=stream.read(25)
+        if len(header)!=25 or header[24] not in (8,16):
+            raise ValueError("Unreadable plate")
+        result=dict(rgbSha256=digest(image),sourceBits=header[24],analysisBits=8)
+        if header[24]==16:
+            # Reduced RGB cannot distinguish changes confined to the low bytes.
+            h=hashlib.sha256(header)
+            for chunk in iter(lambda: stream.read(1024*1024), b""):
+                h.update(chunk)
+            result["sourceSha256"]=h.hexdigest()
+    return result
+
+
 def rank(result, doc, plates, check_box):
     size=result["size"]
     known=doc.get("protect",[])
@@ -122,8 +137,11 @@ def rank(result, doc, plates, check_box):
     history={}
     for i,file in enumerate(plates,1):
         file=local_path(file)
-        image=read_png(file.parent.resolve(),file.name,size)
-        result["sampling"]["frames"].append(dict(plate=i,size=size,rgbSha256=digest(image)))
+        image=read_png(file.parent.resolve(),file.name,size,allow_16=True)
+        mark=fingerprint(file,image)
+        result["sampling"]["frames"].append(dict(plate=i,size=size,**mark))
+        if mark["sourceBits"]==16:
+            result["unverified"].append(f"Plate {i} analyzed at 8-bit RGB. Check the high-bit-depth master separately.")
         region=propose(image)
         if region:
             result["proposals"].append(dict(plate=i,box=region))
@@ -177,6 +195,7 @@ def attach(result, file, pen, preview):
     if "LayoutPlate" in [result["board"],*result["reading"]]:
         raise ValueError("LayoutPlate is reserved for the background")
     frames=result.get("sampling",{}).get("frames")
-    if not frames or digest(read_png(file.parent.resolve(),file.name,result["size"]))!=frames[0]["rgbSha256"]:
+    mark=fingerprint(file,read_png(file.parent.resolve(),file.name,result["size"],allow_16=True))
+    if not frames or any(frames[0].get(k)!=v for k,v in mark.items()):
         raise ValueError("The first plate has changed. Analyze the current source again.")
     result["plate"]=file.name

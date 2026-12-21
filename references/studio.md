@@ -1,12 +1,14 @@
 # 自由画板 · Free canvas
 
+[完整练习与动态自检 · Walkthrough](workflow.md)串起底图、排版、动效、引线、改稿和回传。面板「设计建议」可查本机规则，「动态自检」能定位当前合成中的问题并导出报告。
+
 选中 AE 点文本后，可从面板进入[文字动效 · Native text motion](text-motion.md)，在副本试播，再回原合成应用。
 
 选中产品的二维实体层后，可用[智能标注 · Linked callouts](callouts.md)生成编号与跟随引线。改稿后复核产品对应关系和动态遮挡。
 
 [English](#english) · [完整安装](install.md) · [信息板模板](pen.md) · [同步流程图](../docs/diagrams/studio-zh-cn.svg)
 
-> **v0.9.2** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
+> **v1.0.0** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
 
 ## 版本历史、方案分支与修改审核
 
@@ -129,7 +131,7 @@ python -B scripts/pen_shortcut.py panel --file "$doc" --board Spectrum --mode ca
 
 **History and review.** In Free canvas, use 历史 to browse saved versions and 新建方案 to fork a saved design with its own assets and working project. Save your edits in the new Pen file, sync, then choose 查看差异. Check the two AE snapshots, layer changes and actual playback. 采用版本 pins the reviewed snapshot. 退回修改 records the reason and keeps the last confirmed version. Neither changes the active project. 切换版本 opens a working AEP without rewinding Pen. Keep all project files, including work and verification directories. Legacy records lack separate frozen AEPs. Only use the upgraded tool to write to upgraded histories.
 
-> **v0.9.2** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
+> **v1.0.0** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
 
 [中文](#快速验证) · [Flowchart](../docs/diagrams/studio-en.svg)
 

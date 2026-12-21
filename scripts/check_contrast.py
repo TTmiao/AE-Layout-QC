@@ -2,13 +2,69 @@
 import argparse
 import json
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 
-def read_png(root, name, size, mask=False):
+def opaque_rgba16(stream, width, height):
+    """Prove both bytes of alpha are opaque, before Pillow reduces RGB to 8 bits.
+
+    For an opaque row over opaque prior rows, each PNG predictor's alpha residual
+    is known. Only the first column and first row have zero-valued neighbors.
+    """
+    if width * height > 24_000_000:
+        raise ValueError("16 位底片最多支持 2400 万像素")
+    stream.seek(8)
+    decoder = zlib.decompressobj()
+    row_size = 1 + 8*width
+    row, carry = 0, b""
+    opaque = b"\xff" * (width-1)
+    zeros = b"\x00" * (width-1)
+    half = b"\x80" * (width-1)
+    try:
+        while True:
+            header = stream.read(8)
+            if len(header)!=8:
+                raise ValueError("PNG 数据不完整")
+            size, kind = int.from_bytes(header[:4],"big"), header[4:]
+            if kind == b"IEND":
+                break
+            if kind != b"IDAT":
+                stream.seek(size+4, 1)
+                continue
+            while size:
+                chunk = stream.read(min(size, 65536))
+                if not chunk:
+                    raise ValueError("PNG 数据不完整")
+                size -= len(chunk)
+                while chunk:
+                    part = decoder.decompress(chunk, row_size-len(carry))
+                    chunk = decoder.unconsumed_tail
+                    carry += part
+                    if decoder.unused_data or row >= height and carry:
+                        raise ValueError("PNG 像素数据超长")
+                    if len(carry) == row_size:
+                        f = carry[0]
+                        if f > 4:
+                            raise ValueError("PNG 过滤方式无效")
+                        first = (255,255,0,128,0)[f] if row else 255
+                        rest = (opaque,zeros,zeros,zeros,zeros)[f] if row else (opaque,zeros,opaque,half,zeros)[f]
+                        expected = bytes([first]) + rest
+                        if carry[7::8]!=expected or carry[8::8]!=expected:
+                            raise ValueError("16 位底片含透明像素，先与实际背景合成")
+                        row += 1
+                        carry = b""
+            stream.seek(4,1)
+    except zlib.error as exc:
+        raise ValueError("PNG 压缩数据异常") from exc
+    if not decoder.eof or carry or row!=height:
+        raise ValueError("PNG 数据不完整")
+
+
+def read_png(root, name, size, mask=False, allow_16=False):
     rel = Path(name)
     if rel.anchor or ".." in rel.parts or rel.suffix.lower() != ".png":
         raise ValueError("需要 PNG 目录内的相对路径")
@@ -16,7 +72,12 @@ def read_png(root, name, size, mask=False):
     if not path.is_relative_to(root):
         raise ValueError("路径越界")
     with path.open("rb") as f:
-        if f.read(25)[24:] != b"\x08":
+        header = f.read(29)
+        wide = len(header)==29 and header[24]==16
+        if wide and allow_16 and not mask:
+            if header[25] not in (2,6) or header[26:29]!=bytes(3):
+                raise ValueError("请使用非交错 RGB 或 RGBA 16 位底片")
+        elif header[24:25] != b"\x08":
             raise ValueError("仅支持 8 位 PNG")
         f.seek(0)
         with Image.open(f) as im:
@@ -28,6 +89,9 @@ def read_png(root, name, size, mask=False):
                 return np.asarray(im)
             if im.mode not in ("RGB", "RGBA") or "transparency" in im.info:
                 raise ValueError("底片需为不透明 RGB")
+            if wide and im.mode=="RGBA":
+                opaque_rgba16(f,*im.size)
+                f.seek(0)
             if im.mode == "RGBA" and im.getchannel("A").getextrema() != (255, 255):
                 raise ValueError("底片含透明像素，先与实际背景合成")
             info = im.info

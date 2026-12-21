@@ -2,7 +2,7 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="0.9.2", working=false, pending=null, lastPen="", wired=false;
+    var version="1.0.0", working=false, pending=null, lastPen="", wired=false;
     var ink=rgb(232,232,232), sub=rgb(164,164,164), muted=rgb(146,146,146);
     var dark=rgb(17,17,17), surface=rgb(28,29,31), raised=rgb(42,42,43), line=rgb(56,56,57);
     var brand=rgb(255,135,67), active=rgb(255,156,99), warning=brand, dim=rgb(106,106,106);
@@ -273,8 +273,10 @@
     var material=button(root,"glass","材质","玻璃材质 · 在独立合成中预览选中矩形的环境透光",false,"tool");
     var animate=button(root,"type","文字动效","选一个点文本调预设，选多个文字层按角色编排入场",false,"tool");
     var mark=button(root,"link","智能标注","为二维部件添加编号、动态引线和高亮",false,"tool");
+    var advice=button(root,"list","设计建议","搜索内置的排版建议、例外与检查方法",false,"tool");
+    var checkMotion=button(root,"check","动态自检","检查当前帧、关键时刻或工作区每一帧",false,"tool");
     var more=button(root,"grid","更多","切换模式、选择画板、打开工具与查看状态",false,"tool");
-    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,animate,mark,more];
+    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,animate,mark,advice,checkMotion,more];
     // AE stacked panel groups can allocate as little as 96 px on first dock.
     // The compact menu proxies the existing buttons, including their enabled state.
     more.onClick=function(){
@@ -284,7 +286,7 @@
             [[free,"grid"],[template,"list"]],[[choose,"folder"],[browse,"layers"]],
             [[go,"send"],[pull,"receive"]],[[inspect,"diff"],[mapping,"link"],[compare,"split"]],
             [[history,"history"],[back,"undo"],[settings,"gear"]],[[show,"open"],[detail,"open"]],
-            [[material,"glass"],[animate,"type"],[mark,"link"]]
+            [[material,"glass"],[animate,"type"],[mark,"link"]],[[advice,"list"],[checkMotion,"check"]]
         ];
         function add(row,entry){
             var source=entry[0],text=source===detail?"运行详情":source.text;
@@ -365,9 +367,15 @@
         row([statusLine],bar);
         row([status],sizeFor(17,20,24,24),mini?1:3);
         var footer=tight?24:30;
-        row([detail],Math.max(23,H-y-footer-gap-(tight?5:12)),gap);
-        if(W>=328)row([show,material,animate,mark],footer);
-        else{animate.visible=mark.visible=false;row([show,material,more],footer);}
+        var space=H-y-gap-(tight?5:12),full=W>=258&&space>=footer*2+gap+23;
+        row([detail],Math.max(23,space-footer-(full?footer+gap:0)),gap);
+        if(full){
+            row([material,animate,mark],footer,gap);
+            row([show,advice,checkMotion],footer);
+        }else{
+            material.visible=animate.visible=mark.visible=advice.visible=false;
+            row([show,checkMotion,more],footer);
+        }
     }
     win.layout={layout:arrange,resize:arrange};
     win.onResizing=win.onResize=arrange;
@@ -468,6 +476,157 @@
     // QC_TEXT_ENGINE
     // QC_SEQUENCE_ENGINE
     // QC_LINKS_ENGINE
+    // QC_REVIEW_ENGINE
+    // QC_REPORT_ENGINE
+    function blockText(parent,w,h){
+        var box=parent.add("edittext",undefined,"",{multiline:true,readonly:true,scrolling:true});
+        box.preferredSize=[w,h];return box;
+    }
+    function knowledgeDialog(key,context){
+        var d=modal("设计建议","本机内置建议供选型与复核。应先满足项目的固定规格。");
+        var row=group(d,false,8);label(row,"关键词",sub);
+        var q=field(row,"",30);q.preferredSize.width=280;
+        var count=label(row,"",brand);count.characters=12;
+        var list=d.add("listbox",undefined,[],{multiselect:false});list.preferredSize=[492,145];
+        var note=blockText(d,492,158),items=[],busy=false;
+        function describeRule(){
+            if(busy||!list.selection)return;
+            var a=items[list.selection.index].rule;
+            if(context&&a.id===key)a=context;
+            note.text=(a.title||QCReport.titles[a.id])+"    /    "+a.id+"\n\n适用    "+a.when+"\n建议    "+a.action+
+                      "\n例外    "+a.exception+"\n复核    "+a.check;
+        }
+        function filter(){
+            busy=true;items=QCReport.lookup(q.text);list.removeAll();var index=0;
+            for(var i=0;i<items.length;i++){
+                var r=items[i].rule;
+                if(context&&r.id===key)r=context;
+                list.add("item",(r.title||QCReport.titles[r.id])+"    /    "+brief(r.action,29));
+                if(r.id===key)index=i;
+            }
+            count.text=items.length+" / "+QCReport.rules.length;
+            if(items.length)list.selection=index;
+            else note.text="没有匹配建议。可试「主体」「引线」「阅读」或「标点」。";
+            busy=false;describeRule();
+        }
+        q.onChanging=filter;list.onChange=describeRule;
+        dialogAction(group(d,false),d,"cancel","关闭",false);
+        filter();d.show();
+    }
+    function writeReview(f,r,asJSON){
+        if(!f)return false;
+        var separator=f.fsName.charCodeAt(2);
+        if(!/^[A-Za-z]:/.test(f.fsName)||(separator!==92&&separator!==47)||f.fsName.slice(2).indexOf(":")!==-1)
+            throw Error("请在本机磁盘上选择报告位置。");
+        var suffix=asJSON?".json":".html";
+        if(f.name.toLowerCase().slice(-suffix.length)!==suffix)f=File(f.fsName+suffix);
+        if(f.exists||!f.parent.exists||f.alias||f.parent.alias)throw Error("请使用本机已有目录下的新文件名，保留旧报告。");
+        var s=asJSON?QCReport.json(r):QCReport.html(r,version);
+        f.encoding="UTF-8";
+        if(!f.open("w"))throw Error("无法写入报告。请检查路径和 AE 脚本读写权限。");
+        try{if(!f.write(s))throw Error("写入失败，请重新选择文件名。");}
+        finally{if(!f.close())throw Error("关闭报告失败，请核对磁盘空间。");}
+        if(!f.exists||!f.length)throw Error("报告未写入。");
+        return f;
+    }
+    function resultsDialog(c,r){
+        var d=modal("动态自检",QCReport.mode(r)+"   /   "+r.samples.length+" 帧   /   "+QCReport.summary(r));
+        var amount="未检查停留";
+        if(r.hold!==null)amount="共同停留上限 "+r.hold+" 帧";
+        label(d,r.layers.length+" 层文字    ·    "+r.links.length+" 条标注    ·    "+amount,brand);
+        var list=d.add("listbox",undefined,[],{multiselect:false});
+        list.preferredSize=[540,151];
+        for(var i=0;i<r.issues.length;i++){
+            var x=r.issues[i];
+            list.add("item",QCReport.flags[x.kind]+"    "+x.first+"–"+x.last+" f    "+brief(x.layer,28)+"    "+x.code);
+        }
+        var desc=blockText(d,540,92);
+        function selected(){
+            if(list.selection){
+                var x=r.issues[list.selection.index],rule=QCReport.guide(x);
+                desc.text=x.layer+"\n"+x.message+"   记录 "+x.count+" 次。\n"+(rule?rule.action:"请结合画面复核。");
+            }else desc.text="本次按二维边界框和控制器检查。请另核实际字形、底图对比、遮罩、嵌套合成与内容准确性。";
+        }
+        list.onChange=selected;
+        if(r.issues.length)list.selection=0;
+        selected();
+        var msg=label(d,"可将报告保存在本机的新文件中，包含图层名称与问题位置。",sub);msg.characters=60;
+        var row=group(d,false,6);
+        var jump=button(row,"open","定位该帧","转到所选条目的首次检出帧");
+        var tips=button(row,"list","对应建议","查看这项设计建议和例外");
+        var html=button(row,"split","导出网页","保存可直接打开的离线 HTML 报告");
+        var json=button(row,"grid","导出数据","保存 JSON 供归档");
+        dialogAction(row,d,"cancel","关闭",false);
+        jump.enabled=tips.enabled=!!r.issues.length;
+        jump.onClick=function(){if(list.selection)d.close(3);};
+        tips.onClick=function(){
+            if(list.selection){
+                var x=r.issues[list.selection.index];knowledgeDialog(x.rule,QCReport.guide(x));
+            }
+        };
+        function exportFile(asJSON){
+            try{
+                var f=File.saveDialog("保存为新文件",asJSON?"JSON:*.json":"HTML:*.html");
+                var saved=writeReview(f,r,asJSON);
+                if(saved)msg.text="已保存    "+brief(saved.fsName,49);
+            }catch(e){msg.text=brief(e.message||e.toString(),55);}
+        }
+        html.onClick=function(){exportFile(false);};json.onClick=function(){exportFile(true);};
+        var pick=d.show();
+        if(pick===3&&list.selection)c.time=r.issues[list.selection.index].first*r.dt;
+    }
+    function reviewDialog(c){
+        var d=modal("动态自检","检查当前合成内的二维文字和标注。逐帧检查使用 AE 工作区。");
+        var row=group(d,false,10);
+        label(row,"范围",sub);
+        var scope=row.add("dropdownlist",undefined,["关键时刻抽查","工作区逐帧","当前帧"]);scope.selection=0;
+        label(row,"安全边距 / px",sub);
+        var edge=field(row,String(Math.round(Math.min(c.width,c.height)*.04)),6);
+        row=group(d,false,9);
+        label(row,"最少停留 / 帧",sub);
+        var hold=field(row,String(Math.round(1/c.frameDuration)),6);
+        label(row,"拼缝",sub);var split=field(row,"",18);
+        label(d,"拼缝可留空。竖缝填 x960，横缝填 y540，多个值以空格分开。",sub);
+        var hint=label(d,"",brand,true);hint.characters=55;
+        var buttons=group(d,false,6);
+        dialogAction(buttons,d,"cancel","取消",false);
+        var start=dialogAction(buttons,d,"check","开始检查",true);
+        function opt(){
+            return {mode:["keys","all","still"][scope.selection.index],
+                    margin:Number(edge.text),hold:hold.enabled?Number(hold.text):0,seams:split.text};
+        }
+        function validate(){
+            hold.enabled=scope.selection.index!==2;
+            try{
+                var o=opt(),range=QCReview.frameWindow(c,o.mode);
+                QCReview.seams(o.seams,c.width,c.height);
+                if(o.mode==="all"&&range[1]-range[0]>=2400)throw Error("工作区超过 2400 帧，请分段检查。");
+                if(!/^\d+$/.test(edge.text)||o.margin*2>=Math.min(c.width,c.height)||
+                   (hold.enabled&&(!/^\d+$/.test(hold.text)||o.hold>1000000)))throw Error("请核对边距和停留帧数。");
+                hint.text="第 "+range[0]+"–"+range[1]+" 帧   /   合成从 0 起算，逐帧检查可能需要一些时间。";
+                start.enabled=true;
+            }catch(e){hint.text=brief(e.message||e.toString(),47);start.enabled=false;}
+        }
+        scope.onChange=edge.onChanging=hold.onChanging=split.onChanging=validate;
+        validate();
+        var accepted=d.show();
+        if(accepted!==1||!start.enabled)return;
+        var options=opt();
+        var result=QCReview.audit(c,options,function(i,total){
+            if(i%40===0){state.text="动态自检   "+(i+1)+" / "+total;repaint(detail);}
+        });
+        report(QCReport.summary(result)+" · "+result.samples.length+" 帧\n结合实际画面核实阅读时间、内容和遮挡。",result.status==="error");
+        resultsDialog(c,result);
+    }
+    advice.onClick=function(){if(!working)knowledgeDialog("");};
+    checkMotion.onClick=function(){
+        if(working)return;
+        try{
+            var c=app.project.activeItem;
+            if(!(c instanceof CompItem))throw Error("请先打开需要检查的合成。");
+            reviewDialog(c);
+        }catch(e){report(e.toString(),true);}
+    };
     function calloutDialog(c,layers){
         var d=modal("智能标注","预览按实际字框，在开始、到位、停留中段和末帧安排标注。");
         var rows=[],i,busy=true,selected=0,existing=QCLinks.read(c);
