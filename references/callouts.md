@@ -6,10 +6,12 @@
 
 ## 十分钟练习
 
-在 Skill 目录运行下方命令。目标选一个尚不存在的练习目录。
+在 Skill 目录用 PowerShell 运行下方命令，指定已获准的仓库外本地父目录。脚本将在其中新建 `instrument-lab`。如有同名目录，改用新名称。
 
-```sh
-python -B scripts/callout_demo.py instrument-lab
+```powershell
+$baseDir = (Resolve-Path -LiteralPath (Read-Host "已获准的练习父目录 / Approved practice parent folder") -ErrorAction Stop).Path
+$run = Join-Path $baseDir "instrument-lab"
+python -B scripts/callout_demo.py "$run"
 ```
 
 1. 用自由画板把 `instrument-1.pen` 的 `Studio` 同步到空白 AE 工程。打开合成，播放头放在起点。练习稿是原创概念图，型号仅作演示。
@@ -22,13 +24,15 @@ python -B scripts/callout_demo.py instrument-lab
 ## 使用边界
 
 - 每批 1–16 个启用的常规 2D 实体层。Pen 图片控制层可解析到对应可见外观。空对象、3D、单独的调整层、引导层、遮罩源、独显和锁定层需另行处理。共用预合成只定位到图层边界。锚点不会跟踪素材内部的运动物体。
-- 自动选点先试中心，遇阻再试四条边的中点。按实际字号测量标签，检查内缩 4% 的安全区、常规文字框、局部图形、已有标注和引线交叉。覆盖画面 65% 以上的非文字底板不参与避让。锚点所在外壳允许穿出。由多个对象叠成的产品、透明区和非矩形对象仍需看画面。
-- 用入场起点、最后到位、各自停留中段和末帧安排初始位置。试排次数有上限。找不到位置时会撤回新增对象。缩短名称、换方向、指定锚点或拆组重试。高速穿越、遮挡、缩放与中途换位请整段回放。
+- 自动选点先试中心，遇阻再试四条边的中点。按实际字号测量标签，检查内缩 4% 的安全区、常规文字框、局部图形、已有标注和引线交叉。自动模式跳过边界框面积超过画面 65% 的非文字图层。若主体也被跳过，先选中它的二维图层，再用「动态自检 → 标注避让 → 保护所选产品」复检。此检查只提示风险，不会重新布置标注。锚点所在外壳允许穿出。由多个对象叠成的产品、透明区和非矩形对象仍需看画面。
+- 用入场起点、最后到位、各自停留中段和末帧安排初始位置。目标和父层的关键帧、快速运动区间也会增加采样。用完 6000 次试排仍有候选时，减少本组选层重试。若已检查的候选均冲突，缩短名称、换方向或指定锚点。检查快速移动和遮挡时，用「动态自检」逐帧检查并回放。
 - 文字和引线各一层，前后相邻。标签位置值是相对端点的偏移，微调后复查。保留编号及后面的两个空格、图层注释、链接控制器与 `AEQC | Trace` 两枚进度键。源文字改长度时底板宽度跟随。请勿改变辅助层的父级、缩放或旋转。
 - 链接由 AE 图层控制器和持久图层 ID 双重确认。改名或调整图层次序不改变已有编号。同步时记录进度、强调、偏移、锚点和目标。目标若归档或不再可见，标注随之隐藏。若重画后换了 ID，先核对[显式重连流程](studio.md)。复制对象后自行改编号或删掉一半图层会触发冲突。
 
 ## English
 
-Run the example generator above into a new directory. Sync the first Studio board. Select the Lens, Pilot, Channel and Power layers. Open **智能标注** (Linked callouts) in the AE panel. Review the per-target names, side and attachment point, then preview a duplicate and create the annotations in the original. Try **关联高亮** and **取消高亮** on a target or a generated layer. Animate the Instrument parent, save and sync the second file. Verify every target association after reopening.
+In PowerShell, enter an approved parent folder outside the repository. The command above creates a fresh `instrument-lab` directory there. Sync the first Studio board. Select the Lens, Pilot, Channel and Power layers. Open **智能标注** (Linked callouts) in the AE panel. Review the per-target names, side and attachment point, then preview a duplicate and create the annotations in the original. Try **关联高亮** and **取消高亮** on a target or a generated layer. Animate the Instrument parent, save and sync the second file. Verify every target association after reopening.
 
-Each label and leader form an adjacent pair. Retain their number prefix, comments, controls and timing keys. Position values offset a label from its moving anchor. The solver samples layer bounds and tests crossings with a finite search. It cannot detect features inside footage, validate product identity or cover every intermediate frame. Review playback, including fast moves and partially occluded parts.
+Each label and leader form an adjacent pair. Retain their number prefix, comments, controls and timing keys. Position values offset a label from its moving anchor. The solver samples target and parent motion. If 6000 trials leave options untested, select fewer parts. If all tested positions conflict, try another anchor, direction or font size.
+
+Automatic checks skip non-text bounds covering more than 65% of the frame. For a large product, select its 2D layer, open **动态自检** and choose **保护所选产品**. The check flags possible overlap without moving labels. Review actual playback and use every work-area frame for fast motion. The solver cannot track features inside footage or validate product identity.

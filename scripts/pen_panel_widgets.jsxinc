@@ -1,0 +1,200 @@
+    var ink=rgb(232,232,232), sub=rgb(164,164,164), muted=rgb(146,146,146);
+    var dark=rgb(17,17,17), surface=rgb(28,29,31), raised=rgb(42,42,43), line=rgb(56,56,57);
+    var brand=rgb(255,135,67), active=rgb(255,156,99), warning=brand, dim=rgb(106,106,106);
+    function rgb(r,g,b){return [r/255,g/255,b/255];}
+    function font(name,style,size){
+        try{return ScriptUI.newFont(name,style,size);}catch(ignore){return win.graphics.font;}
+    }
+    var tech=font("Consolas","REGULAR",12),micro=font("Consolas","REGULAR",11);
+    var titleFont=font("Segoe UI","BOLD",18),ui=font("Microsoft YaHei UI","REGULAR",13);
+    var small=font("Microsoft YaHei UI","REGULAR",12),strong=font("Microsoft YaHei UI","BOLD",14);
+    var icons={
+        type:[[2,3,18,3],[10,3,10,17],[6,17,14,17],[2,3,2,6],[18,3,18,6]],
+        glass:[[2,6,10,2,18,6,10,10,2,6],[2,6,2,14,10,18,18,14,18,6],[10,10,10,18],[6,7,14,4]],
+        pen:[[10,1,17,8,11,18,3,17,2,9,10,1],[3,17,9,11],[9,11,8,9,10,8,11,10,9,11]],
+        folder:[[2,15,2,4,8,4,10,6,18,6,18,9],[2,16,5,9,19,9,16,16,2,16]],
+        send:[[2,10,17,10],[11,4,17,10,11,16]],
+        diff:[[3,3,3,16,8,16],[7,6,16,6,16,17,7,17,7,6],[9,10,14,10],[9,13,13,13]],
+        open:[[9,4,3,4,3,17,16,17,16,11],[10,3,17,3,17,10],[17,3,8,12]],
+        undo:[[2,3,2,9,8,9],[2,9,4,5,8,3,12,3,16,6,17,10,16,14,13,17,7,17]],
+        layers:[[1,6,10,2,19,6,10,10,1,6],[1,10,10,14,19,10],[1,14,10,18,19,14]],
+        link:[[8,6,11,3,14,2,17,4,18,7,14,11],[6,9,2,13,2,15,5,18,8,18,11,15],[6,14,14,6]],
+        receive:[[17,10,2,10],[8,4,2,10,8,16],[17,4,17,16]],
+        history:[[2,8,4,5,7,3,12,3,16,6,17,10,16,14,13,17,7,17,4,15],[2,3,2,8,7,8],[10,6,10,11,13,13]],
+        gear:[[2,6,6,6],[10,6,18,6],[6,3,10,3,10,9,6,9,6,3],[2,14,11,14],[15,14,18,14],[11,11,15,11,15,17,11,17,11,11]],
+        check:[[3,10,8,15,17,5]],
+        cancel:[[5,5,15,15],[5,15,15,5]],
+        right:[[8,5,13,10,8,15]],
+        grid:[[3,3,8,3,8,8,3,8,3,3],[12,3,17,3,17,8,12,8,12,3],[3,12,8,12,8,17,3,17,3,12],[12,12,17,12,17,17,12,17,12,12]],
+        list:[[2,4,18,4,18,16,2,16,2,4],[2,8,18,8],[2,12,18,12],[7,8,7,16]],
+        split:[[7,4,2,4,2,16,7,16],[13,4,18,4,18,16,13,16],[10,1,10,19]]
+    };
+    function color(control, rgb, back) {
+        var g=control.graphics;
+        if(back)g.backgroundColor=g.newBrush(g.BrushType.SOLID_COLOR,rgb);
+        else g.foregroundColor=g.newPen(g.PenType.SOLID_COLOR,rgb,1);
+    }
+    function group(parent,vertical,gap) {
+        var x=parent.add("group");
+        x.orientation=vertical?"column":"row";
+        x.alignment=["fill","top"]; x.spacing=gap==null?8:gap; x.margins=0;
+        x.alignChildren=vertical?["fill","top"]:["left","center"];
+        return x;
+    }
+    function label(parent,caption,rgb,flex) {
+        var x=parent.add("statictext",undefined,caption);
+        color(x,rgb||ink,false);
+        if(flex)x.alignment=["fill","center"];
+        return x;
+    }
+    function drawIcon(g,key,x,y,fg) {
+        var lines=icons[key],pen=g.newPen(g.PenType.SOLID_COLOR,fg,1.45);
+        for(var i=0;i<lines.length;i++){
+            var a=lines[i]; g.newPath(); g.moveTo(x+a[0],y+a[1]);
+            for(var j=2;j<a.length;j+=2)g.lineTo(x+a[j],y+a[j+1]);
+            g.strokePath(pen);
+        }
+    }
+    function pen(g,c,width){return g.newPen(g.PenType.SOLID_COLOR,c,width||1);}
+    function box(g,c,x,y,w,h,border){
+        if(w<=0||h<=0)return;
+        g.newPath();g.rectPath(x,y,w,h);
+        if(border)g.strokePath(pen(g,c));else g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR,c));
+    }
+    function stroke(g,c,x,y,a,b){
+        g.newPath();g.moveTo(x,y);g.lineTo(a,b);g.strokePath(pen(g,c));
+    }
+    function width(g,t,f){
+        if(f===tech)return 7*t.length;
+        if(f===micro)return 6*t.length;
+        var measured=g.measureString(t,f)[0];
+        if(f===small)measured=Math.ceil(measured*1.08);
+        if(f===ui||f===strong)measured=Math.ceil(measured*(f===strong?1.17:1.08));
+        return measured;
+    }
+    function fit(g,t,f,n){
+        if(width(g,t,f)<=n)return t;
+        var a=0,b=Math.min(t.length,Math.max(0,Math.floor(n/2)));
+        while(a<b){
+            var i=Math.ceil((a+b)/2);
+            if(width(g,t.substring(0,i)+"…",f)<=n)a=i;else b=i-1;
+        }
+        return t.substring(0,a)+"…";
+    }
+    function printAt(g,s,f,c,x,y,limit){
+        var text=limit===undefined?s:fit(g,s,f,limit);
+        g.drawString(text,pen(g,c),Math.round(x),Math.round(y-g.measureString("Ag",f)[1]/2-(f===strong?2:0)),f);
+    }
+    function repaint(x){
+        // AE doesn't invalidate a custom Group when notify("onDraw") is called.
+        // Preserve hidden rows in compact layouts and only refresh visible groups.
+        if(x.type==="group"){
+            if(x.visible){x.visible=false;x.visible=true;}
+            return;
+        }
+        try{x.notify("onDraw");}catch(ignore){}
+    }
+    function plate(g,x,y,size){
+        var h=size*.45;
+        for(var i=2;i>=0;i--){
+            var yy=y+(i-1)*size*.44, mid=i===1;
+            g.newPath();g.moveTo(x-size,yy);g.lineTo(x,yy-h);g.lineTo(x+size,yy);
+            g.lineTo(x,yy+h);g.closePath();
+            g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR,mid?rgb(86,48,29):raised));
+            g.strokePath(pen(g,mid?brand:ink));
+            if(!i){
+                stroke(g,ink,x-size*.36,yy,x,yy+size*.16);
+                stroke(g,ink,x,yy+size*.16,x+size*.36,yy);
+            }
+        }
+    }
+    function banner(g,w,h){
+        box(g,dark,0,0,w,h);
+        var narrow=h<44, x=narrow?37:53, cy=Math.floor(h/2);
+        if(!narrow){
+            for(var a=w-10;a>Math.max(143,w-142);a-=14)stroke(g,surface,a,3,a,h-3);
+            for(a=cy%14;a<h;a+=14)stroke(g,surface,Math.max(143,w-142),a,w-2,a);
+        }
+        plate(g,narrow?16:23,cy,narrow?12:19);
+        // AE can measure custom fonts using the OS default metrics.
+        var baseline=narrow?cy-4:cy-13;
+        printAt(g,"PEN",titleFont,ink,x,baseline);
+        printAt(g,"/",titleFont,brand,x+41,baseline);
+        printAt(g,"AE",titleFont,ink,x+56,baseline);
+        if(!narrow){
+            var word="LAYOUT QC";
+            for(var k=0;k<word.length;k++)printAt(g,word.charAt(k),micro,sub,x+k*9,cy+13);
+        }
+        var v="v"+version;
+        printAt(g,v,tech,sub,w-6-width(g,v,tech),cy);
+        if(!narrow){
+            stroke(g,muted,w-7,5,w-1,5);stroke(g,muted,w-4,2,w-4,8);
+        }
+    }
+    function paintButton(x,key,kind,over,down){
+        var g=x.graphics,w=x.size[0],h=x.size[1], cy=Math.floor(h/2);
+        var sel=(kind==="canvas"&&isCanvas())||(kind==="template"&&!isCanvas());
+        var primary=kind==="primary", fieldStyle=kind==="field", off=!x.enabled;
+        var bg=surface,fg=ink,edge=line;
+        if(off)fg=dim;
+        else if(primary){
+            bg=over?active:brand;if(down)bg=rgb(228,107,42);fg=dark;
+        }else{
+            if(sel){bg=rgb(49,35,27);fg=brand;}
+            if(kind==="return"){bg=dark;edge=muted;}
+            if(over)bg=raised;
+            if(down)bg=line;
+            if(over||sel)edge=brand;
+        }
+        box(g,bg,0,0,w,h);
+        if(!primary)box(g,edge,.5,.5,w-1,h-1,true);
+        var t=x.text,f=ui;
+        if(primary)f=strong;
+        else if(kind==="tool"||kind==="canvas"||kind==="template")f=small;
+        var showIcon=true;
+        if(fieldStyle&&w<165){
+            var hint=x===browse?"画板":"选稿";
+            if(!x.placeholder)hint=x===browse?board.text:x.caption;
+            if(w>62){
+                drawIcon(g,key,6,cy-10,fg);
+                printAt(g,hint,small,fg,32,cy,w-38);
+            }else drawIcon(g,key,Math.floor(w/2)-10,cy-10,fg);
+            return;
+        }
+        if(fieldStyle){
+            drawIcon(g,key,10,cy-10,off?dim:(over?brand:ink));
+            var caption=x.caption||t;
+            if(x===browse&&x.placeholder&&w<275)caption="选择画板";
+            printAt(g,caption,ui,x.placeholder&&!off?sub:fg,40,cy,w-74);
+            drawIcon(g,"right",w-27,cy-10,off?dim:muted);
+            return;
+        }
+        if(w<91&&primary)t="同步";
+        if(w<91&&kind==="return")t="回传";
+        if(x===history&&w<width(g,t,f)+38)t="版本";
+        if((kind==="tool"&&w<63)||w<49)t="";
+        if(kind==="template"&&w<90)t="信息板";
+        if(w<width(g,t,f)+39&&t)showIcon=false;
+        var start=Math.floor((w-(showIcon?(t?26:20):0)-width(g,t,f))/2);
+        if(showIcon)drawIcon(g,key,start,cy-10,over&&!primary&&!off?brand:fg);
+        if(t)printAt(g,t,f,fg,start+(showIcon?26:0),cy);
+        if(sel&&!off)box(g,brand,1,h-2,w-2,2);
+    }
+    function button(parent,icon,text,help,primary,kind){
+        var x=parent.add("button",undefined,text),over=false,down=false;
+        x.helpTip=help;
+        x.preferredSize=[Math.max(96,50+15*text.length),primary?36:32];
+        x.alignment=["fill","center"];
+        x.onDraw=function(){paintButton(this,icon,primary?"primary":kind,over,down);};
+        function listen(event,hover,pressed){
+            x.addEventListener(event,function(){over=hover;down=pressed;repaint(x);});
+        }
+        listen("mouseover",true,false);listen("mouseout",false,false);
+        listen("mousedown",true,true);listen("mouseup",true,false);
+        return x;
+    }
+    function field(g,initial,width) {
+        var x=g.add("edittext",undefined,initial);
+        x.characters=width;x.preferredSize.height=28;x.alignment=["fill","center"];
+        return x;
+    }

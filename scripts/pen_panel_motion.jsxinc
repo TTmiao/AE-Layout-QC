@@ -1,0 +1,270 @@
+    // ScriptUI dialogs are modal. Coalesce bursts locally and flush on commit
+    // instead of scheduling callbacks that might run after the dialog closes.
+    function previewFields(fields,validate,hint){
+        var last=0,pending=false;
+        function flush(){
+            if(!pending)return;
+            pending=false;
+            validate();
+            last=new Date().getTime();
+        }
+        function change(){
+            pending=true;
+            if(new Date().getTime()-last>=35)flush();
+            else hint.text="输入中，按回车或移出输入框更新预览。";
+        }
+        for(var i=0;i<fields.length;i++){
+            fields[i].onChanging=change;
+            fields[i].onChange=flush;
+        }
+        return flush;
+    }
+    function calloutDialog(c,layers){
+        var d=modal("智能标注","按目标、父级和障碍的运动关键帧加密抽样。生成后请用动态自检逐帧复核。");
+        var preflight=QCLinks.preview(c,layers);
+        var rows=[],i,busy=true,selected=0,existing=QCLinks.read(c);
+        var next=existing.length?existing[existing.length-1].number+1:1;
+        var list=d.add("listbox",undefined,[],{multiselect:false});
+        list.preferredSize=[465,116];
+        for(i=0;i<layers.length;i++){
+            var l=layers[i],s=l.name.replace(/^[↳· ]+/,"").replace(/[\r\n]/g," ");
+            list.add("item",QCLinks.number(next+i)+"     "+brief(s,43));
+            rows.push({layer:l,text:s,pin:[50,50],side:"auto",autoPin:true});
+        }
+        var row=group(d,false,9);label(row,"名称",sub);
+        var title=field(row,"",22);title.preferredSize.width=199;
+        var side=row.add("dropdownlist",undefined,["自动选侧","放在左侧","放在右侧"]);side.selection=0;
+        row=group(d,false,8);
+        var mode=row.add("dropdownlist",undefined,["自动选点","指定锚点"]);mode.selection=0;
+        label(row,"横向 %",sub);var x=field(row,"50",5);
+        label(row,"纵向 %",sub);var y=field(row,"50",5);
+        row=group(d,false,8);
+        label(row,"字号",sub);var size=field(row,String(Math.max(16,Math.round(c.height/36))),5);
+        label(row,"入场帧",sub);var frames=field(row,String(Math.max(6,Math.round(.85/c.frameDuration))),5);
+        label(row,"间隔帧",sub);var gap=field(row,String(Math.round(.2/c.frameDuration)),4);
+        if(existing.length){
+            row=group(d,false,8);label(row,"已有标注",sub);
+            var light=button(row,"link","关联高亮","强调选中产品、端点和标注");
+            var reset=button(row,"undo","取消高亮","还原关联标注配色");
+            light.onClick=function(){d.close(4);};reset.onClick=function(){d.close(5);};
+        }
+        var help=label(d,"",brand,true);help.characters=55;
+        var actions=group(d,false,6);
+        dialogAction(actions,d,"cancel","取消",false);
+        var preview=button(actions,"split","预览副本","先在副本确认位置和移动范围");
+        var apply=dialogAction(actions,d,"check","创建标注",true);
+        function options(){return {start:c.time,size:Number(size.text),frames:Number(frames.text),gap:Number(gap.text)};}
+        function validate(){
+            if(busy)return;
+            var r=rows[selected];r.text=title.text;r.autoPin=mode.selection.index===0;
+            r.pin=r.autoPin?[50,50]:[Number(x.text),Number(y.text)];
+            r.side=["auto","left","right"][side.selection.index];x.enabled=y.enabled=!r.autoPin;
+            try{
+                var p=preflight(rows,options());
+                preview.enabled=apply.enabled=true;
+                help.text=p.items.length+" 个目标   /   到位 "+p.end.toFixed(2)+" s   /   生成后请核实编号与实际部件。";
+            }catch(e){
+                help.text=brief(e.message||e.toString(),53);
+                if(/^AEQC\.Callout\|/.test(layers[0].comment))help.text="选中了已有标注。可切换关联高亮，新增时请直接选择部件。";
+                preview.enabled=apply.enabled=false;
+            }
+        }
+        function select(){
+            if(!list.selection||busy)return;
+            flush();
+            busy=true;selected=list.selection.index;var r=rows[selected];
+            title.text=r.text;mode.selection=r.autoPin?0:1;
+            x.text=String(r.pin[0]);y.text=String(r.pin[1]);
+            var index=0;if(r.side==="left")index=1;else if(r.side==="right")index=2;
+            side.selection=index;busy=false;validate();
+        }
+        var flush=previewFields([title,x,y,size,frames,gap],validate,help);
+        list.onChange=select;mode.onChange=side.onChange=validate;
+        preview.onClick=function(){flush();if(preview.enabled)d.close(3);};
+        apply.onClick=function(){flush();if(apply.enabled)d.close(1);};
+        list.selection=0;busy=false;select();
+        var action=d.show();
+        if(action!==1&&action!==3&&action!==4&&action!==5)return;
+        if(action===1||action===3)preflight(rows,options());
+        app.beginUndoGroup("AE Layout QC · 智能标注");
+        try{
+            if(action>=4){
+                var count=QCLinks.highlight(c,layers,action===4);
+                report((action===4?"已高亮":"已还原")+" · "+count+" 条标注",false);
+            }else{
+                if(!apply.enabled)return;
+                QCLinks.run(c,rows,options(),action===3);
+                report((action===3?"预览副本":"已创建")+" · "+rows.length+" 条标注\n回看引线、交叉和物件遮挡。",false);
+            }
+        }finally{app.endUndoGroup();}
+    }
+    mark.onClick=function(){
+        if(working)return;
+        var c=app.project.activeItem;
+        if(!(c instanceof CompItem)||!c.selectedLayers.length||c.selectedLayers.length>16){
+            report("智能标注 · 选择 1–16 个部件，或已有的标注和引线。",true);return;
+        }
+        try{calloutDialog(c,c.selectedLayers);}catch(e){report(e.toString(),true);}
+    };
+    function sequenceDialog(comp,layers){
+        var d=modal("文字编排","播放头为起点。先看出场顺序和到位帧，再决定是否应用。");
+        var row=group(d,false,9);label(row,"风格",sub);
+        var style=row.add("dropdownlist",undefined,QCSequence.names);style.selection=0;
+        label(row,"顺序",sub);var order=row.add("dropdownlist",undefined,["内容优先","图层从上至下"]);order.selection=0;
+        row=group(d,false,7);
+        label(row,"总帧数",sub);var duration=field(row,String(Math.round(1.35/comp.frameDuration)),5);
+        label(row,"层间隔",sub);var gap=field(row,String(Math.round(.14/comp.frameDuration)),4);
+        label(row,"最少停留",sub);var hold=field(row,String(Math.round(1/comp.frameDuration)),5);
+        label(row,"帧",sub);
+        var list=d.add("listbox",undefined,[],{multiselect:false});
+        list.preferredSize=[480,174];
+        var choices=[],current=0,p=null,busy=false,compute=QCSequence.preview(comp,layers);
+        row=group(d,false,12);
+        label(row,"选中行",sub);
+        var override=row.add("dropdownlist",undefined,["跟随推荐"].concat(QCText.labels));
+        override.selection=0;
+        var desc=label(row,"",sub);desc.characters=26;
+        var hint=label(d,"",brand,true);hint.characters=54;
+        var buttons=group(d,false,6);
+        dialogAction(buttons,d,"cancel","取消",false);
+        var preview=button(buttons,"split","预览副本","在独立合成检查出场顺序和最后一行");
+        var apply=dialogAction(buttons,d,"check","应用编排",true);
+        function choice(k){for(var i=0;i<QCText.ids.length;i++)if(k===QCText.ids[i])return i;return -1;}
+        function select(){
+            if(!list.selection||!p)return;
+            busy=true;
+            var item=p.items[list.selection.index];current=item.order;
+            override.selection=choice(choices[current])+1;
+            desc.text=brief(item.row.name,21);
+            busy=false;
+        }
+        function update(){
+            if(busy)return;
+            busy=true;
+            try{
+                var o={dt:comp.frameDuration,start:Math.round(comp.time/comp.frameDuration),window:Number(duration.text),
+                       gap:Number(gap.text),hold:Number(hold.text),stack:order.selection.index===1,
+                       style:QCSequence.styles[style.selection.index]};
+                var next=compute(o,choices),index=0,items=list.items;
+                p=next;
+                for(var i=0;i<p.items.length;i++){
+                    var x=p.items[i],role=QCSequence.labels[x.pick.role];
+                    var labelText=QCText.labels[choice(x.option.kind)];
+                    var line=String(i+1)+"    "+role+"    "+labelText+"    "+x.begin+"–"+x.end+" f    "+brief(x.row.name,24);
+                    if(!items[i])list.add("item",line);
+                    else if(items[i].text!==line)items[i].text=line;
+                    if(current===x.order)index=i;
+                }
+                if(!list.selection||list.selection.index!==index)list.selection=index;
+                hint.text="全部到位 "+p.last+" f   /   可停留 "+(p.hold*o.dt).toFixed(2)+" s   /   约 "+p.units+" 字符"+
+                          (p.compressed?"   /   层间隔已缩到 "+p.gap+" 帧":"");
+                preview.enabled=apply.enabled=true;
+            }catch(e){
+                hint.text=brief(e.message||e.toString(),52);preview.enabled=apply.enabled=false;
+            }
+            busy=false;select();
+        }
+        list.onChange=function(){if(!busy)select();};
+        override.onChange=function(){
+            if(!busy&&override.selection){choices[current]=QCText.ids[override.selection.index-1]||"";update();}
+        };
+        style.onChange=order.onChange=update;
+        var flush=previewFields([duration,gap,hold],update,hint);
+        preview.onClick=function(){flush();if(preview.enabled)d.close(3);};
+        apply.onClick=function(){flush();if(apply.enabled)d.close(1);};
+        update();
+        var answer=d.show();
+        if(answer!==1&&answer!==3)return;
+        if(!p||!apply.enabled)return;
+        app.beginUndoGroup("AE Layout QC · 文字编排");
+        try{
+            QCSequence.run(comp,p,answer===3);
+            report((answer===3?"预览副本":"已应用")+" · "+p.items.length+" 层文字\n请检查到位、遮挡和留读时间。",false);
+        }finally{app.endUndoGroup();}
+    }
+    function motionDialog(comp,l){
+        var d=modal("文字动效","起点为当前帧，所有字符共用到位时间。");
+        var inspect=QCText.preview(comp,l);
+        label(d,"图层    "+brief(l.name,32),ink,true);
+        function menu(title,items,index){
+            var r=group(d,false,12);label(r,title,sub).characters=9;
+            var m=r.add("dropdownlist",undefined,items);
+            m.preferredSize=[245,28];m.selection=index;return m;
+        }
+        var rec=QCSequence.recommendation({name:l.name,text:l.text.sourceText.value.text,largest:true},"balanced");
+        var startIndex=0;
+        for(var k=0;k<QCText.ids.length;k++)if(rec.kind===QCText.ids[k])startIndex=k;
+        var preset=menu("入场预设",QCText.labels,startIndex);
+        var unit=menu("拆分方式",["逐字","逐词","逐行","整体"],rec.group==="all"?3:(rec.group==="lines"?2:0));
+        var ease=menu("缓动曲线",["减速到位","平滑起落","匀速"],0);
+        var r=group(d,false,8);label(r,"时长 / 帧",sub);
+        var duration=field(r,String(Math.max(6,Math.round(.9/comp.frameDuration))),5);
+        label(r,"错峰 / 帧",sub);var offset=field(r,"2",4);
+        label(r,"强度 %",sub);var power=field(r,"100",4);
+        var hint=label(d,"",sub,true);hint.characters=49;
+        var status=label(d,"",brand,true);status.characters=49;
+        var buttons=group(d,false,6);
+        dialogAction(buttons,d,"cancel","取消",false);
+        var preview=button(buttons,"split","预览副本","在独立合成试播，不改变原合成");
+        var apply=dialogAction(buttons,d,"check","应用动效",true);
+        function options(){
+            return {kind:QCText.ids[preset.selection.index],start:comp.time,
+                    group:["chars","words","lines","all"][unit.selection.index],
+                    ease:["out","smooth","linear"][ease.selection.index],
+                    step:offset.enabled?Number(offset.text):0,frames:Number(duration.text),
+                    strength:power.enabled?Number(power.text):100};
+        }
+        function validate(){
+            var i=preset.selection.index;
+            if((i>=5||i===3)&&unit.selection.index!==0)unit.selection=0;
+            unit.enabled=i<5&&i!==3;
+            hint.text=["按文字尺寸计算模糊半径。","动画器控制上浮，保留位置关键帧。",
+                "入场时字距更宽，请检查边界。","增加一层跟随文字的揭示色块。",
+                "增加一层临时重点色带。","滚动半角数字，单位和分隔符保持不动。",
+                "数字解码后恢复原字形。","在相同字符组中重新排列。"][i];
+            offset.enabled=i!==3&&unit.selection.index!==3;
+            ease.enabled=i!==3;
+            power.enabled=i!==3;
+            try{
+                var info=inspect(options());
+                status.text="到位 "+info.end.toFixed(2)+" s    /    不改源文本，应用后请检查播放。";
+                apply.enabled=preview.enabled=true;
+            }catch(e){status.text=brief(e.message||e.toString(),44);apply.enabled=preview.enabled=false;}
+        }
+        preset.onChange=unit.onChange=ease.onChange=validate;
+        var flush=previewFields([duration,offset,power],validate,status);
+        preview.onClick=function(){flush();if(preview.enabled)d.close(3);};
+        apply.onClick=function(){flush();if(apply.enabled)d.close(1);};
+        validate();
+        var choice=d.show();
+        if(choice!==1&&choice!==3)return;
+        var opt=options(),copy=null,previewOnly=choice===3,index=l.index;
+        inspect(opt);
+        QCText.inspect(comp,l,opt);
+        app.beginUndoGroup("AE Layout QC · 文字动效");
+        try{
+            if(previewOnly){
+                copy=comp.duplicate();copy.name=comp.name+" · 文字预览";
+                QCLinks.rebind(comp,copy);
+                copy.comment="AEQC.TextPreview";comp=copy;l=copy.layer(index);
+            }
+            var made=QCText.apply(comp,l,opt);
+            if(copy){copy.openInViewer();copy.time=made.begin;}
+            report((copy?"预览副本":"已应用")+" · "+QCText.labels[preset.selection.index]+
+                   "\n播放核实入场和定帧。撤销可退回本次操作。",false);
+        }catch(e){if(copy)copy.remove();throw e;}
+        finally{app.endUndoGroup();}
+    }
+    animate.onClick=function(){
+        if(working)return;
+        var comp=app.project.activeItem;
+        if(!(comp instanceof CompItem)||!comp.selectedLayers.length){
+            report("文字动效 · 选一个点文本调预设，选多个点文本做编排。",true);return;
+        }
+        try{
+            var layers=comp.selectedLayers;
+            for(var i=0;i<layers.length;i++)if(!(layers[i] instanceof TextLayer))throw Error("请只选择文字层。");
+            if(layers.length>1)sequenceDialog(comp,layers);
+            else motionDialog(comp,layers[0]);
+        }catch(e){report(e.toString(),true);}
+    };

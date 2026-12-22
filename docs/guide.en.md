@@ -4,6 +4,10 @@
 
 Start with the [instrument walkthrough](../references/workflow.md#english) for placement, motion, labels, revisions and frame-by-frame checks. To review an existing composition, open **动态自检** in the panel. **设计建议** searches local design guidance.
 
+**v1.1.0**　[Install or upgrade](../references/install.md#english) · [Recover an interrupted sync](#sync-recovery) · [Review versions](../references/studio.md#english) · [Release notes](../references/updates.md)
+
+An existing AE composition needs no Pen connection for **动态自检**. Use **关键时刻抽查** to sample key moments or **工作区逐帧** to catch brief occlusions. **自动检查产品** checks labels and leaders against product bounds. For a large product, select its 2D layer first and choose **保护所选产品**. **仅文字与标注** keeps the earlier text and callout scope. **取消检查** marks the run incomplete. Start a fresh check when ready.
+
 <a id="prompts"></a>
 
 ## 12 prompts for everyday work
@@ -294,14 +298,15 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Recommended for v1.0.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+**Recommended for v1.1.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
 
 ### Install the panel manually
 
 Extract the package to a permanent, writable directory. Install the dependencies and run this command from the directory containing `SKILL.md`.
 
 ```powershell
-python -B scripts/pen_shortcut.py panel --mode canvas --out "Pen AE Layout QC.jsx"
+$panelDir = (Resolve-Path -LiteralPath (Read-Host "Approved panel output folder outside the repository") -ErrorAction Stop).Path
+python -B scripts/pen_shortcut.py panel --mode canvas --out "$panelDir/Pen AE Layout QC.jsx"
 ```
 
 1. The generator embeds the local Python and script paths. Keep that directory in place and the generated JSX private. If the output already exists, back it up and choose an unused output path.
@@ -309,7 +314,7 @@ python -B scripts/pen_shortcut.py panel --mode canvas --out "Pen AE Layout QC.js
 3. Restart AE. Scroll down to the script list in **Window → Pen AE Layout QC.jsx**. Skip the Extensions submenu. Drag the tab into a sidebar and choose **Window → Workspace → Save as New Workspace**. Running the script directly opens a floating window.
 4. Choose 自由画板 (free canvas) or 信息板模板 (list template), a saved file and its top-level board. Run one AE instance and start the first sync with an empty project. Click 差异 (preview changes), then 同步到 AE (sync).
 
-Hover over compact icons for hints. Use 更多 (More) in the smallest layout. Click the status details to inspect results. 打开验收版 opens the current verified project from an empty project. 历史 selects a verified version. 回退 restores the previous one. Closing the floating window stops status checks. A sync already in progress can keep running. Check the project and verification records before retrying after a timeout or closing the window. Regenerate and reinstall after upgrading scripts or moving Python.
+Hover over compact icons for hints. Use 更多 (More) in the smallest layout. Click the status area for 运行详情 (run details). 打开当前版 opens the current working version from an empty project. 回退 restores the previous one. In Free canvas, use 版本与审核 (版本 on a narrow panel) to browse history, create a branch or review changes. Regenerate and reinstall the panel after upgrading scripts or moving Python.
 
 ### Choose a mode
 
@@ -318,9 +323,10 @@ Hover over compact icons for hints. Use 更多 (More) in the smallest layout. Cl
 | Goal | Panel steps |
 | --- | --- |
 | Keep animation | Select file and board → 差异 (changes) → 同步到 AE (sync). If a redraw has a new ID, use 绑定 to reconnect it first. |
-| Return a static edit | Save AE → 回传到 Pen (return) → check the Pen copy → sync it under the generated name. Resolve conflicting fields first. |
+| Return a static edit | Save AE → 回传到 Pen (return) → check the copy → sync once under its generated name. Keep the returned fields and coordinate relationships intact for that first sync. |
 | Inspect a frame | 对照 → 查看对照 → choose a hotspot. Compare the last synced Pen snapshot with AE at the reported time. The default 3 s sample follows visible text and its intro timing. |
-| Restore a project | 历史 (history) → choose a verified version → 切换版本 (switch). Pen stays unchanged. |
+| Review a revision | 版本与审核 → select the latest pending revision at the branch tip → 查看差异. Check the baseline, coverage and playback. 采用版本 pins the approved revision. 退回修改 requires a reason. |
+| Restore a project | 版本与审核 → choose a version → 切换版本 (switch). The Pen source and the approved revision stay unchanged. |
 
 The instructions below cover **信息板模板** (list template) only. This mode provides row timing options. Free-canvas bindings, frame comparison and return buttons are disabled.
 
@@ -392,17 +398,27 @@ Save AE first. In Pen, save the bound design and press **Ctrl+Alt+F9**. Read the
 
 ### 5. Advanced options
 
-Run individual commands as needed. The first reads differences, the second performs a full sync and the third opens the current verified AE project. Stop the shortcut listener first if you are using the same terminal.
+Stop the shortcut listener first. Run individual commands as needed. Start with a read-only diff.
 
 ```powershell
 python -B scripts/pen_sync.py diff "$doc" --board NightBoard
+```
+
+After checking the diff and target project, sync.
+
+```powershell
 python -B scripts/pen_sync.py sync "$doc" --board NightBoard --mode smart --duration 2.5
+```
+
+To open the current verified project, start from an empty AE project.
+
+```powershell
 python -B scripts/pen_sync.py open "$doc" --board NightBoard
 ```
 
 - Append `--previous V02` to `sync` to start from a verified manual revision of the same board in this folder. Substitute the actual ID, then omit this option on subsequent syncs. Add `--keep NightLabel2` for a deliberate break, using the text node ID.
 - Use `python -B scripts/pen_sync.py rollback "$doc" --board NightBoard` to return to the previous verified revision. Append `--target V01` to select a verified revision in the same history. Keep the `核验` folder, original assets and versioned projects.
-- For custom installations append `--ae` and `--server` to the `pen_sync.py` sync command with the absolute paths of the running official AfterFX.exe and Pen desktop MCP executable, respectively.
+- For custom installations append `--ae` and `--server` to the `pen_sync.py` sync command with the absolute paths of the running official AfterFX.exe and Pen desktop MCP executable, respectively. Neither `pen_shortcut.py panel` nor `hotkey` accepts these options. For a custom MCP path, record it during [installation or repair](../references/install.md#english) and run shortcuts from the installed Skill.
 
 #### Manual walkthrough
 
@@ -494,14 +510,24 @@ python -B scripts/pen_bridge.py repair "$run/核验/V02_layout.json" --file "$ru
 
 Open the new sibling file `pen-demo-V02-reflow.pen`. It removes only the breaks verified as unnecessary. Capture the new file as V03, prepare with `--previous V02`, then repeat the import, reopen and check steps. If the source has changed, capture and verify it again. For image snapshots captured before asset hashes were recorded, recapture the original version first.
 
+<a id="sync-recovery"></a>
+
 ### 6. Troubleshoot the Pen workflow
+
+**After a timeout or a closed panel, check the last operation first.** Closing the floating panel can stop progress updates while AE continues working.
+
+1. Reopen the panel and click the status area for **运行详情**. Match the design, board and ticket with the operation, then check the active AEP, unsaved edits and version history. Click the status area again to refresh. Keep `work` and `核验`. Leave locks intact and avoid repeated sync requests.
+2. If a request is still unresolved ten minutes after it started, **已核实任务结束** may appear. Use it only after confirming the task has ended and checking the project. It clears the panel wait without canceling or replaying the operation.
+3. If prompted, return to the original mode and board, preserve unsaved edits and switch to the recorded working version or an empty project. **本次仅核对，未重发** means the check ran without replaying your request. Check for an existing revision before trying again.
+
+**Read warnings after sync.** **有新改动** means the source or assets changed after capture. The revision keeps the captured content. Check the newer edits before syncing again. **待复核** means the source or assets could not be rechecked. Verify paths and access. After a failed rollback, check the reported result against the active project. Preserve unsaved work and avoid overwriting earlier files if recovery failed.
 
 | Symptom | Next action |
 | --- | --- |
 | Capture times out or returns a different board | Open and save the correct copy in Pen Desktop. Verify the MCP executable, frame ID and fonts. |
 | Ambiguous break or text does not fit | Restore any missing word spaces from the source. Use `--keep` with the text ID for deliberate breaks. Check font, size and right padding. Adjust the layout in Pen if needed. |
 | AE reports an error, or a frame is missing | Read the revision's `_status.txt` or `_reopen_status.txt` in `核验`. Check the active project, save state, fonts and write permission. Wait for complete PNGs before checking. |
-| Existing output or interrupted run | Preserve the evidence and capture under an unused revision. Substitute that ID in subsequent commands. Keep `--previous` on the last verified version. |
+| Existing output in the manual workflow | Preserve the evidence and capture under an unused revision. Substitute that ID in subsequent commands. Keep `--previous` on the last verified version. |
 | Node or hierarchy conflict | Keep the prior project. Inspect original row and child IDs, placement parents, row precomps and comments. If an entire panel was rebuilt or row dimensions changed, import into a different folder. |
 | Wrong project or interrupted sync | Inspect the open file and unsaved edits in AE. For a failed candidate, preserve the logs and check the changes before returning to the previous verified project. After a timeout, avoid repeated requests or forcibly clearing a lock. |
 | Static row when switching to smart timing | Add position or opacity entrance keys to the indicated row and save AE. To keep it static, use locked or manual mode. |

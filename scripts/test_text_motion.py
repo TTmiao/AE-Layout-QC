@@ -120,6 +120,22 @@ class TextLayer {
 let c=new CompItem(),l=new TextLayer(c);
 const inspect=()=>QCText.inspect(c,l,opt);
 assert.equal(inspect().end,1);
+const app={project:{revision:1,activeItem:c}};
+l.id=45;c.selectedLayers=[l];
+let measured=0;
+l.sourceRectAtTime=()=>{measured++;return {width:110,height:25}};
+const check=QCText.preview(c,l);
+assert.equal(check(opt).end,1);assert.equal(check({...opt,frames:60}).end,2);
+assert.equal(measured,1);
+assert.throws(()=>check({...opt,kind:"odometer"}));
+assert.throws(()=>check({...opt,frames:120}));
+assert.equal(measured,1);
+c.time=1;check(opt);assert.equal(measured,2);
+c.selectedLayers=[];assert.throws(()=>check(opt),/选择已变/);
+c.selectedLayers=[l];check(opt);assert.equal(measured,3);
+l.text.sourceText.expression="time";app.project.revision++;
+assert.throws(()=>check(opt),/源文本动画/);
+delete l.text.sourceText.expression;
 c.numLayers=1;c.layer=()=>({solo:true});assert.throws(inspect);c.layer=()=>l;
 l.comment="AEQC.Callout|label|1|47";assert.throws(inspect);l.comment="";
 for(const k of ["locked","threeDLayer","hasTrackMatte","isTrackMatte","guideLayer"]){

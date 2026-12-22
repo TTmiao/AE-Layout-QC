@@ -36,16 +36,29 @@ var QCText = (function () {
             need(viable,"字符重组需要同组内至少两个不同的汉字、字母或数字。");
         }
     }
-    function inspect(comp,l,o){
+    // Use one solo scan for a synchronous inspection pass. Never reuse it for writes.
+    function batch(comp){
+        need(comp instanceof CompItem,"请选择合成中的文字层。");
+        var n=comp.numLayers;
+        for(var i=1;i<=n;i++)need(!comp.layer(i).solo,"请先关闭合成中的独显，再检查入场和色块。");
+        return function(l,o,doc){return inspectLayer(comp,l,o,doc);};
+    }
+    function timing(o,dt,first,stop){
+        var begin=Math.round(o.start/dt)*dt, end=begin+o.frames*dt;
+        need(begin>=first-.00001&&end<=stop-dt+.00001,
+             "入场越过图层或合成范围。请移动播放头或缩短时长。");
+        return {begin:begin,end:end};
+    }
+    function inspect(comp,l,o){return batch(comp)(l,o);}
+    function inspectLayer(comp,l,o,doc){
         check(o);
         need(comp instanceof CompItem&&l instanceof TextLayer&&l.containingComp.id===comp.id,"请选择合成中的文字层。");
         need(!/^AEQC\.Callout\|/.test(l.comment),"标注文字已有联动入场，请调整标注进度键。");
-        for(var i=1;i<=comp.numLayers;i++)need(!comp.layer(i).solo,"请先关闭合成中的独显，再检查入场和色块。");
         need(!l.locked&&l.enabled&&!l.threeDLayer&&!l.hasTrackMatte&&!l.isTrackMatte&&
              !l.adjustmentLayer&&!l.guideLayer&&l.stretch===100,"请选可见、未锁定的常速 2D 文字，避开遮罩和引导层。");
         var src=l.text.sourceText, fx=l.property("ADBE Effect Parade");
         need(!src.numKeys&&!src.expressionEnabled&&!src.expression,"保留已有的源文本动画。请在独立的静态文字上试用。");
-        var doc=src.value;
+        doc=doc||src.value;
         need(doc.pointText,"请选择点文本。");
         need(!fx.property(sliderName)&&l.text.animator.numProperties===0,
              "已有文字动画器或同名控制器。请保留现有动画，换空白文字层或先撤销上次应用。");
@@ -53,12 +66,43 @@ var QCText = (function () {
         need(fx.canAddProperty("ADBE Slider Control")&&l.text.animator.canAddProperty("ADBE Text Animator"),
              "当前图层不能添加原生文字动画器。");
         validateText(doc.text,o.kind);
-        var dt=comp.frameDuration, begin=Math.round(o.start/dt)*dt, end=begin+o.frames*dt;
-        need(begin>=Math.max(0,l.inPoint)-.00001&&end<=Math.min(l.outPoint,comp.duration)-dt+.00001,
-             "入场越过图层或合成范围。请移动播放头或缩短时长。");
-        var r=l.sourceRectAtTime(end,false);
+        var span=timing(o,comp.frameDuration,Math.max(0,l.inPoint),Math.min(l.outPoint,comp.duration));
+        var r=l.sourceRectAtTime(span.end,false);
         need(r.width>0&&r.height>0&&doc.fontSize>0,"无法取得文字边界。");
-        return {layer:l,index:l.index,begin:begin,end:end,size:doc.fontSize,rect:r};
+        return {layer:l,index:l.index,begin:span.begin,end:span.end,size:doc.fontSize,rect:r};
+    }
+    // AE's revision advances for edits (including solo), but not for selection
+    // or playhead moves. A dialog only owns the layers it opened with.
+    function context(comp,layers){
+        var ids=[],id=comp.id;
+        for(var i=0;i<layers.length;i++)ids.push(layers[i].id);
+        return function(){
+            var project=app.project,active=project.activeItem;
+            need(active&&active.id===id&&comp.id===id,"合成已切换，请重新选择文字。");
+            var selected=comp.selectedLayers,msg="选择已变，请重新预览。";
+            need(selected.length===ids.length,msg);
+            for(var j=0;j<ids.length;j++)need(selected[j].id===ids[j],msg);
+            var rev=project.revision;
+            if(typeof rev!=="number")return null;
+            return [rev,comp.time,comp.numLayers,comp.duration,comp.frameDuration,comp.width,comp.height].join("/");
+        };
+    }
+    function preview(comp,l){
+        var current=context(comp,[l]),stamp=null,text,first,stop;
+        return function(o){
+            var key;
+            try{key=current();}catch(e){stamp=null;throw e;}
+            if(key===null||stamp!==key){
+                stamp=null;
+                var doc=l.text.sourceText.value;
+                batch(comp)(l,o,doc);
+                text=doc.text;
+                first=Math.max(0,l.inPoint);stop=Math.min(l.outPoint,comp.duration);
+                stamp=key;
+            }
+            check(o);validateText(text,o.kind);
+            return timing(o,comp.frameDuration,first,stop);
+        };
     }
     function prefix(o){
         var k=o.kind, group=o.group;
@@ -236,5 +280,5 @@ var QCText = (function () {
         return {layer:l,kind:kind,begin:start,end:end,drive:drive,helper:helper,data:data};
     }
     return {ids:ids,labels:labels,sliderName:sliderName,validateText:validateText,check:check,read:read,
-            inspect:inspect,apply:apply,expression:expression};
+            inspect:inspect,apply:apply,expression:expression,batch:batch,timing:timing,context:context,preview:preview};
 })();

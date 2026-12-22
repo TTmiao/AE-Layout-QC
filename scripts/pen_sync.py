@@ -4,7 +4,7 @@ Each run directory has a shared revision sequence and one pointer per board.
 Use a clean AE instance with the expected project open or an empty project.
 """
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 import hashlib
 import json
 import math
@@ -19,7 +19,7 @@ import time
 from PIL import Image
 import pen_bridge as bridge
 import pen_hosts
-from pen_capture import board_nodes, capture, check_assets
+from pen_capture import board_nodes, capture, check_assets, source_check
 
 MUTEX = "Local\\PenLayoutQCSync"
 
@@ -76,7 +76,9 @@ def exclusive(root):
         except FileExistsError as exc:
             raise RuntimeError("检测到同步锁，请先确认前一次操作已结束 " + str(lock)) from exc
         try:
-            yield (lock, nonce)
+            # The per-dispatch lease expires on exit. The request identity survives
+            # it so that late replies and repeated panel tickets can be reconciled.
+            yield (lock, nonce, {})
         finally:
             if safe(lock).read_text("ascii") == nonce:
                 lock.unlink()
@@ -121,9 +123,9 @@ def board_identity(root, revision):
     return ("PenQC." + data["board"], item_id)
 
 
-def wrapper(lease, prior, target, job, marker, stage="import", identity=None):
+def wrapper(lease, prior, target, job, marker, stage="import", identity=None, original=None):
     """Only reopen the expected, clean project. An expired request cannot run."""
-    lock, nonce = lease
+    lock, nonce = lease[:2]
     return """(function () {
 var lease=File(%s), marker=File(%s), p=app.project;
 function ensure(ok,msg){if(!ok)throw Error(msg);}
@@ -134,7 +136,23 @@ function isCurrent(){
 function finish(msg){
  if(!marker.exists && marker.open('w')){marker.encoding='UTF-8';marker.writeln(msg);marker.close();}
 }
+function checkBoard(p,id){
+ var match=null;
+ ensure(id,'Missing board identity');
+ for(var j=1;j<=p.numItems;j++){
+   var entry=p.item(j);
+   if(entry instanceof CompItem && entry.comment===id[0]){
+     ensure(!match,'Duplicate target board');match=entry;
+   }
+ }
+ ensure(match && match.id===id[1],'Wrong or missing target board');
+}
+var switched=false,wasOpen=!!p.file,original=%s;
 try {
+ ensure(isCurrent(),'Expired request');
+ var started=File(marker.fsName+'.started');
+ ensure(!started.exists&&started.open('w'),'Cannot record AE start');
+ started.writeln('START');started.close();
  ensure(isCurrent(),'Expired request');
  var prior=%s,target=%s,job=%s,stage=%s;
  if(prior)prior=File(prior);
@@ -142,10 +160,17 @@ try {
  ensure(!p.dirty,'Save AE edits first');
  if(p.file){ensure(prior&&prior.fsName===p.file.fsName,'Another AE project is open');}
  else {ensure(p.numItems===0,'AE is not empty');}
+ if(stage==='probe'){
+   if(p.file)checkBoard(p,original);
+   finish('DONE');return;
+ }
  if(stage==='recover')ensure(p.file&&prior&&p.file.fsName===prior.fsName,'Candidate is not open');
  if(target){
    ensure(target.exists,'Target does not exist');
+   if(stage==='rollback'&&p.file)checkBoard(p,original);
+   ensure(isCurrent(),'Expired request');
    if(p.file)ensure(p.close(CloseOptions.DO_NOT_SAVE_CHANGES),'Cannot close clean project');
+   switched=stage==='rollback';
    app.open(target);p=app.project;
    ensure(p.file&&p.file.fsName===target.fsName&&!p.dirty,'Cannot reopen target');
  }else if(prior&&!p.file){
@@ -154,26 +179,42 @@ try {
    ensure(p.file&&p.file.fsName===prior.fsName&&!p.dirty,'Cannot open verified project');
  }
  if(stage==='open'||stage==='rollback'||stage==='recover'){
-   var expected=%s,found=null;
-   ensure(expected,'Missing target identity');
-   for(var i=1;i<=p.numItems;i++){
-     var item=p.item(i);
-     if(item instanceof CompItem && item.comment===expected[0]){
-       ensure(!found,'Duplicate target board');
-       found=item;
-     }
-   }
-   ensure(found&&found.id===expected[1],'Wrong or missing target board');
+   var expected=%s;
+   checkBoard(p,expected);
  }
  if(job){
    ensure(isCurrent(),'Expired request');
    $.global.PenQCDispatch=true;
-   try{$.evalFile(File(job));}finally{delete $.global.PenQCDispatch;}
+   $.global.PenQCLease=isCurrent;
+   try{$.evalFile(File(job));}finally{delete $.global.PenQCDispatch;delete $.global.PenQCLease;}
  }
  finish('DONE');
-}catch(e){finish('ERROR '+e.toString()+' line '+e.line);}
+}catch(e){
+ var reason=e.toString()+' line '+e.line;
+ // Only this synchronous call knows that it closed the original. A request
+ // refused before the switch must never close an unrelated project.
+ if(switched){
+   try{
+     p=app.project;
+     ensure(isCurrent()&&!p.dirty,'Expired request or unsaved edits');
+     if(wasOpen)ensure(prior&&prior.exists,'Original project missing');
+     if(p.file){
+       ensure(p.file.fsName===target.fsName,'Unexpected open project');
+       ensure(p.close(CloseOptions.DO_NOT_SAVE_CHANGES),'Cannot close failed target');
+     }else ensure(!p.numItems,'Unexpected project contents');
+     if(wasOpen){
+       app.open(prior);p=app.project;
+       ensure(p.file&&p.file.fsName===prior.fsName&&!p.dirty,'Cannot reopen original');
+       checkBoard(p,original);
+     }
+     reason+=' | original restored';
+   }catch(back){reason+=' | check AE before retrying: '+back.toString();}
+ }
+ finish('ERROR '+reason);
+}
 })();
 """ % (quote(lock), quote(marker), quote(nonce),
+       json.dumps(original, ensure_ascii=True).replace("#", r"\u0023"),
        quote(prior) if prior else "null", quote(target) if target else "null",
        quote(job) if job else "null", quote(stage),
        json.dumps(identity, ensure_ascii=True).replace("#", r"\u0023"))
@@ -186,6 +227,119 @@ def ae_expression(script):
     return "$.evalFile(File('" + escaped + "'));"
 
 
+def rollback(root, lease, dest, head, driver, publish, ae, timeout):
+    """The wrapper handles open/identity failures. Compensate a failed publish
+    only after a confirmed switch, never while an AE call may still be running."""
+    driver(root, lease, dest, head, "rollback", None, ae, timeout)
+    try:
+        publish(dest)
+    except Exception as error:
+        try:
+            driver(root, lease, head, dest, "recover", None, ae, timeout)
+        except Exception as recovery:
+            raise RuntimeError(f"回退记录写入失败，记录仍为 {head}。请核对 AE 中的 {dest}，"
+                               f"保留未保存的修改。{error} / {recovery}") from error
+        raise RuntimeError(f"回退记录写入失败，已恢复原工程 {head}。{error}") from error
+
+
+def pending_path(root):
+    return safe(root / "核验" / "pen-sync-pending.json")
+
+
+@contextmanager
+def staged_record(path, record):
+    """Only ever clean up a scratch file created by this transaction."""
+    scratch = safe(path.with_suffix("." + secrets.token_hex(8) + ".tmp"))
+    stream = scratch.open("x", encoding="utf-8", newline="\n")
+    try:
+        with stream:
+            json.dump(record, stream, ensure_ascii=False, indent=2, allow_nan=False)
+        yield scratch
+    finally:
+        # A failed cleanup must not hide the error that triggered recovery.
+        with suppress(OSError, ValueError):
+            safe(scratch).unlink(missing_ok=True)
+
+
+def publish_state(path, data):
+    with staged_record(path, data) as scratch:
+        scratch.replace(path)
+
+
+def mark_pending(path, record):
+    if path.exists():
+        raise RuntimeError("上次 AE 操作待核实，未开始新操作")
+    with staged_record(path, record) as scratch:
+        # Publish only a complete record without replacing an existing one.
+        if os.name == "nt":
+            scratch.rename(path)
+        else:
+            os.link(scratch, path)
+
+
+def clear_pending(path):
+    try:
+        path.unlink()
+    except OSError as exc:
+        raise TimeoutError(f"AE 操作待核实，版本记录未更新。请核对当前工程，检查 {path} 的写入权限。") from exc
+
+
+def begin_request(root, lease, state, head, action, ae, timeout):
+    """A retry first settles the previous command. Never replay it or infer
+    publication from an AEP or a DONE marker alone."""
+    if not lease:
+        return
+    pending = pending_path(root)
+    ticket = os.getenv("PENQC_TICKET") or lease[1]
+    if not re.fullmatch("[a-f0-9]{32}", ticket):
+        raise ValueError("Invalid sync ticket")
+    lease[2].update(ticket=ticket, state=state.name, head=head, action=action)
+    if os.getenv("PENQC_TICKET"):
+        folder = safe(root / "work" / "requests")
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            bridge.write_new(folder / (ticket + ".json"), json.dumps(lease[2]))
+        except FileExistsError as error:
+            raise RuntimeError("该票据已接收，请先核对上一次结果，禁止重复执行") from error
+    if pending.exists():
+        old = bridge.load(pending)
+        rev = bridge.valid_revision(old["revision"])
+        key = old["key"]
+        if not re.fullmatch(r"[a-z]+-[a-f0-9]{16}", key):
+            raise ValueError("旧任务记录无效，请核对核验目录")
+        if old["state"] != state.name or old["head"] != head:
+            raise RuntimeError("上次 AE 操作待核实，请先选择原模式与画板，核对当前版本记录")
+        marker = safe(root / "work" / rev / (key + ".txt"))
+        result = marker.read_text("utf-8-sig").strip() if marker.exists() else ""
+        stage = key.split("-")[0]
+        info = f"票据 {old['ticket'][:8]} · {stage} · {rev}"
+        suffix = "_reopen" if stage == "reopen" else ""
+        status = safe(root / "核验" / (rev + suffix + "_status.txt"))
+        render = stage in ("import", "reopen")
+        log = status.read_text("utf-8-sig", errors="replace") if render and status.is_file() else ""
+        if "ERROR " in log:
+            info += " · AE 脚本未完成"
+        elif result == "DONE":
+            info += " · AE 已返回"
+        elif result.startswith("ERROR "):
+            info += " · AE 未执行或报错"
+        elif safe(Path(str(marker) + ".started")).exists():
+            info += " · 未收到结束标记"
+        else:
+            info += " · 未确认开始"
+        if render and project_path(root, rev).exists():
+            info += f" · 已有 Pen_{rev}.aep，未自动发布"
+        expected = f"已记录的 {head} 或空工程" if head else "空工程"
+        try:
+            # Serialized on AE's main thread after any running JSX. This probe
+            # neither opens nor closes anything, even if the project is empty.
+            dispatch(root, lease, head or rev, head, "probe", None, ae, min(timeout, 15))
+        except Exception as error:
+            raise RuntimeError(f"{info}。暂停写入。请核对 AE，保留修改后切回{expected}再核对。{error}") from error
+        clear_pending(pending)
+        raise RuntimeError(f"{info}。已核对 AE 与版本记录，本次仅核对，未重发。需要继续请再次操作。")
+
+
 def dispatch(root, lease, revision, previous, stage, job, ae, timeout):
     identity = board_identity(root, revision) if stage in ("open", "rollback", "recover") else None
     exe = desktop_ae(ae)
@@ -196,54 +350,90 @@ def dispatch(root, lease, revision, previous, stage, job, ae, timeout):
     script = lane / (basename + ".jsx")
     prior = project_path(root, previous) if previous else None
     target = project_path(root, revision) if stage in ("reopen", "rollback", "recover") else None
-    bridge.write_new(script, wrapper(lease, prior, target, job, marker, stage, identity))
+    original = board_identity(root, previous) if previous and stage in ("rollback", "probe") else None
+    bridge.write_new(script, wrapper(lease, prior, target, job, marker, stage, identity, original))
     suffix = "_reopen" if stage == "reopen" else ""
     status = root / "核验" / (revision + suffix + "_status.txt")
     image = root / "核验" / (revision + ("_reopen" if suffix else "_AE") + ".png")
     render_job = job and stage != "inspect"
     if render_job and (safe(status).exists() or safe(image).exists()):
         raise FileExistsError("Output already present at " + revision)
-    proc = subprocess.Popen([str(exe), "-s", ae_expression(script)], stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            creationflags=subprocess.CREATE_NO_WINDOW)
+    # Persist intent before handing control to AE, including when the disk
+    # later becomes unwritable. Only a terminal response clears this record.
+    pending = pending_path(root)
+    context = lease[2] if len(lease) > 2 else {}
+    tracked = bool(context) and stage != "probe"
+    if tracked:
+        mark_pending(pending, dict(context, revision=revision, key=basename))
+    try:
+        proc = subprocess.Popen([str(exe), "-s", ae_expression(script)], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
+    except OSError:
+        if tracked:
+            clear_pending(pending)
+        raise
+    try:
+        wait_for_ae(proc, marker, status, image, render_job, revision, timeout)
+    except TimeoutError as error:
+        ticket = context.get("ticket", lease[1])
+        raise TimeoutError(f"AE {stage} · {revision} · 票据 {ticket[:8]} 待核实。"
+                           "不要覆盖前版，先核对 AE 工程，未自动重发。") from error
+    except RuntimeError:
+        if tracked:
+            clear_pending(pending)
+        raise
+    else:
+        if tracked:
+            clear_pending(pending)
+
+
+def wait_for_ae(proc, marker, status, image, render_job, revision, timeout):
     until = time.monotonic() + timeout
-    while time.monotonic() < until:
-        if proc.poll() not in (None, 0):
-            raise RuntimeError("AfterFX -s failed")
+    while True:
         try:
             code = safe(marker).read_text("utf-8-sig").strip() if marker.exists() else ""
             if code.startswith("ERROR "):
+                if " | original restored" in code:
+                    raise RuntimeError("回退未成功，已恢复切换前状态。" + code)
+                if " | check AE before retrying:" in code:
+                    raise RuntimeError("未能恢复原工程，请先检查 AE 当前工程并保留未保存的修改。" + code)
                 raise RuntimeError(code)
-            if render_job:
+            if code == "DONE" and render_job:
                 log = safe(status).read_text("utf-8-sig").strip() if status.exists() else ""
                 if "ERROR " in log:
                     raise RuntimeError(log)
-                if code == "DONE" and log.endswith("DONE " + revision):
+                if log.endswith("DONE " + revision):
                     with Image.open(safe(image)) as frame:
                         frame.verify()
                     return
             elif code == "DONE":
                 return
-        except (OSError, SyntaxError):
+        except (OSError, SyntaxError, UnicodeDecodeError):
             pass  # Frame or marker still being written.
-        time.sleep(.25)
-    raise TimeoutError("AE " + stage + " timed out. Inspect the project before retrying")
+        remaining = until - time.monotonic()
+        if remaining <= 0 or proc.poll() not in (None, 0):
+            raise TimeoutError("AE result not confirmed")
+        time.sleep(min(.25, remaining))
 
 
-def compare(old, new):
+def compare(old, new, old_assets=None, new_assets=None):
     """Rows are keyed by stable identity. A name or ordinal never establishes a match."""
-    def indexed(nodes):
+    def indexed(nodes, assets):
         children = {}
         for n in nodes:
             children.setdefault(n["parent"], []).append(n)
         def body(n):
+            fill = n.get("fill")
+            url = fill.get("url") if isinstance(fill, dict) else None
             return ({k: v for k, v in n.items() if k not in ("bounds", "name")},
+                    assets.get(url) if assets and isinstance(url, str) else None,
                     [body(c) for c in children.get(n["id"], [])])
         return {n["id"]: ((group["id"], i, group.get("gap", 0) if i else 0), body(n))
                 for group in nodes
                 if group.get("name") in ("A.list", "B.list")
                 for i, n in enumerate(children.get(group["id"], []))}
-    a, b = indexed(old), indexed(new)
+    a, b = indexed(old, old_assets), indexed(new, new_assets)
     return dict(added=[k for k in b if k not in a], removed=[k for k in a if k not in b],
                 moved=[k for k in b if k in a and a[k][0] != b[k][0]],
                 changed=[k for k in b if k in a and a[k][1] != b[k][1]])
@@ -283,11 +473,18 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
         history = data["history"]
         if head and head not in history:
             raise ValueError("Broken version pointer")
+        begin_request(root, lease, state, head, action, ae, timeout)
         last = previous or head
         old = bridge.load(layout_path(root, last)) if last else None
         if old and (old["revision"] != last or old["board"] != board):
             raise ValueError("Wrong board or revision")
-        diff = compare(old["nodes"] if old else [], list(nodes.values()))
+        assets = {}
+        # Bind only the selected board. A sibling's assets must not cause a
+        # spurious revision, and missing live assets must not block rollback.
+        if action in ("sync", "diff"):
+            check_assets(list(nodes.values()), root, assets)
+        diff = compare(old["nodes"] if old else [], list(nodes.values()),
+                       old.get("assets") if old and assets else None, assets)
 
         def reply(status, revision, message):
             parent = history.get(revision, {}).get("previous")
@@ -297,9 +494,7 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
 
         def publish(revision):
             data["current"] = revision
-            scratch = state.with_suffix("." + secrets.token_hex(8) + ".tmp")
-            bridge.write_new(scratch, json.dumps(data, ensure_ascii=False, indent=2))
-            scratch.replace(state)
+            publish_state(state, data)
 
         if action in ("status", "diff"):
             return reply("pass", last, "已读取绑定版本和源稿差异" if last else "此画板尚未绑定")
@@ -314,15 +509,10 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
             if not head or dest not in history or head == dest:
                 raise ValueError("无可回退版本，请在同画板已通过的版本中选择")
             restore = verified(root, board, dest)
-            diff = compare(old["nodes"], restore["nodes"])
-            driver(root, lease, dest, head, "rollback", None, ae, timeout)
-            publish(dest)
+            diff = compare(old["nodes"], restore["nodes"], old.get("assets"), restore.get("assets"))
+            rollback(root, lease, dest, head, driver, publish, ae, timeout)
             return reply("pass", dest, "已回退 AE 工程，Pen 原稿保持不变")
 
-        assets = {}
-        # Only the bound frame determines whether a sync is needed. A sibling
-        # board's edit or a pretty-print round trip must not create a new AEP.
-        check_assets(list(nodes.values()), root, assets)
         fingerprint = hashlib.sha256(raw).hexdigest()
         binding = hashlib.sha256(json.dumps([list(nodes.values()), assets], sort_keys=True,
                                             allow_nan=False).encode()).hexdigest()
@@ -333,7 +523,7 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
                     history[last].get("options") == opts):
                 return reply("unchanged", last, "已保存的 Pen 画板和同步选项未变，未操作 AE。可用 open 打开当前验收版")
         rev = reserve(root)
-        layout = capture(doc, rev, board, server)
+        layout = capture(doc, rev, board, server, snapshot_assets=assets)
         if (layout != layout_path(root, rev) or bridge.load(layout)["source"] != fingerprint or
                 bridge.load(layout)["board"] != board):
             raise ValueError("Source changed during capture")
@@ -362,8 +552,7 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
             history[last] = dict(previous=None)
         history[rev] = dict(previous=last, options=opts, binding=binding)
         publish(rev)
-        return reply("pass", rev, "已同步并完成重开复检" if doc.read_bytes() == raw else
-                     "已同步采集时的版本，Pen 有更晚的改动，请再次同步")
+        return source_check(reply("pass", rev, "已同步并完成重开复检"), doc, raw, assets)
 
 
 def main():

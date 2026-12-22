@@ -61,6 +61,16 @@ var QCReport=(function(){
         if(r.status==="error")text="含异常，共 "+r.issues.length+" 项";
         return text+(r.omitted?"，另有未列项":"");
     }
+    function coverage(r){
+        var text=r.mode==="keys"?"仅抽查所列帧，短暂遮挡需逐帧复核。":
+                 r.mode==="still"?"仅检查当前帧。":"逐帧检查工作区。";
+        if(r.reason)return "本次检查未完成。"+r.reason;
+        if(!r.samples.length)return "没有可测帧，未执行逐帧测量。";
+        if(!r.links.length)return text;
+        if(!r.products)return text+" 未检查非文字产品遮挡。";
+        return text+" 产品避让 · "+(r.products.mode==="selected"?"指定":"自动")+"实测 "+r.products.checked+
+               " / "+r.products.count+" 层"+(r.products.mode==="auto"?"，跳过占画面超过 65% 的大图。":"。");
+    }
     function html(r,version){
         var a=[],i,x,span=r.last-r.first+1;
         a.push('<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">');
@@ -80,11 +90,12 @@ var QCReport=(function(){
         var seamList=[];
         for(i=0;i<r.seams.length;i++)seamList.push((r.seams[i].axis===0?"x":"y")+r.seams[i].at);
         a.push("<p>安全边距 "+r.margin+" px　/　拼缝 "+(seamList.length?seamList.join("　"):"未指定")+"　/　帧号从合成首帧 0 起算。</p>");
+        a.push('<p>'+escape(coverage(r))+'</p>');
         a.push('<h2>问题定位</h2><p>横线标出首次至末次检出的位置，期间可能有正常帧。打开下方建议查看适用条件。</p>');
-        if(!r.issues.length)a.push("<article>在本次帧段内没有检出已支持的边界问题。交付前仍需回看成片。</article>");
+        if(!r.issues.length&&r.status!=="incomplete")a.push("<article>在本次帧段内没有检出已支持的边界问题。交付前仍需回看成片。</article>");
         for(i=0;i<r.issues.length;i++){
             x=r.issues[i];
-            a.push('<article><small>'+flags[x.kind]+'　/　'+escape(x.code)+'　/　'+x.first+'–'+x.last+' f　/　检出 '+x.count+' 次</small>');
+            a.push('<article><small>'+flags[x.kind]+(x.rule==="subject"?"　/　产品避让":"")+'　/　'+escape(x.code)+'　/　'+x.first+'–'+x.last+' f　/　检出 '+x.count+' 次</small>');
             a.push('<h3>'+escape(x.layer)+'</h3><aside><i style="left:'+((x.first-r.first)*100/span).toFixed(4)+'%;width:'+((x.last-x.first+1)*100/span).toFixed(4)+'%"></i></aside>');
             a.push('<p>'+escape(x.message)+'</p>');
             var rule=guide(x);
@@ -114,5 +125,5 @@ var QCReport=(function(){
         a.push('<details><summary>查看检查帧号</summary><code>'+r.samples.join(" · ")+'</code></details></footer></main></html>');
         return a.join("\n");
     }
-    return {rules:rules,titles:titles,flags:flags,find:find,guide:guide,lookup:lookup,json:json,html:html,mode:mode,summary:summary};
+    return {rules:rules,titles:titles,flags:flags,find:find,guide:guide,lookup:lookup,json:json,html:html,mode:mode,summary:summary,coverage:coverage};
 })();

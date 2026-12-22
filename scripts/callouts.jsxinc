@@ -49,16 +49,24 @@ var QCLinks=(function(){
             if(cross(a.path[i-1],a.path[i],b.path[j-1],b.path[j]))return true;
         return false;
     }
-    function problem(a,frame,safe,pad){
+    // The label never covers a product. A pin may leave a surrounding casing,
+    // unless that other object was explicitly selected for protection.
+    function productHit(a,b,targetId,pad){
+        var z=pad?expand(b.box,pad):b.box;
+        if(a.box&&touch(a.box,z))return "label";
+        if(!a.path.length)return "";
+        var tip=a.path[0];
+        if(b.text)return intersects(a.path,z)?"leader":"";
+        if(inside(tip,b.box)&&(!b.forced||b.id===targetId))return "";
+        // A pin inside a neighbor's margin can still point away from it.
+        return intersects(a.path,inside(tip,z)?b.box:z)?"leader":"";
+    }
+    function problem(a,frame,safe,pad,targetId){
         var r=a.box,tip=a.path[0];
         if(r[0]<safe[0]||r[1]<safe[1]||r[2]>safe[2]||r[3]>safe[3]||!inside(tip,safe))return "edge";
         for(var i=0;i<frame.boxes.length;i++){
-            var b=frame.boxes[i],z=expand(b.box,pad);
-            if(touch(r,z))return "label";
-            // Near a neighbor, the pin can already be inside its margin. The actual
-            // obstacle is still binding and a line pointing away need not be rejected.
-            if(b.text&&intersects(a.path,z))return "leader";
-            if(!b.text&&!inside(tip,b.box)&&intersects(a.path,inside(tip,z)?b.box:z))return "leader";
+            var hit=productHit(a,frame.boxes[i],targetId,pad);
+            if(hit)return hit;
         }
         for(var j=0;j<frame.used.length;j++)if(clash(a,frame.used[j],pad))return "cross";
         return "";
@@ -81,9 +89,9 @@ var QCLinks=(function(){
                 var dx=(side?-preferred:preferred)*(x.w/2+Math.max(42,gaps[d]*scale)),dy=ys[v]*step;
                 var routes=[],i;
                 for(i=0;i<frames.length;i++){
-                    if(frames[i].time>x.until+.00001){routes.push(null);continue;}
+                    if(frames[i].time<x.start-.00001||frames[i].time>x.until+.00001){routes.push(null);continue;}
                     var pin=variants[m].pins[i],a=route(pin,[pin[0]+dx,pin[1]+dy],x.w,x.h);
-                    if(problem(a,frames[i],safe,pad))break;
+                    if(problem(a,frames[i],safe,pad,x.layer&&x.layer.id))break;
                     routes.push(a);
                 }
                 if(routes.length!==frames.length)continue;
@@ -93,10 +101,12 @@ var QCLinks=(function(){
                 for(i=0;i<frames.length;i++)if(routes[i])frames[i].used.pop();
                 if(ok){x.pin=variants[m].pin;return true;}
                 results.pop();
+                if(budget<0)return false;
             }
             return false;
         }
-        check(trial(0),"采样时刻没有找到安全位置。请换锚点、方向、字号或减少本组选层。");
+        if(!trial(0))throw Error(budget<0?"已用完 6000 次试排，尚有候选未检查。请减少本组选层再试。":
+            "采样时刻的候选位置均有冲突。请换锚点、方向或字号。");
         return results;
     }
     function visual(l){return l instanceof ShapeLayer||l instanceof TextLayer||l instanceof AVLayer;}
@@ -104,8 +114,8 @@ var QCLinks=(function(){
         for(var p=l;p;p=p.parent)if(p.threeDLayer||(p instanceof TextLayer&&p.threeDPerChar))return false;
         return true;
     }
-    function corners(l,t){
-        var b=l.sourceRectAtTime(t,false),x=b.left,y=b.top,u=x+b.width,v=y+b.height;
+    function corners(l,t,bounds){
+        var b=bounds||l.sourceRectAtTime(t,false),x=b.left,y=b.top,u=x+b.width,v=y+b.height;
         var pts=[[x,y],[u,y],[u,v],[x,v]],r=[Infinity,Infinity,-Infinity,-Infinity];
         for(var i=0;i<pts.length;i++){
             var q=l.sourcePointToComp(pts[i]);
@@ -190,18 +200,49 @@ var QCLinks=(function(){
               "请选已启用、未锁定的二维实体层。组请选具体部件。");
         return l;
     }
-    function inspect(c,rows,o){
+    function context(c,rows){
+        var state={pairs:read(c),targets:[]},j;
+        for(j=1;j<=c.numLayers;j++)check(!c.layer(j).solo,"请先关闭独显。");
+        for(j=0;j<rows.length;j++)state.targets.push(target(c,rows[j].layer));
+        return state;
+    }
+    // Scoped to one modal dialog. Cache the expensive whole-stack checks and
+    // Pen node -> visual mappings, never time-dependent geometry or user inputs.
+    function preview(c,layers){
+        var cached=null,key="";
+        function ids(list){
+            var a=[];
+            for(var j=0;j<list.length;j++)a.push(list[j].id);
+            return a.join(",");
+        }
+        var selected=ids(c.selectedLayers),targets=ids(layers);
+        return function(rows,o){
+            var p=app.project,current=p.activeItem,revision=p.revision,a=[];
+            for(var i=0;i<rows.length;i++)a.push(rows[i].layer);
+            if(!current||current.id!==c.id||ids(c.selectedLayers)!==selected||ids(a)!==targets){
+                cached=null;
+                throw Error("合成或选层有变化，请重新打开智能标注。");
+            }
+            var stamp=[c.id,revision,c.time,c.frameDuration,c.duration,c.numLayers,c.width,c.height,o.start].join("|");
+            if(!cached||key!==stamp||typeof revision!=="number"){
+                cached=null;
+                cached=context(c,rows);key=stamp;
+            }
+            return inspect(c,rows,o,cached);
+        };
+    }
+    function inspect(c,rows,o,state){
         check(c instanceof CompItem&&rows.length>0&&rows.length<=16,"选择同一合成内 1–16 个部件。");
         check(valid(o.size,12,180)&&valid(o.frames,3,600)&&Math.floor(o.frames)===o.frames&&
               valid(o.gap,0,60)&&Math.floor(o.gap)===o.gap&&valid(o.start,0,c.duration),
               "请核对字号 12–180、入场 3–600 帧和间隔 0–60 帧。");
-        var pairs=read(c),next=pairs.length?pairs[pairs.length-1].number+1:1,used={},data=[];
+        state=state||context(c,rows);
+        var pairs=state.pairs,next=pairs.length?pairs[pairs.length-1].number+1:1,used={},data=[];
         check(next+rows.length-1<=999,"编号最多为 999。");
-        for(var j=1;j<=c.numLayers;j++)check(!c.layer(j).solo,"请先关闭独显。");
         var dt=c.frameDuration,start=Math.round(o.start/dt)*dt,end=start+(o.frames+o.gap*(rows.length-1))*dt;
         var stop=c.duration-dt;
         for(var i=0;i<rows.length;i++){
-            var r=rows[i],l=target(c,r.layer),s=content(r.text);
+            var r=rows[i],l=state.targets[i],s=content(r.text);
             check(!used[":"+l.id],"请勿重复选择同一部件。");used[":"+l.id]=true;
             check(r.pin&&valid(r.pin[0],0,100)&&valid(r.pin[1],0,100)&&/^(left|right|auto)$/.test(r.side),
                   "请填写 0–100 的横向和纵向锚点百分比。");
@@ -226,16 +267,80 @@ var QCLinks=(function(){
         var pos=pinAt(pair.target,pinValue(pair,t),t);
         return route(pos,center,box.width+32,box.height+20);
     }
-    function obstacles(c,t,pairs,targets){
-        var frame={boxes:[],used:[],time:t};
+    function obstacleLayers(c,selectedOnly,withText){
+        var layers=[];
         for(var i=1;i<=c.numLayers;i++){
             var l=c.layer(i);
-            if(!visual(l)||l.adjustmentLayer||l.nullLayer||l.isTrackMatte||
-               !visible(l,t)||l.comment.indexOf("AEQC.")===0||!supported(l))continue;
-            var r=corners(l,t);
-            var area=(r[2]-r[0])*(r[3]-r[1]);
-            if(area<1||(area>c.width*c.height*.65&&!(l instanceof TextLayer)))continue;
-            frame.boxes.push({box:r,text:l instanceof TextLayer&&!(targets&&targets[":"+l.id]),id:l.id});
+            if(!visual(l)||l.hasVideo===false||!l.enabled||l.guideLayer||l.adjustmentLayer||l.nullLayer||l.isTrackMatte||
+               (!withText&&l instanceof TextLayer)||l.comment.indexOf("AEQC.")===0||!supported(l))continue;
+            if(selectedOnly&&!l.selected&&!(l.parent&&l.parent.selected&&/^PenArt\|[^|]+\|skin$/.test(l.comment)))continue;
+            layers.push(l);
+        }
+        return layers;
+    }
+    function products(c,selectedOnly){return obstacleLayers(c,selectedOnly,false);}
+    function productBox(c,l,t,forced,measure){
+        if(!visible(l,t))return null;
+        var alpha=l.transform.opacity,value=alpha.valueAtTime(t,false);
+        check(isFinite(value)&&!alpha.expressionError,"产品透明度表达式异常。");
+        if(value<.01)return null;
+        var r=measure?measure(t):corners(l,t),area=(r[2]-r[0])*(r[3]-r[1]),text=l instanceof TextLayer;
+        check(isFinite(area),"产品边界测量失败。");
+        if(area<1||(!text&&!forced&&area>c.width*c.height*.65))return null;
+        return {box:r,text:text,id:l.id,forced:!!forced};
+    }
+    // Seconds on the composition frame grid. Include the visible part of a
+    // key interval even when both keys lie outside the work area. These are
+    // additional probes, never a guarantee about expression-driven motion.
+    function motionEvents(layers,first,last,dt){
+        var times=[],frames={},walked={};
+        function add(f){
+            if(f<first||f>last||frames[":"+f])return;
+            check(times.length<2400,"运动采样点超过 2400 个，请缩短检查范围。");
+            frames[":"+f]=true;times.push(f*dt);
+        }
+        function keys(prop,stepSize){
+            if(!prop||!prop.numKeys)return;
+            var prev,cur;
+            for(var k=1;k<=prop.numKeys;k++){
+                cur=Math.round(prop.keyTime(k)/dt);add(cur);
+                if(k>1&&stepSize&&cur>prev+1&&cur>=first&&prev<=last){
+                    var a=prop.keyValue(k-1),b=prop.keyValue(k),d=0;
+                    if(typeof a==="number")d=Math.abs(b-a);
+                    else for(var i=0;i<a.length;i++)d=Math.max(d,Math.abs(b[i]-a[i]));
+                    var lo=Math.max(first,prev),hi=Math.min(last,cur);
+                    // Cover the midpoint even for eased or curved excursions
+                    // with identical endpoints. Faster runs get denser probes.
+                    add(Math.round((lo+hi)/2));
+                    var step=Math.max(1,Math.floor(stepSize*(cur-prev)/Math.max(1,d)));
+                    for(var f=lo+step;f<hi;f+=step)add(f);
+                }
+                if(cur>last)break;
+                prev=cur;
+            }
+        }
+        for(var j=0;j<layers.length;j++){
+            var l=layers[j];
+            add(Math.ceil(l.inPoint/dt-.00001));add(Math.ceil(l.outPoint/dt-.00001)-1);
+            for(var p=l;p;p=p.parent){
+                if(walked[":"+p.id])break;
+                walked[":"+p.id]=true;
+                var t=p.transform;
+                if(t.position.dimensionsSeparated){keys(t.xPosition,24);keys(t.yPosition,24);}
+                else keys(t.position,24);
+                keys(t.scale,8);keys(t.rotation,6);keys(t.anchorPoint,24);keys(t.opacity,0);
+            }
+        }
+        return times;
+    }
+    function obstacles(c,t,pairs,targets,layers){
+        var frame={boxes:[],used:[],time:t};
+        layers=layers||obstacleLayers(c,false,true);
+        for(var i=0;i<layers.length;i++){
+            var b=productBox(c,layers[i],t,false);
+            if(!b)continue;
+            if(targets&&targets[":"+b.id])b.text=false;
+            frame.boxes.push(b);
         }
         for(i=0;i<pairs.length;i++){
             var pair=pairs[i];
@@ -245,10 +350,20 @@ var QCLinks=(function(){
     }
     function sample(c,p){
         var prev=c.time,frames=[],targets={},times=[p.start,p.end],dt=c.frameDuration,seen={};
+        var layers=obstacleLayers(c,false,true),last=p.end;
         for(var i=0;i<p.items.length;i++){
             var elem=p.items[i];targets[":"+elem.layer.id]=true;
-            times.push((p.end+elem.until)/2);times.push(elem.until);
+            times.push(elem.start,elem.end,(p.end+elem.until)/2,elem.until);
+            last=Math.max(last,elem.until);
         }
+        var moving=layers.slice(0);
+        for(i=0;i<p.pairs.length;i++){
+            var pair=p.pairs[i];
+            moving.push(pair.label,pair.leader);
+            if(pair.start>=p.start&&pair.start<=last)times.push(pair.start);
+            if(pair.end>=p.start&&pair.end<=last)times.push(pair.end);
+        }
+        times=times.concat(motionEvents(moving,Math.round(p.start/dt),Math.round(last/dt),dt));
         try{
             for(var j=0;j<times.length;j++){
                 var t=Math.floor(times[j]/dt+.00001)*dt;
@@ -262,7 +377,7 @@ var QCLinks=(function(){
                         samplePoint.pins.push(t>item.until+.00001?null:pinAt(item.layer,samplePoint.pin,t));
                     }
                 }
-                frames.push(obstacles(c,t,p.pairs,targets));
+                frames.push(obstacles(c,t,p.pairs,targets,layers));
             }
         }finally{c.time=prev;}
         return frames;
@@ -415,6 +530,7 @@ var QCLinks=(function(){
         return hits.length;
     }
     return {route:route,cross:cross,intersects:intersects,clash:clash,place:place,problem:problem,read:read,rebind:rebind,
-            corners:corners,pinAt:pinAt,number:number,content:content,run:run,inspect:inspect,target:target,
-            highlight:highlight,geometry:geometry,obstacles:obstacles,visible:visible,supported:supported,pinValue:pinValue};
+            corners:corners,pinAt:pinAt,number:number,content:content,run:run,inspect:inspect,preview:preview,target:target,
+            highlight:highlight,geometry:geometry,obstacles:obstacles,visible:visible,supported:supported,pinValue:pinValue,
+            products:products,productBox:productBox,productHit:productHit,motionEvents:motionEvents};
 })();

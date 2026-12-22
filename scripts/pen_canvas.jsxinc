@@ -480,6 +480,104 @@
         }
         return report;
     }
+    // Supplement the strict sync checks with read-only, best-effort review
+    // evidence. Never pass live AE objects or non-finite values to string().
+    function reviewEvidence(){
+        var out={schema:1,layers:[],unreadable:[]};
+        function supported(v){
+            if(v instanceof Array){
+                for(var i=0;i<v.length;i++)if(!supported(v[i]))return false;
+                return true;
+            }
+            return typeof v==="boolean"||(typeof v==="number"&&isFinite(v))||
+                   (typeof v==="string"&&v.length<=65536);
+        }
+        function inspect(p,list,path){
+            var field={name:p.name,type:p.matchName};
+            path+=" / "+field.name;
+            list.push(field);
+            try{
+                if(p.canSetEnabled)field.enabled=p.enabled;
+                if(p.propertyType!==PropertyType.PROPERTY){
+                    field.parts=[];
+                    children(p,field.parts,path,false);
+                    return;
+                }
+                if(p.canSetExpression&&p.expression){
+                    ensure(supported(p.expression),"Long expression");
+                    field.expression=[p.expressionEnabled,p.expression];
+                }
+                ensure(p.propertyValueType!==PropertyValueType.NO_VALUE&&
+                       p.propertyValueType!==PropertyValueType.CUSTOM_VALUE&&p.numKeys<=4096,
+                       "Unsupported property");
+                // keys() reads pre-expression values. Keep expression edits
+                // separate so a time-dependent output is never a false edit.
+                var timing=keys(p);timing[0]="";
+                ensure(supported(timing),"Unsupported key value");
+                field.timing=timing;
+            }catch(e){
+                field.unreadable=true;
+                out.unreadable.push(path);
+            }
+        }
+        function children(group,list,path,skipPen){
+            for(var j=1;j<=group.numProperties;j++){
+                try{
+                    var p=group.property(j);
+                    if(!skipPen||!/^Pen\./.test(p.name))inspect(p,list,path+" #"+j);
+                }catch(e){out.unreadable.push(path+" #"+j);}
+            }
+        }
+        function transforms(l,row,path){
+            var t=l.transform,fields=["ADBE Anchor Point","ADBE Position","ADBE Scale",
+                                      "ADBE Rotate Z","ADBE Opacity"];
+            if(row.threeD)fields=fields.concat(["ADBE Orientation","ADBE Rotate X","ADBE Rotate Y"]);
+            for(var j=0;j<fields.length;j++){
+                try{
+                    var p=t.property(fields[j]);
+                    if(!p)continue;
+                    if(p.isSeparationLeader&&p.dimensionsSeparated){
+                        for(var axis=0;axis<(row.threeD?3:2);axis++)
+                            inspect(p.getSeparationFollower(axis),row.transform,path);
+                    }else inspect(p,row.transform,path);
+                }catch(e){out.unreadable.push(path+" / "+fields[j]);}
+            }
+            if(l.timeRemapEnabled)inspect(l.property("ADBE Time Remapping"),row.transform,path);
+        }
+        for(var i=1;i<=comp.numLayers;i++){
+            var path="AE #"+i;
+            try{
+                var l=comp.layer(i);
+                if(helpers[":"+l.id])continue;
+                var managed=l.comment.indexOf(owned)===0,parts=managed?l.comment.split("|"):null;
+                path=l.name+" (#"+l.id+")";
+                var row={id:l.id,name:l.name,node:managed?parts[1]:null,
+                         role:managed?parts[2]:"user",effects:[]};
+                if(!managed){
+                    row.parent=l.parent?l.parent.id:null;
+                    row.enabled=l.enabled;row.threeD=!!l.threeDLayer;
+                    var range=[l.startTime,l.inPoint,l.outPoint,l.stretch];
+                    if(supported(range))row.range=range;
+                    else out.unreadable.push(path+" / 时段");
+                    row.transform=[];
+                    out.layers.push(row);
+                    transforms(l,row,path);
+                }
+                var group=l.property("ADBE Effect Parade");
+                if(group&&group.numProperties){
+                    if(managed)out.layers.push(row);
+                    // The layer FX switch can bypass even enabled individual effects.
+                    try{
+                        var active=l.effectsActive;
+                        ensure(typeof active==="boolean","Unavailable layer FX switch");
+                        row.effectsActive=active;
+                    }catch(e){out.unreadable.push(path+" / 效果总开关");}
+                    children(group,row.effects,path+" / 效果",managed);
+                }
+            }catch(e){out.unreadable.push(path);}
+        }
+        return out;
+    }
     function audit() {
         var rows=[],last=comp.numLayers+1,i,n,pair;
         for(i=0;i<S.nodes.length;i++) {
@@ -504,7 +602,7 @@
         }
         captured=QCSequence.sample(sampleRows,comp.frameDuration,comp.duration);
         return {revision:rev,board:comp.id,source:S.source,layers:rows,users:userLayers(),sample:captured,
-                callouts:linksNow,calloutsBefore:calloutsBefore,
+                callouts:linksNow,calloutsBefore:calloutsBefore,review:reviewEvidence(),
                 before:before,usersBefore:usersBefore};
     }
     function checkOld() {
@@ -782,6 +880,7 @@
             scan();checkOld();feasibility();usersBefore=userLayers();
             calloutsBefore=links(true);
         }else ensure(!P.file&&!P.numItems,"First sync requires an empty project");
+        ensure(!$.global.PenQCLease||$.global.PenQCLease(),"Expired request");
         app.beginUndoGroup("Pen | Free canvas");began=true; changed=true;
         if(job.old)applyBindings();
         if(!job.old){
@@ -797,6 +896,7 @@
         var report=audit();
         ensure(string(report.callouts)===string(calloutsBefore),"Callout links or keys changed");
         ensure(string(report.users)===string(usersBefore),"Unmanaged layers changed");
+        ensure(!target.exists && (!$.global.PenQCLease||$.global.PenQCLease()),"Expired or occupied target");
         P.save(target);
         ensure(P.file && P.file.fsName===target.fsName && !P.dirty,"Candidate was not saved");
         changed=false;

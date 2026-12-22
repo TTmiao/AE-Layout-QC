@@ -13,31 +13,44 @@ from PIL import Image
 LIMIT = 20
 
 
+def _premultiplied(frame, box):
+    strip = frame.crop(box)
+    if strip.mode != "RGBA":
+        strip = strip.convert("RGBA")
+    # Pillow RGBa keeps alpha and rounds each channel as (value * alpha + 127) // 255.
+    return np.asarray(strip.convert("RGBa"))
+
+
 def metrics(first, second):
     """Evaluate every pixel on black and white. Invisible RGB is not a difference."""
     require(first.size == second.size, "Different comparison dimensions")
     w, h = first.size
     cols, rows = min(w, 16), min(h, 10)
     xs, ys = [k * w // cols for k in range(cols + 1)], [k * h // rows for k in range(rows + 1)]
+    # Bound the scratch space by pixels rather than using 96 full-width rows at 4K.
+    stride = max(1, min(96, 32768 // w))
     tiles = []
     count = error = peak = 0
     for j in range(rows):
         local = np.zeros(cols, dtype=np.int64)
-        for top in range(ys[j], ys[j + 1], 96):
-            box = (0, top, w, min(top + 96, ys[j + 1]))
-
-            def channels(frame):
-                pixels = np.asarray(frame.crop(box).convert("RGBA"), dtype=np.int32)
-                alpha = pixels[:, :, 3:4]
-                return (pixels[:, :, :3] * alpha + 127) // 255, alpha
-
-            a, alpha = channels(first)
-            b, beta = channels(second)
-            diff = a - b
-            absolute = np.maximum(abs(diff), abs(diff - alpha + beta))
-            error += int(absolute.sum())
-            peak = max(peak, int(absolute.max()))
-            mask = absolute.max(axis=2) > LIMIT
+        for top in range(ys[j], ys[j + 1], stride):
+            box = (0, top, w, min(top + stride, ys[j + 1]))
+            a, b = _premultiplied(first, box), _premultiplied(second, box)
+            if np.array_equal(a, b):
+                continue
+            # On white, add (255 - alpha) to each black-background channel.
+            # Subtract as signed values; accumulate full-frame totals as 64-bit.
+            offset = np.subtract(b[:, :, 3], a[:, :, 3], dtype=np.int16)
+            for channel in range(3):
+                diff = np.subtract(a[:, :, channel], b[:, :, channel], dtype=np.int16)
+                absolute = np.maximum(abs(diff), abs(diff + offset))
+                error += int(absolute.sum(dtype=np.int64))
+                if channel == 0:
+                    strongest = absolute
+                else:
+                    np.maximum(strongest, absolute, out=strongest)
+            peak = max(peak, int(strongest.max()))
+            mask = strongest > LIMIT
             local += np.add.reduceat(mask.sum(axis=0, dtype=np.int64), xs[:-1])
         for k, amount in enumerate(local.tolist()):
             count += amount

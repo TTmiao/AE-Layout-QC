@@ -81,7 +81,66 @@ var QCReview=(function(){
         if(!entry.count||entry.last!==n)entry.count++;
         entry.last=n;
     }
-    function audit(c,o,tick){
+    // A named animator alone is not evidence that motion has stopped. Only
+    // recognize selectors identical to those produced by the bundled generator.
+    function knownSelector(info,f){
+        if(!info||f.matchName!=="ADBE Text Expressible Amount"||!f.expressionEnabled||
+           f.expressionError||f.numKeys)return false;
+        var code=f.expression.replace(/\r\n?/g,"\n"),selectors=info.data.selectors;
+        var step=/\(n-1\)\*(\d+)\/len/.exec(code),cycles=/\(1-q\)\*(\d+)/.exec(code);
+        var o={kind:info.kind,step:step?Number(step[1]):0,group:step?"chars":"all",
+               strength:cycles?Number(cycles[1])/.09:1,
+               ease:code.indexOf("var q=u;")>=0?"linear":code.indexOf("var q=u*u")>=0?"smooth":"out"};
+        for(var j=0;j<selectors.length;j++){
+            var role=selectors[j][0].split(" | ")[2];
+            if(QCText.expression(o,role)===code)return true;
+        }
+        return false;
+    }
+    function stableContent(l,info,product){
+        function stable(group){
+            for(var i=1;i<=group.numProperties;i++){
+                var f=group.property(i);
+                if(f.propertyType===PropertyType.PROPERTY){
+                    if(f.isTimeVarying&&!knownSelector(info,f))return false;
+                }else if(!stable(f))return false;
+            }
+            return true;
+        }
+        try{
+            if(product)return l instanceof ShapeLayer&&stable(l.property("ADBE Root Vectors Group"));
+            return !l.property("ADBE Mask Parade").numProperties&&
+                   (!l.text.animator.numProperties||!!info)&&stable(l.property("ADBE Text Properties"));
+        }catch(unsupported){return false;}
+    }
+    // Reuse a projection only when the entire 2D parent chain is stationary.
+    // Animators and shapes can still resize local bounds at any frame.
+    function measureLayer(l,freezeAt){
+        var rect=null,box=null,settled=0,frozen=false;
+        function after(prop){
+            if(prop.isTimeVarying===false)return 0;
+            if(prop.expressionEnabled||!prop.numKeys)return Infinity;
+            return prop.keyTime(prop.numKeys);
+        }
+        for(var p=l;p;p=p.parent){
+            var t=p.transform;
+            if(!t.position||t.position.dimensionsSeparated||typeof AutoOrientType==="undefined"||
+               p.autoOrient!==AutoOrientType.NO_AUTO_ORIENT){settled=Infinity;break;}
+            settled=Math.max(settled,after(t.position),after(t.anchorPoint),after(t.scale),after(t.rotation));
+        }
+        return function(time){
+            if(time<settled)return QCLinks.corners(l,time);
+            if(frozen)return box;
+            var r=l.sourceRectAtTime(time,false);
+            if(!rect||rect.left!==r.left||rect.top!==r.top||rect.width!==r.width||rect.height!==r.height){
+                box=QCLinks.corners(l,time,r);
+                rect=r;
+            }
+            if(freezeAt!==null&&time>=freezeAt)frozen=true;
+            return box;
+        };
+    }
+    function begin(c,o,tick){
         check(c instanceof CompItem,"请先打开需要检查的合成。");
         var dt=c.frameDuration,w=c.width,h=c.height,win=frameWindow(c,o.mode),first=win[0],last=win[1];
         check(integer(o.margin,0,Math.floor((Math.min(w,h)-1)/2))&&integer(o.hold,0,1000000),
@@ -91,8 +150,14 @@ var QCReview=(function(){
                  margin:margin,seams:cuts,required:o.hold,hold:null,samples:[],layers:[],links:[],
                  issues:[],omitted:0,coverage:"bounds",maxTip:0,maxTail:0};
         var texts=[],links=[],seen={},events=[],start=first,stop=last,contentCount=0;
-        var prev=c.time,n=first,i,j,l,info;
-        function issue(kind,rule,code,who,what){record(out,seen,kind,rule,code,who,n,what);}
+        var prev=c.time,n=first,i,j,l,info,ids=[],project=typeof app==="undefined"?null:app.project;
+        var revision=project&&project.revision,compId=c.id,expected=prev;
+        // New product findings cannot displace the original 500-item budget.
+        var extra={issues:[],omitted:0},extraSeen={};
+        function issue(kind,rule,code,who,what){
+            if(rule==="subject")record(extra,extraSeen,kind,rule,code,who,n,what);
+            else record(out,seen,kind,rule,code,who,n,what);
+        }
         function id(l){return l.name+"  #"+l.id;}
         function entryFrame(l){return Math.min(last,Math.max(first,Math.ceil(l.inPoint/dt-.00001)));}
         function fontCheck(doc,who){
@@ -135,9 +200,10 @@ var QCReview=(function(){
             }
             return true;
         }
-        try{
+        function prepare(){
             for(i=1;i<=c.numLayers;i++){
                 l=c.layer(i);check(!l.solo,"请先关闭独显，确保检查完整合成。");
+                ids.push(l.id);
                 if(!(l instanceof TextLayer)||!usable(l)||/^AEQC\.Callout\|/.test(l.comment))continue;
                 n=entryFrame(l);
                 var who=id(l),src=l.text.sourceText,doc=src.valueAtTime(Math.max(l.inPoint,first*dt),false);
@@ -161,14 +227,15 @@ var QCReview=(function(){
                 else if(l.text.animator.numProperties)
                     issue("unknown","motion","manual",who,"手工文字动画器的到位时刻需另查。");
                 add(l,info?info.end:l.inPoint,l.outPoint);
-                texts.push({layer:l,who:who,info:info});
+                var freezeAt=src.isTimeVarying===false&&stableContent(l,info,false)?(info?info.end:0):null;
+                texts.push({layer:l,who:who,info:info,measure:measureLayer(l,freezeAt),alpha:l.transform.opacity,
+                            from:l.inPoint,to:l.outPoint,id:l.id});
                 out.layers.push({id:l.id,name:l.name,kind:info?info.kind:"text",arrival:info?info.end:l.inPoint,measured:0});
                 contentCount++;
             }
             n=first;
             try{links=QCLinks.read(c);}
             catch(linkError){issue("error","callout","identity",c.name,linkError.toString());}
-            var pairs=[];
             for(i=0;i<links.length;i++){
                 var x=links[i],label=x.label,target=x.target;
                 if(!usable(label))continue;
@@ -186,6 +253,7 @@ var QCReview=(function(){
                     issue("unknown","callout","shape",id(label),"引线结构已改变，请复查可见路径。");
                 }
                 pairs.push(x);
+                x.who=id(label);
                 eventSeries(x.start,x.end);keys(x.pinControl);add(label,x.end,target.outPoint);
                 add(x.leader,x.end,label.outPoint);
                 events.push(target.inPoint);events.push(target.outPoint);
@@ -197,72 +265,111 @@ var QCReview=(function(){
             n=first;
             if(!contentCount)issue("unknown","integration","emptyComp",c.name,"未找到可测量的二维文字或标注。");
             if(o.mode!=="still"&&contentCount){events.push(start*dt);events.push(stop*dt);}
-            var longest=0,runStart=start;
-            out.samples=times(first,last,dt,o.mode,events);
-            for(i=0;i<out.samples.length;i++){
-                n=out.samples[i];var t=n*dt;c.time=t;
-                if(tick&&(i===0||i%10===0))tick(i,out.samples.length);
-                var boxes=[],routes=[],k,a,b,complete=n>=start&&n<=stop;
-                for(j=0;j<texts.length;j++){
-                    var row=texts[j];l=row.layer;info=row.info;
-                    if(!QCLinks.visible(l,t)||l.transform.opacity.valueAtTime(t,false)<.01||
-                       (info&&t<=info.begin+.00001)){complete=false;continue;}
-                    try{
-                        var box=QCLinks.corners(l,t);
-                        if(!boxCheck(box,row.who)){complete=false;continue;}
-                        out.layers[j].measured++;
-                        boxes.push({box:box,who:row.who,id:l.id});
-                        if(info&&t>=info.end-.00001&&Math.abs(info.drive.valueAtTime(t,false)-100)>.01)
-                            issue("error","motion","settle",row.who,"进度到位后没有保持 100。");
-                    }catch(e){complete=false;issue("unknown","integration","rect",row.who,e.toString());}
+            if(o.products==="selected")check(pairs.length,"当前时段没有可供检查产品避让的标注。");
+            if(pairs.length&&o.products!=="off"&&QCLinks.products){
+                var forced=o.products==="selected",layers=QCLinks.products(c,forced),moving=[];
+                var included={};
+                for(i=0;i<layers.length;i++){
+                    l=layers[i];if(!usable(l))continue;
+                    var fixed=stableContent(l,null,true);
+                    products.push({layer:l,who:id(l),measure:measureLayer(l,fixed?0:null),forced:forced,measured:0});
+                    included[":"+l.id]=true;
+                    if(l.parent&&/^PenArt\|[^|]+\|skin$/.test(l.comment))included[":"+l.parent.id]=true;
+                    moving.push(l);
                 }
-                for(j=0;j<boxes.length;j++)for(k=0;k<j;k++)
-                    if(overlap(boxes[k].box,boxes[j].box))issue("review","overlap","touch",
-                        boxes[k].who+" / "+boxes[j].who,"两个文字边界框相交，请确认字形是否相碰。");
-                for(j=0;j<pairs.length;j++){
-                    var pair=pairs[j];who=id(pair.label);
-                    if(!QCLinks.visible(pair.label,t)||t<pair.start-.00001){complete=false;continue;}
-                    try{
-                        var tagOn=pair.label.transform.opacity.valueAtTime(t,false)>=.01,
-                            lineOn=pair.leader.transform.opacity.valueAtTime(t,false)>=.01;
-                        if(!QCLinks.visible(pair.target,t)||!QCLinks.visible(pair.leader,t)||
-                           (t>=pair.end-.00001&&(pair.target.transform.opacity.valueAtTime(t,false)<.01||!tagOn||!lineOn))){
-                            complete=false;issue("risk","callout","missing",who,"标注、引线或部件未同步显示。");continue;
-                        }
-                        a=QCLinks.geometry(pair,t);
-                        var points=pair.path.valueAtTime(t,false).vertices;
-                        check(points.length===3&&!pair.path.expressionError,"引线路径失效。");
-                        for(k=0;k<points.length;k++)points[k]=pair.leader.sourcePointToComp(points[k]);
-                        var tip=distance(points[0],a.path[0]),tail=distance(points[2],a.path[2]);
-                        check(isFinite(tip+tail),"无法测量引线端点。");
-                        out.maxTip=Math.max(out.maxTip,tip);out.maxTail=Math.max(out.maxTail,tail);
-                        if(tip>.5||tail>.5)issue("error","callout","detached",who,"端点或文字连接处偏移超过 0.5 px。");
-                        if(!tagOn&&!lineOn){complete=false;continue;}
-                        var amount=pair.trim?pair.trim.valueAtTime(t,false):100;
-                        if(pair.trim&&pair.trim.expressionError)throw Error("修剪路径表达式异常。");
-                        if(amount<99.99&&t>=pair.end-.00001)issue("error","callout","trim",who,"引线到位后仍未完全展开。");
-                        a.path=lineOn?trace(points,amount):[];
-                        if(!tagOn&&!(lineOn&&pair.surface&&pair.surface.valueAtTime(t,false)>=.01))a.box=null;
-                        if(a.box&&!boxCheck(a.box,who)){complete=false;continue;}
-                        out.links[j].measured++;
-                        if(lineOn&&(points[0][0]<safe[0]||points[0][1]<safe[1]||points[0][0]>safe[2]||points[0][1]>safe[3]))
-                            issue("risk","region","pin",who,"指示点越过安全边界。");
-                        for(k=0;k<boxes.length;k++){
-                            b=boxes[k];
-                            if((a.box&&overlap(a.box,b.box))||(b.id!==pair.target.id&&QCLinks.intersects(a.path,b.box)))
-                                issue("review","callout","crossText",who+" / "+b.who,"标注或引线进入文字框。");
-                        }
-                        for(k=0;k<routes.length;k++)if(QCLinks.clash(a,routes[k].route,2))
-                            issue("review","callout","cross",who+" / "+routes[k].who,"标注相交或引线交叉。");
-                        routes.push({route:a,who:who});
-                    }catch(e){complete=false;issue("error","callout","path",who,e.toString());}
+                if(forced){
+                    check(products.length,"请先选择检查时段内可见的二维产品层。");
+                    var selected=c.selectedLayers;
+                    for(i=0;i<selected.length;i++)if(!included[":"+selected[i].id])
+                        issue("unknown","subject","productExcluded",id(selected[i]),"所选层不在当前时段或不是可测二维产品。");
                 }
-                // Missing content breaks the interval even in sparse sampling.
-                // Unchecked frames remain possible, hence the result is an upper bound.
-                if(n>=start&&n<=stop&&!complete){
-                    longest=Math.max(longest,n-runStart);runStart=n+1;
+                if(o.mode==="keys"){
+                    for(i=0;i<pairs.length;i++)moving.push(pairs[i].target);
+                    events=events.concat(QCLinks.motionEvents(moving,first,last,dt));
                 }
+                out.products={mode:forced?"selected":"auto",count:products.length,checked:0};
             }
+            runStart=start;
+            samples=contentCount?times(first,last,dt,o.mode,events):[];
+        }
+        function frame(i){
+            n=samples[i];var t=n*dt;c.time=t;expected=c.time;
+            if(tick&&(i===0||i%10===0))tick(i,samples.length);
+            var boxes=[],routes=[],k,a,b,complete=n>=start&&n<=stop;
+            for(j=0;j<texts.length;j++){
+                var row=texts[j];l=row.layer;info=row.info;
+                if(row.from>t+.00001||row.to<=t+.00001||row.alpha.valueAtTime(t,false)<.01||
+                   (info&&t<=info.begin+.00001)){complete=false;continue;}
+                try{
+                    var box=row.measure(t);
+                    if(!boxCheck(box,row.who)){complete=false;continue;}
+                    out.layers[j].measured++;
+                    boxes.push({box:box,who:row.who,id:row.id});
+                    if(info&&t>=info.end-.00001&&Math.abs(info.drive.valueAtTime(t,false)-100)>.01)
+                        issue("error","motion","settle",row.who,"进度到位后没有保持 100。");
+                }catch(e){complete=false;issue("unknown","integration","rect",row.who,e.toString());}
+            }
+            for(j=0;j<boxes.length;j++)for(k=0;k<j;k++)
+                if(overlap(boxes[k].box,boxes[j].box))issue("review","overlap","touch",
+                    boxes[k].who+" / "+boxes[j].who,"两个文字边界框相交，请确认字形是否相碰。");
+            for(j=0;j<pairs.length;j++){
+                var pair=pairs[j],who=pair.who;
+                if(!QCLinks.visible(pair.label,t)||t<pair.start-.00001){complete=false;continue;}
+                try{
+                    var tagOn=pair.label.transform.opacity.valueAtTime(t,false)>=.01,
+                        lineOn=pair.leader.transform.opacity.valueAtTime(t,false)>=.01;
+                    if(!QCLinks.visible(pair.target,t)||!QCLinks.visible(pair.leader,t)||
+                       (t>=pair.end-.00001&&(pair.target.transform.opacity.valueAtTime(t,false)<.01||!tagOn||!lineOn))){
+                        complete=false;issue("risk","callout","missing",who,"标注、引线或部件未同步显示。");continue;
+                    }
+                    a=QCLinks.geometry(pair,t);
+                    var points=pair.path.valueAtTime(t,false).vertices;
+                    check(points.length===3&&!pair.path.expressionError,"引线路径失效。");
+                    for(k=0;k<points.length;k++)points[k]=pair.leader.sourcePointToComp(points[k]);
+                    var tip=distance(points[0],a.path[0]),tail=distance(points[2],a.path[2]);
+                    check(isFinite(tip+tail),"无法测量引线端点。");
+                    out.maxTip=Math.max(out.maxTip,tip);out.maxTail=Math.max(out.maxTail,tail);
+                    if(tip>.5||tail>.5)issue("error","callout","detached",who,"端点或文字连接处偏移超过 0.5 px。");
+                    if(!tagOn&&!lineOn){complete=false;continue;}
+                    var amount=pair.trim?pair.trim.valueAtTime(t,false):100;
+                    if(pair.trim&&pair.trim.expressionError)throw Error("修剪路径表达式异常。");
+                    if(amount<99.99&&t>=pair.end-.00001)issue("error","callout","trim",who,"引线到位后仍未完全展开。");
+                    a.path=lineOn?trace(points,amount):[];
+                    if(!tagOn&&!(lineOn&&pair.surface&&pair.surface.valueAtTime(t,false)>=.01))a.box=null;
+                    if(a.box&&!boxCheck(a.box,who)){complete=false;continue;}
+                    out.links[j].measured++;
+                    if(lineOn&&(points[0][0]<safe[0]||points[0][1]<safe[1]||points[0][0]>safe[2]||points[0][1]>safe[3]))
+                        issue("risk","region","pin",who,"指示点越过安全边界。");
+                    for(k=0;k<boxes.length;k++){
+                        b=boxes[k];
+                        if((a.box&&overlap(a.box,b.box))||(b.id!==pair.target.id&&QCLinks.intersects(a.path,b.box)))
+                            issue("review","callout","crossText",who+" / "+b.who,"标注或引线进入文字框。");
+                    }
+                    for(k=0;k<routes.length;k++)if(QCLinks.clash(a,routes[k].route,2))
+                        issue("review","callout","cross",who+" / "+routes[k].who,"标注相交或引线交叉。");
+                    routes.push({route:a,who:who,targetId:pair.target.id});
+                }catch(e){complete=false;issue("error","callout","path",who,e.toString());}
+            }
+            for(j=0;routes.length&&j<products.length;j++){
+                var item=products[j];
+                try{
+                    b=QCLinks.productBox(c,item.layer,t,item.forced,item.measure);
+                    if(!b)continue;
+                    item.measured++;
+                    for(k=0;k<routes.length;k++){
+                        var route=routes[k],hit=QCLinks.productHit(route.route,b,route.targetId,0);
+                        if(hit)issue("review","subject",hit==="label"?"productLabel":"productLine",
+                            route.who+" / "+item.who,hit==="label"?"标注覆盖产品边界，请确认是否有意叠放。":"引线穿过产品边界，请核对指向。");
+                    }
+                }catch(err){issue("unknown","subject","productBounds",item.who,"产品边界未测。"+err.toString());}
+            }
+            // Missing content breaks the interval even in sparse sampling.
+            // Unchecked frames remain possible, hence the result is an upper bound.
+            if(n>=start&&n<=stop&&!complete){
+                longest=Math.max(longest,n-runStart);runStart=n+1;
+            }
+        }
+        function finish(){
             n=first;
             for(i=0;i<texts.length;i++)if(!out.layers[i].measured){
                 n=entryFrame(texts[i].layer);
@@ -279,14 +386,69 @@ var QCReview=(function(){
                     issue("risk","reading","hold",c.name,"共同停留上限 "+out.hold+" 帧，请分组检查阅读时间。");
                 }
             }
-        }finally{if(Math.abs(c.time-prev)>.000001)c.time=prev;}
-        out.status="clear";
-        for(i=0;i<out.issues.length;i++){
-            if(out.issues[i].kind==="error"){out.status="error";break;}
-            out.status="review";
+            for(i=0;i<products.length;i++){
+                var item=products[i];
+                if(item.measured)out.products.checked++;
+                else if(item.forced){
+                    n=entryFrame(item.layer);
+                    issue("unknown","subject","productUnseen",item.who,"所选产品与标注在已测帧内没有共同可测的边界。");
+                }
+            }
+            out.omitted+=extra.omitted;
+            for(i=0;i<extra.issues.length;i++){
+                if(out.issues.length<500)out.issues.push(extra.issues[i]);
+                else out.omitted+=extra.issues[i].count;
+            }
+            out.status="clear";
+            for(i=0;i<out.issues.length;i++){
+                if(out.issues[i].kind==="error"){out.status="error";break;}
+                out.status="review";
+            }
+            if(!contentCount&&out.status!=="error")out.status="incomplete";
         }
-        if(!contentCount&&out.status!=="error")out.status="incomplete";
-        return out;
+        function verify(){
+            if(project){
+                check(app.project===project&&project.activeItem===c&&c.id===compId,"当前工程或合成已切换。");
+                check(project.revision===revision,"工程内容已修改。");
+            }
+            check(c.frameDuration===dt&&c.numLayers===ids.length&&c.width===w&&c.height===h,"合成参数已更改。");
+            check(Math.abs(c.time-expected)<.000001,"播放头已移动。");
+            if(typeof revision!=="number")for(var k=0;k<ids.length;k++)
+                check(c.layer(k+1).id===ids[k],"图层集合已更改。");
+        }
+        function restore(){
+            // Never set the new active composition's playhead or undo a manual seek.
+            if(Math.abs(c.time-expected)<.000001&&Math.abs(c.time-prev)>.000001)c.time=prev;
+        }
+        function cancel(reason){
+            if(closed)return out;
+            closed=true;out.status="incomplete";out.reason=reason||"已取消";out.hold=null;
+            try{restore();}catch(unavailable){out.reason+=" · 原合成已不可用";}
+            return out;
+        }
+        function step(ms,limit){
+            if(closed)return true;
+            try{
+                if(ms||index)verify();
+                var until=ms?new Date().getTime()+ms:0,end=limit?index+limit:samples.length;
+                while(index<samples.length&&index<end){
+                    frame(index);
+                    out.samples.push(samples[index++]);
+                    if(ms&&new Date().getTime()>=until)break;
+                }
+                if(index<samples.length)return false;
+                finish();restore();closed=true;return true;
+            }catch(e){cancel(e.toString());throw e;}
+        }
+        var pairs=[],products=[],samples=[],longest=0,runStart,index=0,closed=false;
+        prepare();
+        out.status="incomplete";
+        return {step:step,cancel:cancel,result:out,total:samples.length};
     }
-    return {audit:audit,times:times,seams:seams,overlap:overlap,record:record,frameWindow:frameWindow,trace:trace};
+    function audit(c,o,tick){
+        var job=begin(c,o,tick);
+        job.step(0);
+        return job.result;
+    }
+    return {begin:begin,audit:audit,times:times,seams:seams,overlap:overlap,record:record,frameWindow:frameWindow,trace:trace};
 })();

@@ -1,0 +1,252 @@
+    function updateSnapshot(meta,action){
+        if(meta.ledger){
+            ledger=readLedger(meta.ledger[0]);
+            arrange();
+        }
+        if(meta.source){
+            sourceWarning=sourceCaption(meta.source[0][1]);
+            if(sourceWarning)wired=false;
+        }else if(action==="sync"||action==="open"||action==="rollback"||action==="fork"||action==="pull"){
+            sourceWarning="";
+        }
+        describe();
+    }
+    function finish(action,text){
+        if(action==="review")viewed=null;
+        var msg=text.replace(/^\uFEFF/,"").replace(/\r/g,""),lines=msg.split("\n");
+        if(lines[0]!=="PENQC/6"){
+            if(action!=="snapshot")report(msg,true);
+            return;
+        }
+        var meta={},i=1;
+        for(;i<lines.length&&lines[i]!=="END";i++){
+            var parts=lines[i].split(" "),kind=parts[0];
+            if(!/^(old|new|donors|hint|cross|board|revision|token|copy|report|design|ledger|source)$/.test(kind))throw Error("未知结果类型");
+            if(!meta[kind])meta[kind]=[];
+            meta[kind].push(parts);
+        }
+        if(i>=lines.length)throw Error("结果不完整");
+        updateSnapshot(meta,action);
+        if(action==="snapshot")return;
+        var body=lines.slice(i+1);
+        var warning=meta.source&&sourceWarning;
+        if(warning)warningFirst(body,meta.source[0][2],warning);
+        var details=body.join("\n");
+        report(details,!!warning,warning);
+        if(action==="boards"){selectBoard(meta.board||[]);return;}
+        if(action==="status"){historyDialog(meta.revision||[]);return;}
+        if(action==="mapping"){mapDialog(meta);return;}
+        if(action==="review"){
+            var entry=meta.report&&meta.report[0];
+            if(!entry||!/^V[0-9]{2}$/.test(entry[2])||!/^([0-9a-f]{64}|blocked)$/.test(entry[3]))
+                throw Error("版本审核凭据无效");
+            var page=evidenceFile(decode(entry[1]),new RegExp("^"+entry[2]+"_review-[0-9a-f]{12}\\.html$"));
+            if(!page.execute()){report("无法打开审核报告，请检查默认浏览器。\n"+details,true);return;}
+            if(entry[3]==="blocked"){report(details,true,"仅供查看");return;}
+            viewed={id:entry[2],guard:entry[3],doc:doc.text,board:board.text};
+            request("status");return;
+        }
+        if(action==="approve"||action==="reject"||action==="annotate"||action==="archive"){
+            viewed=null;describe();return;
+        }
+        if(action==="sync"||action==="rollback"||action==="pull"||action==="fork"){
+            pending=null;viewed=null;
+        }
+        if(action==="fork"||action==="rollback"||action==="open"){
+            wired=false;
+            if(meta.design){
+                var dest=File(decode(meta.design[0][1]));
+                if(!dest.exists||dest.alias||dest.parent.fsName!==File(trim(doc.text)).parent.fsName||
+                   !/\.pen$/i.test(dest.name)||(action==="fork"&&!/^Pen-branch-V[0-9]{2}-[0-9a-f]{8}\.pen$/.test(dest.name)))
+                    throw Error("请核对方案设计稿");
+                pending=null;viewed=null;
+                doc.helpTip=doc.text=dest.fsName;
+            }
+        }
+        if(action==="sync"&&!warning&&(details.indexOf("重开通过")>=0||details.indexOf("已同步并完成重开复检")>=0)){
+            lastPen=trim(doc.text);wired=!!app.project.file;
+            checkedProject=wired?app.project.file.fsName:"";
+        }
+        if(action==="rollback"||action==="pull"||action==="open")wired=false;
+        if(action==="pull"&&meta.copy){
+            var copy=File(decode(meta.copy[0][1]));
+            if(!copy.exists||copy.parent.fsName!==File(trim(doc.text)).parent.fsName||
+               !/^Pen-from-AE-V[0-9]{2}-[0-9a-f]{8}\.pen$/.test(copy.name))throw Error("请核对回传副本路径");
+            doc.helpTip=doc.text=copy.fsName;
+            report("已切换到新稿。请保存副本后同步。\n"+details,false);
+        }
+        if(action==="compare"&&meta.report){
+            var file=File(decode(meta.report[0][1]));
+            if(!file.exists||file.parent.fsName!==Folder(File(trim(doc.text)).parent.fsName+"/核验").fsName||
+               !/^V[0-9]{2}_live-[0-9a-f]{12}\.html$/.test(file.name))throw Error("请核对报告路径");
+            var d=modal("画面对照","上次同步的 Pen 快照   /   当前 AE 工程");
+            var area=d.add("edittext",undefined,details,{multiline:true,readonly:true,scrolling:true});
+            area.preferredSize=[420,140];
+            var row=group(d,false);
+            dialogAction(row,d,"cancel","关闭",false);
+            var locate=button(row,"folder","文件夹","打开核验目录");
+            var view=button(row,"split","查看对照","在系统默认浏览器中打开这份离线报告",true);
+            view.onClick=function(){d.close(1);};
+            // Use a distinct result for locating the file. Window close and Escape cancel.
+            locate.onClick=function(){d.close(3);};
+            var selection=d.show();
+            if(selection===3)file.parent.execute();
+            if(selection===1){
+                if(!file.exists||file.alias||!file.execute())report("请在核验目录中手动打开对照页。\n"+details,true);
+            }
+        }
+        describe();
+    }
+    function readResult(file){
+        if(file.alias)return null;
+        file.encoding="UTF-8";
+        if(!file.open("r"))return null;
+        try{return file.read();}finally{file.close();}
+    }
+    function helper(args){
+        var runner="import runpy;runpy.run_path(bytes.fromhex('"+cfg.helper+"').decode('utf8'),run_name='__main__')";
+        return system.callSystem('"'+cfg.python+'" -I -B -c "'+runner+'" '+args);
+    }
+    function tracked(action){return !/^(boards|diff|status|mapping|snapshot)$/.test(action);}
+    function readVersionsSoon(){
+        // Defer a read-only status request so a user's next action takes precedence.
+        if(!isCanvas()||!trim(doc.text)||!File(trim(doc.text)).exists)return;
+        var key=watch+"Read";
+        $.global[key]=function(){
+            delete $.global[key];
+            if(!working&&isCanvas()&&!activeTicket())request("snapshot");
+        };
+        app.scheduleTask("if ($.global."+key+") $.global."+key+"()",250,false);
+    }
+    function activeTicket(){
+        var marker=File(cfg.cache+"/panel.pending");
+        if(!marker.exists)return null;
+        var line=readResult(marker)||"";
+        var m=/^([a-f0-9]{32}) ([a-z]+) ([0-9]+) ([a-f0-9]+) ([A-Za-z0-9_-]+)$/.exec(line);
+        if(!m||m[4].length%4)return {invalid:true};
+        return {ticket:m[1],action:m[2],start:Number(m[3]),source:decode(m[4]),board:m[5],file:marker};
+    }
+    function clearTicket(ticket){
+        var current=activeTicket();
+        return !!(current&&current.ticket===ticket&&current.file.remove());
+    }
+    function resumePending(check,expected){
+        // A recovered reply belongs to the old panel and document. Show it
+        // without running finish(), which can change paths or open a report.
+        var old=activeTicket();
+        if(!old)return null;
+        if(expected&&old.ticket!==expected)return null;
+        if(old.invalid){report("无法读取上次任务，请核对 AE 工程、版本记录与 "+cfg.cache+"/panel.pending",true);return old;}
+        var file=File(cfg.cache+"/"+old.ticket+".txt");
+        var msg=file.exists?readResult(file):null;
+        if(check&&msg&&msg.indexOf("待核对 · ")===0){
+            helper("collect "+old.ticket);
+            msg=readResult(file);
+        }
+        var context="\nPen · "+old.source+"\n画板 · "+old.board+"    操作 · "+old.action+"\n票据 · "+old.ticket;
+        var same=trim(doc.text)===old.source&&(trim(board.text)||"-")===old.board;
+        if(same){pending=null;viewed=null;wired=false;ledger=null;describe();}
+        if(!msg||msg.indexOf("待核对 · ")===0){
+            old.expired=new Date().getTime()-old.start>=600000;
+            report("上次任务待核对 · 点运行详情刷新\n"+(msg||"请检查 AE 当前工程和版本记录，勿重复提交。")+context,true);
+            return old;
+        }
+        msg=msg.replace(/^\uFEFF/,"").replace(/\r/g,"");
+        var end=msg.indexOf("\nEND\n"), ok=msg.indexOf("PENQC/6\n")===0&&end>0;
+        if(!clearTicket(old.ticket)){report("上次任务状态已变，请重新查看运行详情。",true);return old;}
+        // Recover warnings only. Never execute paths, restore review rights or
+        // attach another document's source state to the active board.
+        var head=ok?msg.slice(0,end):"",body=ok?msg.slice(end+5).split("\n"):[msg];
+        var source=/^source (changed|unknown)(?: ([0-9a-f]+|-))?$/m.exec(head);
+        var caption="";
+        if(source){
+            caption=sourceCaption(source[1]);
+            warningFirst(body,source[2],caption);
+        }else if(/^report [0-9a-f]+ V[0-9]{2} blocked$/m.test(head))caption="仅供查看";
+        if(same&&ok&&(source||old.action==="sync")){
+            sourceWarning=source?caption:"";describe();
+        }
+        report("上次任务 · "+body.join("\n")+context,!ok||!!caption,caption);
+        file.remove();
+        var events=File(cfg.cache+"/"+old.ticket+".progress");
+        if(events.exists)events.remove();
+        if(same)readVersionsSoon();
+        return old;
+    }
+    function monitor(ticket,action){
+        var result=File(cfg.cache+"/"+ticket+".txt"),events=File(cfg.cache+"/"+ticket+".progress");
+        var start=new Date().getTime(),id;
+        $.global[watch]=function(){
+            if(task===null||task!==id||!working)return;
+            var ms=new Date().getTime()-start;
+            // AE can resume this timer long after the worker published its result.
+            var msg=result.exists?readResult(result):null;
+            if(msg!==null){
+                stop();
+                if(tracked(action)){
+                    if(ms>=600000||msg.indexOf("待核对 · ")===0){resumePending(false,ticket);return;}
+                    if(!clearTicket(ticket)){report("请在运行详情核对上次任务。",true);return;}
+                }
+                try{finish(action,msg);}catch(e){report("请核对本地结果。\n"+String(e)+" · "+e.line,true);return;}
+                result.remove();if(events.exists)events.remove();
+                return;
+            }
+            if(ms>=600000){
+                stop();report(tracked(action)?"等待超时 · 点运行详情核对上次任务。请勿重复提交。\n票据 · "+ticket:
+                              "读取超时，请检查本地服务和核验目录。",true);
+                return;
+            }
+            if(action!=="snapshot"&&!result.exists){
+                state.text="处理中    "+Math.floor(ms/1000)+" s";
+                if(events.exists){
+                    var data=readResult(events)||"",a=data.replace(/\r/g,"").split("\n");
+                    var step=/^([0-9]+) (.+)$/.exec(a[a.length-2]||"");
+                    if(step&&Number(step[1])>progress.value){
+                        progress.value=Number(step[1]);summary.text=step[2]+"\n"+doc.text;
+                    }
+                }
+                repaint(detail);
+            }
+        };
+        id=task=app.scheduleTask("if ($.global."+watch+") $.global."+watch+"()",400,true);
+    }
+    function request(action,target,options){
+        if(working)return;
+        if(tracked(action)&&resumePending(true))return;
+        delete $.global[watch+"Read"];
+        if(action==="sync"||action==="diff"){wired=false;describe();}
+        var source=trim(doc.text),id=trim(board.text),value=trim(seconds.text),canvas=isCanvas();
+        if(!/\.pen$/i.test(source)||!File(source).exists){report("请选择已保存的本地 .pen 文档。",true);return;}
+        if(action==="boards")id="";
+        if(!/^[A-Za-z0-9_-]{0,128}$/.test(id)){report("请检查顶层画板 ID。",true);return;}
+        if(canvas||modeIndex===2||action!=="sync")value=String(cfg.duration);
+        if(!/^\d+(\.\d+)?$/.test(value)||Number(value)<1||Number(value)>3){
+            report("信息板入场时长应在 1 至 3 秒。",true);return;
+        }
+        // The receiver also checks this just before its write, in case the project changed.
+        if(/^(sync|rollback|open|pull|compare|fork|approve|reject)$/.test(action)&&app.project){
+            if(app.project.dirty){report("请先保存 AE 工程，再继续操作。",true);describe();return;}
+            if(!app.project.file&&app.project.numItems){
+                report("请先保存当前工程。首次同步需使用空工程。",true);describe();return;
+            }
+        }
+        if(action==="rollback"&&!target&&!confirmBack())return;
+        var option=canvas?"canvas":["smart","locked","manual"][modeIndex];
+        var next=(action==="sync"&&canvas)?pending:null;
+        var fields=[action==="snapshot"?"status":action,source,id,option,value,next?next.bind.join(","):"",next?next.reuse.join(","):"",
+            next&&next.follow?"1":"",target||"",next?next.reviewHash:""];
+        if(options)fields.push(options.guard,options.name||"",options.title||"",options.author||"",options.note||"");
+        var payload=encode(fields.join("\n"));
+        if(payload.length>6400){report("文件路径或配对列表过长。批量配对请使用命令行。",true);return;}
+        if(action!=="snapshot"){
+            state.text="处理中";progress.value=2;problemState=false;
+            summary.text="读取设计稿和工程状态…";
+        }
+        busy(true);
+        try{
+            var reply=helper("launch --watch --versions "+payload),key=/PENQC_([a-f0-9]{32})/.exec(reply);
+            if(reply.indexOf("PENQC_PENDING")>=0){stop();resumePending(true);return;}
+            if(!key)throw Error("请检查 Python 路径和 AE 脚本读写权限。");
+            monitor(key[1],action);
+        }catch(e){stop();report(String(e),true);}
+    }

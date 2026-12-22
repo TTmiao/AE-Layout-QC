@@ -396,6 +396,123 @@ class Exchange(unittest.TestCase):
             history["V02"].update(accepted=new.name)
             self.assertIsNone(exchange.receipt(new, dict(self.scene, revision="V02"), self.a, history))
 
+    def handback(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        f = Path(temp.name).resolve() / "master.pen"
+        (f.parent / "核验").mkdir()
+        raw = json.dumps(self.doc).encode()
+        f.write_bytes(raw)
+        return exchange.write_copy(f, raw, *self.merge(), self.scene, self.a)
+
+    def first_sync(self, path, **kwargs):
+        history = dict(V01=dict(previous=None))
+        return exchange.receipt(path, self.scene, self.a, history, "b", **kwargs)
+
+    def test_returned_drag_rejects_replacement_and_uses_capture_bytes(self):
+        self.label["motion"].update(position=["", [6, -12]], rotation=["", -3])
+        new = self.handback()
+        returned = new.read_bytes()
+        original = json.dumps(self.doc).encode()
+        new.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "回传.*t"):
+            self.first_sync(new)
+        # A save after the initial read must not make the earlier snapshot look valid.
+        new.write_bytes(returned)
+        with self.assertRaisesRegex(ValueError, "回传.*t"):
+            self.first_sync(new, raw=original)
+        self.assertEqual(self.first_sync(new)["edits"][0]["consume"], ["position", "rotation"])
+
+    def test_handback_accepts_independent_text_and_reserialization(self):
+        self.label["motion"]["position"] = ["", [6, 0]]
+        new = self.handback()
+        doc = load(new)
+        text = exchange.flat(doc)["t"]
+        text.update(content="独立改稿", x=int(text["x"]))
+        new.write_text(json.dumps(doc, sort_keys=True), encoding="utf-8-sig")
+        self.assertEqual(self.first_sync(new)["edits"][0]["consume"], ["position"])
+        # Validation alone must not consume the receipt if the AE import fails.
+        self.assertEqual(self.first_sync(new)["previous"], "V01")
+        text.update(x=123)
+        new.write_text(json.dumps(doc), encoding="utf-8")
+        history = dict(V01=dict(previous=None), V02=dict(previous="V01", accepted=new.name))
+        self.assertIsNone(exchange.receipt(new, dict(self.scene, revision="V02"), self.a, history))
+
+    def test_sync_validates_the_snapshot_before_capture_even_if_the_file_changes_again(self):
+        self.label["motion"]["position"] = ["", [6, 0]]
+        new = self.handback()
+        returned = new.read_bytes()
+        new.write_text(json.dumps(self.doc), encoding="utf-8")
+        state = dict(board="b", current="V01", history=dict(V01=dict(previous=None, binding="old")))
+        folder = new.parent / "核验"
+        state_file = folder / ("canvas-" + canvas.digest("b")[:20] + ".json")
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        layout = canvas.host.layout_path(new.parent, "V01")
+        layout.write_text(json.dumps(self.layout), encoding="utf-8")
+
+        def restore_on_disk(*args):
+            new.write_bytes(returned)
+            return self.scene, self.a
+
+        with (
+            patch("pen_canvas.host.exclusive", return_value=nullcontext(("", "a" * 32, {}))),
+            patch("pen_canvas.verify", side_effect=restore_on_disk),
+            patch("pen_canvas.capture", side_effect=AssertionError("must stop before Pen capture")),
+            self.assertRaisesRegex(ValueError, "回传.*t"),
+        ):
+            canvas.run("sync", new, driver=lambda *a: self.fail("must stop before AE"))
+        self.assertEqual(load(state_file), state)
+
+    def test_handback_conflicting_text_and_legacy_receipt(self):
+        self.edit["content"] = "来自 AE"
+        new = self.handback()
+        original = new.read_bytes()
+        doc = load(new)
+        exchange.flat(doc)["t"]["content"] = "来自 Pen"
+        new.write_text(json.dumps(doc), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "回传.*t"):
+            self.first_sync(new)
+        receipt = exchange.receipt_path(new)
+        old = load(receipt)
+        old.pop("checks")
+        receipt.write_text(json.dumps(old), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "旧版回执"):
+            self.first_sync(new)
+        new.write_bytes(original)
+        self.assertEqual(self.first_sync(new)["previous"], "V01")
+
+    def test_handback_guard_covers_coordinate_space_and_node_identity(self):
+        self.label["motion"]["position"] = ["", [6, 0]]
+        new = self.handback()
+        original = load(new)
+        for field, value in (("rotation", 3), ("y", 17), ("type", "rectangle"),
+                             ("parent", None), ("layout", "vertical"), ("delete", None)):
+            with self.subTest(field=field):
+                doc = deepcopy(original)
+                root = doc["children"][0]
+                if field in ("parent", "delete"):
+                    node = root["children"].pop()
+                    if field == "parent":
+                        root["children"].append(dict(type="group", id="g", children=[node]))
+                elif field in ("rotation", "layout"):
+                    root[field] = value
+                else:
+                    exchange.flat(doc)["t"][field] = value
+                new.write_text(json.dumps(doc), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "回传.*t"):
+                    self.first_sync(new)
+
+    def test_handback_guard_covers_variable_based_parent_size(self):
+        self.doc["variables"] = {"size": dict(type="number", value=800)}
+        self.root["width"] = "$size"
+        self.label["motion"]["position"] = ["", [6, 0]]
+        new = self.handback()
+        doc = load(new)
+        doc["variables"]["size"]["value"] = 900
+        new.write_text(json.dumps(doc), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "回传.*t"):
+            self.first_sync(new)
+
     def test_missing_receipt_blocks_double_transform(self):
         with TemporaryDirectory() as d:
             copy = Path(d).resolve() / "Pen-from-AE-V01-11111111.pen"
@@ -425,6 +542,12 @@ class Exchange(unittest.TestCase):
         resolved = exchange.flat(merged)
         self.assertEqual(resolved["t"]["content"], "一号")
         self.assertEqual(resolved["instance"]["descendants"]["t"]["content"], "override")
+        new = self.handback()
+        changed = load(new)
+        exchange.flat(changed)["instance"]["descendants"]["t"]["content"] = "another value"
+        new.write_text(json.dumps(changed), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "回传.*instance/t"):
+            self.first_sync(new)
         old = deepcopy(self.doc)
         self.t.update(content="updated outside")
         self.assertRaises(
@@ -499,7 +622,7 @@ class Panel(unittest.TestCase):
         prev = mapping.token(None, "Orbit", self.file.read_bytes())
         self.file.write_text(json.dumps(design(True)), encoding="utf8")
         with (
-            patch("pen_canvas.host.exclusive", return_value=nullcontext(("", ""))),
+            patch("pen_canvas.host.exclusive", return_value=nullcontext(("", "a" * 32, {}))),
             self.assertRaisesRegex(ValueError, "重新查看"),
         ):
             canvas.run(
@@ -559,6 +682,68 @@ class Panel(unittest.TestCase):
 
 
 class FrameComparison(unittest.TestCase):
+    def test_premultiplication_matches_integer_rounding(self):
+        # Cover every (colour, alpha) pair. Both black and white backgrounds
+        # then compare against the previous integer reference, with no tolerance.
+        from pen_pixel_compare import _premultiplied
+
+        image = Image.new("RGBA", (256, 256))
+        values = [(c, 255 - c, c, a) for a in range(256) for c in range(256)]
+        image.putdata(values)
+        actual = _premultiplied(image, (0, 0, 256, 256)).tobytes()
+        expected = bytes(component for r, g, b, a in values
+                         for component in ((r*a + 127)//255, (g*a + 127)//255, (b*a + 127)//255, a))
+        self.assertEqual(actual, expected)
+
+    def test_all_metrics_against_scalar_reference(self):
+        import random
+
+        rnd = random.Random(154)
+        w, h = 37, 973
+        a = Image.frombytes("RGBA", (w, h), rnd.randbytes(4*w*h))
+        b = Image.frombytes("RGBA", (w, h), rnd.randbytes(4*w*h))
+        # Include all-zero tile rows as well as partially changed rows.
+        b.paste(a.crop((0, 0, w, 177)), (0, 0))
+        changed = Image.new("L", (w, h))
+        peak = error = 0
+        for i in range(w*h):
+            xy = (i % w, i // w)
+            left, right = a.getpixel(xy), b.getpixel(xy)
+            aa, ab = left[3], right[3]
+            greatest = 0
+            for ca, cb in zip(left[:3], right[:3]):
+                diff = (ca*aa + 127)//255 - (cb*ab + 127)//255
+                amount = max(abs(diff), abs(diff - aa + ab))
+                error += amount
+                greatest = max(greatest, amount)
+            peak = max(peak, greatest)
+            if greatest > 20:
+                changed.putpixel(xy, 1)
+        expected = []
+        for row in range(10):
+            top, bottom = row*h//10, (row + 1)*h//10
+            for col in range(16):
+                left, right = col*w//16, (col + 1)*w//16
+                tile = changed.crop((left, top, right, bottom))
+                count = tile.histogram()[1]
+                expected.append(dict(x=left, y=top, w=tile.width, h=tile.height, count=count,
+                                     ratio=round(100*count/(tile.width*tile.height), 3)))
+        pixels = changed.histogram()[1]
+        self.assertEqual(metrics(a, b), dict(width=w, height=h, threshold=20, pixels=pixels,
+                         percent=round(100*pixels/w/h, 5), mae=round(error/(3*w*h), 5),
+                         peak=peak, tiles=expected))
+
+    def test_palettes_and_transparency_use_pillow_rgba_semantics(self):
+        pal = Image.new("P", (19, 23), 1)
+        pal.putpalette([7, 8, 9, 250, 0, 3])
+        pal.info["transparency"] = 1
+        pal.putpixel((0, 0), 0)
+        ref = Image.new("RGBA", pal.size, (11, 24, 180, 128))
+        for frame in [pal, Image.new("L", pal.size, 22), Image.new("LA", pal.size, (23, 80)),
+                      Image.new("RGB", pal.size, (81, 20, 7)), ref.convert("RGBa")]:
+            with self.subTest(mode=frame.mode):
+                self.assertEqual(metrics(frame, ref), metrics(frame.convert("RGBA"), ref))
+
     def test_transparent_colour_is_ignored(self):
         a = Image.new("RGBA", (17, 13), (255, 16, 0, 0))
         b = Image.new("RGBA", a.size, (0, 0, 255, 0))

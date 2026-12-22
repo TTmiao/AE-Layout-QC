@@ -6,13 +6,13 @@
 
 在 Pen 里排版，在 After Effects 里做动效。改稿时按图层身份更新位置与文案，保留可编辑文字和已有动画。交付前，逐行检查字号、间距、裁切和入场节奏。
 
-**从排版到动态自检**　用同一份设计稿安排阅读顺序、生成入场与标注，再逐帧查越界、穿字、拼缝和停留时间。 [↗ 版本记录](references/updates.md)
+**v1.1.0 · 同步、审核与逐帧自检**　面板同时显示工作版和确认稿。切换方案前可先核对差异，长时间检查可以中途取消。 [查看四轮更新](references/updates.md)
 
-[跟做一遍光谱仪示例](references/workflow.md) · [看 AE 实际播放](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [查设计建议](references/knowledge.md)
+[跟做光谱仪示例](references/workflow.md) · [看 AE 实机演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.0/demo.gif) · [查设计建议](references/knowledge.md)
 
 ## 交给智能体安装
 
-**Windows · v1.0.0**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
+**Windows · v1.1.0**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
 
 ```text
 请安装 AE Layout QC 完整 Skill 和 AE 常驻面板。
@@ -35,7 +35,7 @@ python -B scripts/pen_install.py
 如实列出未测项。
 ```
 
-[安装与修复](references/install.md) · [下载](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [版本演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.0.0/demo.gif) · [版本流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.0.0/workflow.png)
+**已有安装**　把新版解压到单独目录，保存工程，备份原安装。依次运行 `plan`、`repair`、`verify`。遇到文件冲突先对照本机修改。[升级步骤](references/install.md) · [下载 v1.1.0 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.0/ae-layout-qc-v1.1.0.zip) · [操作流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.0/workflow.png)
 
 保存工程并重启 AE，打开 **Window → Pen AE Layout QC.jsx**。拖动标签停靠，保存工作区。Pen 需要登录时，请在官方客户端完成。多版本选择、权限提示和账号验证可能需要本人操作。
 
@@ -91,6 +91,17 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 几何、动效检查只用 Python 标准库。像素、对比度检查和全部测试还需要 NumPy 和 Pillow。建议在自己的虚拟环境中运行 `python -m pip install -r requirements.txt`。
 
+## 改稿时选哪个入口
+
+| 你想做什么 | 面板操作 | 需要留意 |
+| --- | --- | --- |
+| 看设计稿改了什么 | **差异** | 预检已保存的 Pen 稿相对工作版的变化。同步超时先到「运行详情」核对结果 |
+| 看两个版本改了什么 | **版本与审核 → 查看差异** | 核对基准、采样帧和未测项。仅待审末版能决定，采用不会切换工作工程 |
+| 看 Pen 和 AE 的画面差异 | **对照** | 在原尺寸下复核文字、材质和裁切，另看运动过程 |
+| 找到一闪而过的遮挡 | **动态自检 → 工作区逐帧** | 默认自动检查产品。需要重点保护某个产品时先选图层，再选「保护所选产品」。取消后结果标为未完成 |
+
+[同步中断后恢复](docs/guide.zh-CN.md#sync-recovery) · [版本操作说明](references/versions.md) · [动态检查练习](references/workflow.md) · [其他工具如何复用版本规则](references/revision-adapter.md)
+
 ## Pen ↔ After Effects
 
 ### 停靠面板
@@ -101,9 +112,9 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 在 Pen 把标题移进新组，换了图、重画了文字，也可以接着用 AE 的入场动画。点 **差异** 预览变更，**绑定** 把新对象连回原图层，或把已有的变换关键帧复制给新对象。面板会给出候选和理由，由你选定配对。
 
-在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布和第 3 秒画面。**历史** 可切换已验收的 AE 工程。
+在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布与报告中的取样时刻。用 **版本与审核**（窄面板显示 **版本**）切换工作工程、另建方案或[审核改稿](references/studio.md#版本历史方案分支与修改审核)。采用版本只更新确认稿标记。
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [安装包与动图](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.0.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [版本与演示](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.1.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 

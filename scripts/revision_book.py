@@ -63,6 +63,26 @@ class RevisionBook:
     def branch(self, rev):
         return self.branches[self.versions[rev]["branch"]]
 
+    def can_review(self, rev):
+        branch = self.branch(rev)
+        return (not branch["archived"] and branch["tip"] == rev
+                and self.versions[rev]["status"] == "pending")
+
+    def pending_count(self):
+        return sum(self.can_review(b["tip"]) for b in self.branches.values() if b["tip"])
+
+    def superseded(self, rev):
+        """A new tip after a rollback may be a sibling, not a descendant."""
+        branch = self.branch(rev)
+        tip, seen = branch["tip"], set()
+        while tip and self.branch(tip) is branch:
+            ensure(tip not in seen, "方案版本来源循环")
+            seen.add(tip)
+            tip = self.versions[tip]["parent"]
+            if tip == rev:
+                return True
+        return False
+
     def can_archive(self, rev):
         b = self.branch(rev)
         return (not b["archived"] and b["tip"] == rev and b is not self.branch(self.current)
@@ -72,7 +92,7 @@ class RevisionBook:
         row = self.versions[rev]
         if "decision" in row:
             return row["decision"]["baseline"]
-        if row["status"] == "pending" and self.confirmed:
+        if self.can_review(rev) and self.confirmed:
             return self.confirmed
         return row["parent"]
 
@@ -84,6 +104,21 @@ class RevisionBook:
     def check(self, rev, context, guard):
         ensure(rev in self.versions and guard == self.guard(rev, context),
                "版本、说明或确认稿已变，请刷新历史后重新查看")
+
+    def summary(self):
+        """A shared view of the editor cursor, confirmed revision and actionable tips."""
+        return dict(branch=self.branch(self.current)["name"] if self.current else "",
+                    current=self.current, confirmed=self.confirmed, pending=self.pending_count())
+
+    def record_preview(self, rev, context, guard, *, blocked=False):
+        """Only call after producing the comparison for this exact pair of revisions."""
+        self.check(rev, context, guard)
+        previews = self.data.setdefault("previews", {})
+        if blocked or not self.can_review(rev):
+            previews.pop(rev, None)
+            return False
+        previews[rev] = guard
+        return True
 
     def branch_name(self, name):
         name = text(name, 32, True)
@@ -116,11 +151,12 @@ class RevisionBook:
         self.branch(rev)["archived"] = True
         self.data["events"].append(dict(action="archive", revision=rev, date=now()))
 
-    def decide(self, rev, action, note, guard):
+    def decide(self, rev, action, note, guard, *, context):
+        # Every adapter must re-check freshness, even if it never displays a history list.
+        self.check(rev, context, guard)
         ensure(action in ("approve", "reject"), "无效的决定")
-        row, branch = self.versions[rev], self.branch(rev)
-        ensure(not branch["archived"] and branch["tip"] == rev and row["status"] == "pending",
-               "只能审核未归档方案的待审末版")
+        row = self.versions[rev]
+        ensure(self.can_review(rev), "只能审核未归档方案的待审末版")
         ensure(self.data.get("previews", {}).get(rev) == guard and guard, "请先查看此版本的修改对照")
         decision = dict(action=action, revision=rev, date=now(), note=text(note, 300, action == "reject"),
                         baseline=self.baseline(rev), guard=guard, prior=self.confirmed)

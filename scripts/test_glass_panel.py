@@ -1,10 +1,11 @@
 """Run the panel's actual glass engine against a small, in-memory AE layer model."""
-from pathlib import Path
 import shutil
 import subprocess
 import unittest
 
-SOURCE = Path(__file__).with_name("pen_panel.jsxinc").read_text("utf-8")
+import pen_shortcut
+
+SOURCE = pen_shortcut.panel_template()
 ENGINE = SOURCE.split("// GLASS_ENGINE_BEGIN", 1)[1].split("// GLASS_ENGINE_END", 1)[0]
 
 HOST = r"""

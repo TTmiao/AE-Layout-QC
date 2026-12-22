@@ -1,5 +1,33 @@
 # 版本记录 · Release notes
 
+## v1.1.0 · 同步、审核与逐帧自检 / Sync, approval and frame checks
+
+### 改稿时怎么用
+
+1. **同步与回传**　从 AE 回传后，保留生成的 Pen 副本文件名再同步。工具会核对回传字段、图层身份和坐标关系。若这些内容又有修改，请保留新稿并重新回传。切换工作版时会核对工程与合成，失败后尝试恢复原工程。等待超时先点「运行详情」核对上次任务，避免重复提交。
+2. **版本与审核**　主面板和版本窗口显示当前版、确认稿、方案和待审数。每个未归档方案只有待审末版可决定。点击「查看差异」，核对基准、采样时间、关键帧、缓动和可读的效果参数。缺少记录会单列。采用只更新确认稿，退回须填写原因。旧预览失效后重新对照。
+3. **预览与自检**　连续输入编排参数时复用有效测量，应用前再校验。动态自检分批运行，可取消，部分结果标为未完成。默认「自动检查产品」，可改为「保护所选产品」或「仅文字与标注」。快速运动或表达式驱动的遮挡建议选「工作区逐帧」。重复图片在单次扫描内复用校验结果，像素对照仍按原尺寸计算。
+4. **使用与复用**　Skill 按任务加载说明。安装、修复与卸载命令分开，练习先指定目录，切稿后重新绑定快捷键。面板拆为 8 个功能模块，安装仍生成一个 JSX 文件。新版附带[独立海报审核示例](revision-adapter.md)，可在没有 AE 和 Pen 的环境下验证版本、分支和审核。
+
+**升级**　先保存工程并备份现有安装。在新目录解压，按[安装与验证](install.md)运行 `plan`、`repair`、`verify`，保存工作后重启 AE。首次安装用 `install`。现有历史和工程目录沿用原格式，读取旧历史不会自动设定确认稿。直接接入 Python 模块的开发者调用 `RevisionBook.decide` 时需传入关键字参数 `context`，使用与预览相同的文档 ID。
+
+**实测范围**　Windows 上的 AE 2027 光谱仪样例有 131 层、300 帧。第三轮优化前后，在同一进程各预热一次后计时三次。从确认参数到结果窗口出现，文字和标注逐帧检查中位数由 11.11 秒降至 4.68 秒，结果逐项一致。新版加上自动产品检查为 7.19 秒。该对比以第二轮结束时的开发版为基准，只反映这份样例。二维边界框不能代替实际播放复核。
+
+[同步与练习](studio.md) · [审核边界](versions.md) · [动态自检](workflow.md) · [接入说明](revision-adapter.md)
+
+### Using this release
+
+1. **Sync and recovery.** Keep the generated Pen copy's filename for the first sync back. The tool verifies returned fields, layer identity and coordinate relationships. If these change, keep your edits and repeat the return from AE. A failed switch attempts to restore the previous project. If a job times out, check its receipt in 运行详情 before retrying.
+2. **Version review.** Both views show the working revision, confirmed revision, branch and pending count. Only the pending tip of an active branch is actionable. Inspect the baseline, sample times, keyframes, easing, readable effect settings and gaps in coverage. Approval leaves the working project open. Rejection requires a reason. Refresh stale comparisons.
+3. **Preview and inspection.** Text sequencing reuses measurements between edits and validates again before applying. Cancel a scan between batches and the report stays incomplete. Product checks default to automatic detection. Select specific products or limit the scan to text and callouts. Use every frame for brief or expression-driven occlusions. Repeated images are verified once per scan. Pixel comparisons keep the input resolution.
+4. **Guides and reuse.** The Skill loads instructions by task. Setup, repair and removal have separate commands. Choose a practice directory and restart the shortcut listener when switching files. Eight panel modules still build a single JSX file. A standalone poster example exercises the ledger without AE or Pen.
+
+**Upgrade.** Save your work and back up the existing installation. Extract to a new folder. Follow [setup](install.md#english) to run `plan`, `repair` and `verify`, then restart AE. Use `install` for a first installation. Existing project folders and history remain readable. No approval is inferred for legacy records. Direct Python integrations must pass the same document ID used for preview as the `context` keyword to `RevisionBook.decide`.
+
+**Measured scope.** In the 131-layer, 300-frame instrument study on AE 2027 for Windows, the median time from confirming scan options to opening results fell from 11.11 s to 4.68 s for the same text and callout checks. With automatic product checks enabled it was 7.19 s. Each run used one warm-up and three timed trials in the same process. The baseline was the development build immediately before the third optimization pass. Review the actual footage as well as the 2D bounds.
+
+[Free canvas](studio.md#english) · [Motion review](workflow.md#english) · [Install and verify](install.md#english)
+
 ## v1.0.0 · 从排版到动态自检 / From layout to motion review
 
 面板新增「设计建议」和「动态自检」。从 16 条内置规则查适用条件与例外。排版时可在本地关联已审核案例，读取不透明的 16 位 PNG 并按 8 位 RGB 估算风险。文字动效沿用首读顺序。支持当前帧、关键时刻抽查和工作区逐帧检查，可定位问题并导出离线 HTML 与 JSON。

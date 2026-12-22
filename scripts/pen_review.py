@@ -38,6 +38,17 @@ def _row(row):
     )
 
 
+def _scope(details):
+    coverage = details.get("coverage") or {}
+    lines = []
+    for key, title in (("checked", "已收录"), ("missing", "未覆盖"),
+                       ("unreadable", "采集异常"), ("manual", "人工复核")):
+        if coverage.get(key):
+            style = ' class="alert"' if key in ("missing", "unreadable") else ""
+            lines.append(f'<p{style}><b>{title}</b><span>{escape(coverage[key])}</span></p>')
+    return '<div class="coverage">' + "".join(lines) + '</div>' if lines else ""
+
+
 def render_review(before, after, rows, details):
     """Return standalone HTML. No project paths, external dependencies or write actions."""
     rows = list(rows)
@@ -52,6 +63,15 @@ def render_review(before, after, rows, details):
     labels["author"] = labels["author"] or "来源未记录"
     labels["status"] = labels["status"] or "状态未记录"
     labels["checks"] = labels["checks"] or "未提供核验结果"
+    context = details.get("context") or {}
+    labels["ledger"] = escape("生成对照时　当前 {} · 确认 {} · 待审 {}".format(
+        context.get("current") or "无", context.get("confirmed") or "无", context.get("pending", 0)))
+    labels["coverage"] = _scope(details)
+    labels["empty_text"] = ("已比较的属性中没有记录到图层改动。请核对未覆盖项。"
+                            if any(details.get("coverage", {}).get(k) for k in ("missing", "unreadable"))
+                            else "已比较的属性中没有记录到图层改动。")
+    labels["instruction"] = ("请在 AE 面板的「版本与审核」中提交审核决定"
+                             if details.get("canReview") else "仅供查阅 · 以 AE 面板中最新审核状态为准")
     if same_size:
         # Match the Pen ↔ AE checker, including its treatment of alpha.
         from pen_pixel_compare import metrics
@@ -151,6 +171,10 @@ button:hover,button[aria-pressed=true]{color:var(--mint);background:#20312f;bord
 .readout strong{color:var(--warm);font:600 15px Consolas,monospace}
 .checks{border-top:1px solid var(--edge);white-space:pre-wrap}
 .checks b{color:var(--ink);margin-right:10px}
+.coverage{padding:3px 16px 14px;color:var(--dim);font-size:13px}
+.coverage p{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:7px;padding:6px 0;white-space:pre-wrap}
+.coverage b{color:var(--mint);font-weight:550}
+.coverage .alert,.coverage .alert b{color:var(--warm)}
 h2{font-size:16px;padding:16px 16px 12px;font-weight:550}
 .note{white-space:pre-wrap;border-left:2px solid var(--mint);padding:4px 12px;margin:0 16px 12px;color:var(--dim)}
 .filters{padding:0 16px 15px;gap:7px}
@@ -170,7 +194,7 @@ footer b{font-weight:500;color:var(--ink)}
 </style>
 </head>
 <body>
-<header><b>AE LAYOUT QC &nbsp; / &nbsp; 修改审核</b><span>本地快照　·　AE 同步取帧</span></header>
+<header><b>AE LAYOUT QC &nbsp; / &nbsp; 版本与审核</b><span>$ledger</span></header>
 <div class="heading"><div><h1><code>$revision</code>$title</h1>
 <p class="sub">方案　$branch　 /　 $author　 /　 $date</p></div><span class="status">$status</span></div>
 <main>
@@ -190,6 +214,7 @@ footer b{font-weight:500;color:var(--ink)}
 <input type="range" min="0" max="100" value="50" step="0.1" aria-label="移动分割线" id="slider"><span>选中 $revision</span></div>
 <p class="readout">$message</p>
 <p class="checks"><b>核验记录</b>$checks</p>
+$coverage
 </section>
 <aside>
 <h2>图层改动 <small id="count" aria-live="polite">$count 项</small></h2>
@@ -199,11 +224,11 @@ $note
 <select id="kind" aria-label="筛选改动类型"><option value="">全部类型</option>$options</select>
 </div>
 <ul id="rows">$changes</ul>
-<p id="empty" $empty>没有记录到图层改动。</p>
+<p id="empty" $empty>$empty_text</p>
 </aside>
 </main>
-<footer><span>仅展示同步时的静帧。请在 AE 播放检查动效，并核对同步后的手动修改。</span>
-<b>在 AE 面板的「历史」中提交审核决定</b></footer>
+<footer><span>同步静帧仅供参考。即使像素完全相同，关键帧和效果仍可能有改动。</span>
+<b>$instruction</b></footer>
 <script>$script</script>
 </body>
 </html>

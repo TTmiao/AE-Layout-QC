@@ -61,6 +61,19 @@ class ReviewPage(unittest.TestCase):
         self.assertIn("画布尺寸不同", page)
         self.assertNotIn("画面差异", page)
 
+    def test_coverage_lists_gaps_and_reports_the_actual_working_version(self):
+        meta = dict(self.meta, context=dict(current="V08", confirmed="V05", pending=2),
+                    coverage=dict(checked="图层", missing="V01 未记录动效",
+                                  unreadable="<img src=x>", manual="播放核对"))
+        page = render_review(self.left, self.right, [], meta)
+        self.assertIn("当前 V08 · 确认 V05 · 待审 2", page)
+        self.assertIn("请核对未覆盖项", page)
+        self.assertIn("V01 未记录动效", page)
+        self.assertIn("采集异常", page)
+        self.assertNotIn("<img src=x>", page)
+        self.assertIn("仅供查阅", page)
+        self.assertNotIn("提交审核决定", page)
+
     def test_labels_are_text_only_and_cannot_rewrite_script(self):
         unsafe = '"</script><script>bad()</script><img src=x>$right'
         page = render_review(

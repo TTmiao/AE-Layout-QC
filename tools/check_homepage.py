@@ -203,6 +203,20 @@ def audit(root=ROOT):
     version = re.search(r'^VERSION = "(\d+\.\d+\.\d+)"', installer, re.M)
     if not version:
         return ["scripts/pen_install.py: missing VERSION"]
+    # Check the version actually displayed to users, including the desktop client.
+    markers = {
+        "scripts/pen_panel.jsxinc": r'var version="([0-9.]+)"',
+        "scripts/pen_capture.py": r'clientInfo=dict\(name="ae-layout-qc", version="([0-9.]+)"',
+        "references/updates.md": r'^## v([0-9.]+) ',
+    }
+    for path, pattern in markers.items():
+        try:
+            marker = re.search(pattern, (root / path).read_text("utf-8"), re.M)
+        except (OSError, UnicodeError) as exc:
+            issues.append(f"{path}: {exc}")
+            continue
+        if not marker or marker[1] != version[1]:
+            issues.append(f"{path}: expected release v{version[1]}")
     pages = [readme(root, page, lang, version[1], issues) for lang, page in EDITIONS.items()]
     if pages[0] != pages[1]:
         issues.append("README.en.md: bilingual image order differs from README.md")

@@ -1,0 +1,196 @@
+    // The review receipt is session-only, scoped to the exact document and board.
+    var viewed=null;
+    function versionSuffix(v,compact){
+        var space=compact?"":" ",gap=compact?"  ":"  ·  ";
+        return "当前"+space+(v.current||"—")+gap+"确认"+space+(v.confirmed||"—")+gap+"待审"+space+v.pending;
+    }
+    function versionLabel(){return ledger.branch+"   ·   "+versionSuffix(ledger,false);}
+    function readLedger(r){
+        if(!/^(-|V[0-9]{2})$/.test(r[1])||!/^(-|V[0-9]{2})$/.test(r[2])||!/^[0-9]{1,2}$/.test(r[3]))
+            throw Error("版本状态无效");
+        return {current:r[1]==="-"?"":r[1],confirmed:r[2]==="-"?"":r[2],pending:Number(r[3]),
+            branch:r[4]==="-"?(r[1]==="-"?"未同步":"主方案"):decode(r[4])};
+    }
+    function versionRow(r){
+        function value(i){return r[i]&&r[i]!=="-"?decode(r[i]):"";}
+        if(!/^V[0-9]{2}$/.test(r[1])||!/^(-|V[0-9]{2})$/.test(r[2]))throw Error("无效的历史版本");
+        return {id:r[1],previous:r[2],current:r[3]==="1",returned:r[4]==="1",confirmed:r[5]==="1",
+            tip:r[6]==="1",archived:r[7]==="1",guard:/^[0-9a-f]{64}$/.test(r[8])?r[8]:"",
+            branch:value(9)||"主方案",title:value(10),author:value(11),date:value(12),
+            note:value(13),status:value(14)||"历史版本",thumb:value(15),summary:value(16),
+            baseline:value(17),canArchive:r[18]==="1",canReview:r.length<20||r[19]==="1",
+            latest:/^V[0-9]{2}$/.test(r[20])?r[20]:""};
+    }
+    function reviewState(r){
+        var eligible=!!r.guard&&r.tip&&!r.archived&&r.canReview&&r.status==="待审核";
+        var ready=!!(eligible&&viewed&&viewed.id===r.id&&viewed.guard===r.guard&&
+            viewed.doc===doc.text&&viewed.board===board.text);
+        return {eligible:eligible,ready:ready};
+    }
+    function reviewHint(state,dirty,latest){
+        if(latest)return "所选版本仅供查阅。点击「查看 "+latest+"」可定位到方案末版，当前工程不变。";
+        if(!state.eligible)return "仅待审核的方案末版可采用或退回。历史记录仍可查阅。";
+        if(dirty)return "请先保存 AE 工程，重新核对差异后再审核。";
+        if(state.ready)return "请核对报告后再采用或退回。采用只更新确认稿，不切换工程。";
+        return "先查看差异，再采用或退回此版本。";
+    }
+    function latestIndex(items,selected){
+        if(!selected||!selected.latest||selected.tip||selected.archived)return -1;
+        for(var i=0;i<items.length;i++){
+            var r=items[i];
+            if(r.id===selected.latest&&r.branch===selected.branch&&r.tip&&!r.archived)return i;
+        }
+        return -1;
+    }
+    function evidenceFile(path,name){
+        var file=File(path),folder=Folder(File(trim(doc.text)).parent.fsName+"/核验");
+        if(!file.exists||file.alias||file.parent.fsName!==folder.fsName||!name.test(file.name))
+            throw Error("请核对核验目录中的文件");
+        return file;
+    }
+    function historyAction(action,r){
+        var labels={fork:"新建方案",annotate:"编辑说明",archive:"归档方案",approve:"采用版本",reject:"退回修改"};
+        var help={fork:"从所选快照创建独立方案，保留来源版本。",annotate:"记录修改内容和来源，便于以后查找。",
+            archive:"将整个方案标为归档，保留已有记录。",approve:"将该版本设为确认稿，当前工程保持不变。",
+            reject:"退回本次修改，保留原有确认稿和历史文件。"};
+        var d=modal(labels[action],r.id+"  /  "+brief(r.branch,24)+"    ·    "+help[action]);
+        var values={guard:r.guard},inputs=[],i;
+        function input(key,title,original,limit,required){
+            label(d,title+"    ·    "+(required?"必填":"选填")+"，最多 "+limit+" 字",ink);
+            var f=field(d,original,38);f.preferredSize.width=440;
+            inputs.push({key:key,ctrl:f,limit:limit,required:required});
+        }
+        if(action==="fork")input("name","方案名称","",32,true);
+        if(action==="annotate"){
+            input("title","修改说明",r.title,80,true);
+            input("author","修改来源",r.author,32,false);
+        }
+        if(action==="approve"||action==="reject"){
+            if(!reviewState(r).ready)return null;
+            input("note",action==="approve"?"审核意见":"退回原因","",300,action==="reject");
+        }
+        var hint=label(d,"",brand,true);hint.preferredSize=[440,20];
+        var row=group(d,false);
+        dialogAction(row,d,"cancel","取消",false);
+        var ok=button(row,"check",labels[action],labels[action],true);
+        function validate(){
+            for(i=0;i<inputs.length;i++){
+                var x=inputs[i],v=trim(x.ctrl.text);
+                if((x.required&&!v)||v.length>x.limit||/[\x00-\x1f\x7f]/.test(v)){
+                    ok.enabled=false;
+                    hint.text=v.length>x.limit?"内容超过 "+x.limit+" 字，请缩短。":"请填写必填项，使用单行文字。";
+                    return false;
+                }
+                values[x.key]=v;
+            }
+            ok.enabled=true;hint.text="";return true;
+        }
+        for(i=0;i<inputs.length;i++)inputs[i].ctrl.onChanging=validate;
+        ok.onClick=function(){if(validate())d.close(1);};
+        validate();
+        return d.show()===1?values:null;
+    }
+    function historyDialog(rows){
+        if(!rows.length){report("还没有历史版本，请先同步一次画板。",true);return;}
+        var d=modal("版本与审核",ledger?versionLabel():"切换版本只打开已保存的工程。试排新方案前，请先保存 Pen 和 AE。");
+        var body=group(d,false,16),left=group(body,true,8),right=group(body,true,8);
+        body.alignChildren=["left","top"];
+        var filter=left.add("dropdownlist",undefined,["全部方案"]),branches=[""],keys={},items=[],visible=[];
+        var list=left.add("listbox",undefined,[]),i,preferred="",reviewedId="",busyList=false;
+        filter.preferredSize=[318,28];list.preferredSize=[318,278];
+        var title=label(right,"",brand,true);title.graphics.font=strong;title.preferredSize=[324,26];
+        var preview=right.add("group"),pic=null;
+        preview.preferredSize=[324,140];
+        preview.onDraw=function(){
+            var g=this.graphics,w=this.size[0],h=this.size[1];
+            box(g,surface,0,0,w,h);
+            if(!pic){printAt(g,"未保存缩略图",small,muted,Math.max(0,w/2-42),h/2);return;}
+            var s=pic.size,z=Math.min(w/s[0],h/s[1],1),a=Math.round(s[0]*z),b=Math.round(s[1]*z);
+            g.drawImage(pic,Math.floor((w-a)/2),Math.floor((h-b)/2),a,b);
+        };
+        var info=right.add("edittext",undefined,"",{multiline:true,readonly:true,scrolling:true});
+        info.preferredSize=[324,132];
+        var footer=group(d,false),hint=label(footer,"",sub,true);
+        hint.preferredSize=[521,22];
+        var latest=button(footer,"right","查看末版","仅在列表中定位此方案末版，不切换工程");
+        latest.preferredSize=[126,30];
+        var manage=group(d,false),decide=group(d,false),actions={},choice="",selected=null;
+        function action(row,key,icon,text,help,primary){
+            var b=button(row,icon,text,help,primary);
+            b.preferredSize=[158,34];
+            b.onClick=function(){if(b.enabled&&selected){choice=key;d.close(1);}};
+            actions[key]=b;
+        }
+        action(manage,"rollback","open","切换版本","切换至所选 AE 版本及对应的设计稿路径");
+        action(manage,"fork","layers","新建方案","从所选版本开始独立试排");
+        action(manage,"annotate","pen","编辑说明","记录本次修改和来源");
+        action(manage,"archive","folder","归档方案","归档未使用的方案，历史仍可查看");
+        var cancel=dialogAction(decide,d,"cancel","关闭",false);cancel.preferredSize=[158,34];
+        action(decide,"review","split","查看差异","在浏览器打开所选版本的本地审核报告");
+        action(decide,"reject","undo","退回修改","填写退回原因，保留历史版本");
+        action(decide,"approve","check","采用版本","核对差异后，将此版本设为确认稿",true);
+        for(i=0;i<rows.length;i++){
+            var item=versionRow(rows[i]);
+            items.push(item);
+            if(!keys[":"+item.branch]){
+                branches.push(item.branch);keys[":"+item.branch]=true;
+                filter.add("item",item.branch);
+            }
+            if(item.current)preferred=item.id;
+            if(viewed&&viewed.id===item.id&&viewed.guard===item.guard&&viewed.doc===doc.text&&
+                viewed.board===board.text)reviewedId=item.id;
+        }
+        if(reviewedId)preferred=reviewedId;
+        // Read project state before entering AE's modal ScriptUI event loop.
+        var dirty=app.project&&app.project.dirty;
+        function select(){
+            if(busyList)return;
+            var r=list.selection?visible[list.selection.index]:null;
+            selected=r;
+            if(!r)return;
+            var state=reviewState(r);
+            latest.enabled=latestIndex(visible,r)>=0;
+            latest.text=latest.enabled?"查看 "+r.latest:"查看末版";
+            pic=null;
+            if(r.thumb)try{
+                pic=ScriptUI.newImage(evidenceFile(r.thumb,new RegExp("^"+r.id+"_thumb\\.png$")));
+            }catch(ignore){}
+            repaint(preview);
+            title.text=r.id+"   /   "+brief(r.branch,14)+"    ·    "+(r.archived?"已归档":r.status);
+            title.helpTip=r.branch+"  /  "+r.status;
+            var source=r.previous==="-"?"初次创建":"来自 "+r.previous;
+            info.text=source+(r.baseline?"    对照 "+r.baseline:"")+(r.returned?"    回传稿":"")+
+                (r.confirmed?"    确认稿":"")+"\n"+(r.date||"日期未记录")+"    "+(r.author||"来源未标注")+
+                "\n"+(r.title||"未填写修改说明")+(r.summary?"\n"+r.summary:"")+(r.note?"\n审核意见  "+r.note:"");
+            actions.rollback.enabled=!r.current&&!r.archived;
+            actions.fork.enabled=!!r.guard;
+            actions.annotate.enabled=!!r.guard&&!r.archived&&r.status!=="已采用"&&r.status!=="已退回";
+            actions.archive.enabled=!!r.guard&&r.canArchive&&!r.archived;
+            actions.review.enabled=!!r.guard;
+            actions.approve.enabled=actions.reject.enabled=state.ready&&!dirty;
+            hint.text=reviewHint(state,dirty,latest.enabled?r.latest:"");
+        }
+        latest.onClick=function(){
+            var idx=latestIndex(visible,selected);
+            if(idx>=0){list.selection=idx;select();}
+        };
+        function fill(){
+            busyList=true;
+            var branch=filter.selection?branches[filter.selection.index]:"",idx=0;
+            list.removeAll();visible=[];
+            for(var j=0;j<items.length;j++){
+                var r=items[j];
+                if(branch&&r.branch!==branch)continue;
+                if(r.id===preferred)idx=visible.length;
+                visible.push(r);
+                list.add("item",r.id+"    "+(r.current?"当前  ":"")+(r.confirmed?"确认稿  ":"")+
+                    (r.archived?"归档":r.status)+"    "+brief(branch&&r.title?r.title:r.branch,11));
+            }
+            list.selection=idx;busyList=false;select();
+        }
+        filter.selection=0;filter.onChange=fill;list.onChange=select;fill();
+        if(d.show()!==1||!choice||!selected)return;
+        if(choice==="rollback"){request("rollback",selected.id);return;}
+        var values=choice==="review"?{guard:selected.guard}:historyAction(choice,selected);
+        if(values)request(choice,selected.id,values);
+    }

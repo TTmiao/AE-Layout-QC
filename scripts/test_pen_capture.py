@@ -2,6 +2,7 @@
 import hashlib
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -79,6 +80,59 @@ class CaptureTest(unittest.TestCase):
                 pen.board_nodes(self.tree, None)
         self.bridge.assert_not_called()
 
+    def test_asset_digest_is_per_scan_and_keeps_each_url(self):
+        path = self.root / "art.png"
+        aliases = (path.name, "./art.png")
+        tree = [{"fill": {"url": aliases[i % 2]}} for i in range(32)]
+        assets = {}
+        for payload in (b"first" * 100_000, b"other" * 100_000):
+            path.write_bytes(payload)
+            # Even if the caller reuses its output dictionary, never reuse its digest.
+            with patch.object(Path, "open", autospec=True, side_effect=Path.open) as io, \
+                    patch.object(hashlib, "sha256", wraps=hashlib.sha256) as digest:
+                pen.check_assets(tree, self.root, assets)
+                self.assertEqual((io.call_count, digest.call_count), (1, 1))
+            self.assertEqual(assets, dict.fromkeys(aliases, hashlib.sha256(payload).hexdigest()))
+
+    def test_reused_assets_do_not_skip_url_or_link_checks(self):
+        path = self.root / "art.png"
+        path.write_bytes(b"photo")
+        for invalid in ("../art.png", "file:art.png", "missing.png"):
+            with self.subTest(url=invalid), self.assertRaises(ValueError):
+                pen.check_assets([dict(url=path.name), dict(url=invalid)], self.root, {})
+        # Simulate a redirect at the second occurrence without requiring symlink privileges.
+        with patch.object(Path, "resolve", side_effect=[path, self.doc]), self.assertRaises(ValueError):
+            pen.check_assets([dict(url=path.name)] * 2, self.root, {})
+
+    def test_replace_during_scan_invalidates_previously_read_asset(self):
+        path = self.root / "art.png"
+        other = self.root / "other.png"
+        replacement = self.root / "replacement.png"
+        path.write_bytes(b"first")
+        other.write_bytes(b"other")
+        replacement.write_bytes(b"later")
+        # Keep length and modification date identical. A swap still changes file identity.
+        stamp = path.stat().st_mtime_ns
+        os.utime(replacement, ns=(stamp, stamp))
+        original_open = Path.open
+
+        def swap(file, *args, **kwargs):
+            if file == other:
+                replacement.replace(path)
+            return original_open(file, *args, **kwargs)
+
+        with patch.object(Path, "open", swap), self.assertRaisesRegex(ValueError, "changed"):
+            pen.check_assets([dict(url=path.name), dict(url=other.name)], self.root, {})
+        self.assertFalse(replacement.exists())
+
+    def test_file_opened_must_be_the_file_that_was_checked(self):
+        path = self.root / "art.png"
+        path.write_bytes(b"image")
+        # Simulate a transient swap between path validation and opening the file.
+        with self.doc.open("rb") as other, patch.object(Path, "open", return_value=other):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                pen.check_assets(dict(url=path.name), self.root, {})
+
     def test_conflicting_board_or_node_ids(self):
         self.tree["children"].append({"type": "frame", "id": "Other"})
         with self.assertRaises(ValueError):
@@ -108,6 +162,81 @@ class CaptureTest(unittest.TestCase):
         path.write_bytes(small_png([0, 100]))
         with self.assertRaises(ValueError):
             pen.reference_png(path, dict(width=1, height=1))
+
+    def test_source_recheck_missing_or_redirected_asset_cannot_fail_publication(self):
+        raw = self.doc.read_bytes()
+        source = self.root / "art.png"
+        source.write_bytes(small_png([0, 255]))
+        assets = {source.name: hashlib.sha256(source.read_bytes()).hexdigest()}
+        result = dict(status="pass", revision="V01", message="已同步")
+        current = pen.source_check(result, self.doc, raw, assets)
+        self.assertEqual(current["sourceStatus"], "current")
+        self.assertEqual(current["message"], "已同步")
+        source.unlink()
+        for invalid in (assets, {"../external.png": "never"}):
+            checked = pen.source_check(result, self.doc, raw, invalid)
+            self.assertEqual((checked["status"], checked["sourceStatus"]), ("pass", "unknown"))
+            self.assertIn("素材", checked["message"])
+
+    def test_capture_keeps_immutable_image_for_host_reopen(self):
+        from test_pen_bridge import fixture
+        from pen_bridge import inspect
+        from copy import deepcopy
+
+        photo = self.root / "moon.png"
+        original = small_png([0, 255])
+        photo.write_bytes(original)
+        assets = {photo.name: hashlib.sha256(original).hexdigest()}
+        self.children[0]["fill"] = {"url": photo.name}
+        self.doc.write_text(json.dumps(self.tree), encoding="utf8")
+        path = pen.capture(self.doc, "V01", snapshot_assets=assets)
+        data = json.loads(path.read_bytes())
+        self.assertEqual(data["nodes"][-1]["fill"]["url"], photo.name)
+        expected = self.root / data["media"][photo.name]
+        self.assertEqual(expected.read_bytes(), original)
+        photo.write_bytes(small_png([0, 123]))
+
+        # The historic import and reopen use the frozen file even after replacement.
+        info = fixture()
+        window = dict(info["nodes"][2], id="slot", name="window", parent="Arow1")
+        image = dict(window, id="icon", name="image", type="rectangle", parent="slot",
+                     fill=dict(url=photo.name, transform=[1,0,0,1,0,0], mode="contain"))
+        info["nodes"].extend([window, image])
+        info.update(media=data["media"], assets=data["assets"])
+        for default_crop in (False, True):
+            job = deepcopy(info)
+            if default_crop:
+                del job["nodes"][-1]["fill"]["transform"]
+            inspect(job, self.root)
+            self.assertEqual(job["nodes"][-1]["fill"]["transform"], [1,0,0,1,0,0])
+            self.assertEqual(job["nodes"][-1]["fill"]["url"], data["media"][photo.name])
+            self.assertEqual(job["nodes"][-1]["fill"]["sourceName"], photo.name)
+        for malformed in (None, [1, 0], [1, "0", 0, 1, 0, 0], [1, 0, 0, -1, 0, 0]):
+            job = deepcopy(info)
+            job["nodes"][-1]["fill"]["transform"] = malformed
+            with self.assertRaisesRegex(ValueError, "Unsupported image transform"):
+                inspect(job, self.root)
+        expected.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "Image missing"):
+            inspect(info, self.root)
+
+    def test_image_snapshot_reuse_and_tamper_guard(self):
+        photo = self.root / "sample.png"
+        first = small_png([30, 70])
+        photo.write_bytes(first)
+        assets = {photo.name: hashlib.sha256(first).hexdigest()}
+        first_copy = pen.freeze_images(self.root, assets, assets)
+        self.assertEqual(pen.freeze_images(self.root, assets, assets), first_copy)
+        photo.write_bytes(small_png([60, 90]))
+        new = {photo.name: hashlib.sha256(photo.read_bytes()).hexdigest()}
+        with self.assertRaisesRegex(ValueError, "Asset changed"):
+            pen.freeze_images(self.root, assets, new)
+        self.assertNotEqual(pen.freeze_images(self.root, new, new), first_copy)
+        frozen = self.root / first_copy[photo.name]
+        self.assertEqual(frozen.read_bytes(), first)
+        frozen.write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "Modified image snapshot"):
+            pen.freeze_images(self.root, assets, assets)
 
 
 class DesktopBridgeTests(unittest.TestCase):

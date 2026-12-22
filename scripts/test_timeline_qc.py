@@ -120,6 +120,111 @@ assert.throws(()=>QCReview.audit(c,opts,(i,n)=>{if(i===10)throw Error("abort");}
 assert.equal(c.time,prev);QCReview.audit(c,opts);assert.equal(c.time,prev);
 """)
 
+    def test_batches_match_full_audit_and_interruptions_are_not_success(self):
+        self.js(r"""
+const c=new CompItem([a,b]),prev=c.time;
+const job=QCReview.begin(c,opts);
+assert.equal(job.total,25);assert.equal(job.result.status,"incomplete");
+assert.equal(job.step(0,6),false);assert.deepEqual(job.result.samples,[0,1,2,3,4,5]);
+while(!job.step(0,7)){}
+assert.deepEqual(job.result,QCReview.audit(c,opts));
+assert.equal(c.time,prev);assert.equal(job.cancel().status,"clear");
+const partial=QCReview.begin(c,opts);
+partial.step(0,4);
+let result=partial.cancel("用户取消");
+assert.equal(c.time,prev);assert.equal(result.status,"incomplete");
+assert.equal(result.hold,null);assert.equal(result.samples.length,4);
+assert.equal(partial.step(0,10),true);assert.equal(result.samples.length,4);
+assert(!QCReport.html(result,"1").includes("没有检出已支持"));
+assert(QCReport.coverage(result).includes("用户取消"));
+assert.equal(scan([]).samples.length,0);
+for(const key of ["order","time","fps","active","revision"]){
+ const cc=new CompItem([a,b]); globalThis.app={project:{activeItem:cc}};
+ if(key==="revision")app.project.revision=13;
+ const work=QCReview.begin(cc,opts);work.step(0,4);
+ if(key==="order")cc.layer=i=>[b,a][i-1];
+ if(key==="time")cc.time=.42;
+ if(key==="fps")cc.frameDuration=.05;
+ if(key==="active")app.project.activeItem=c;
+ if(key==="revision")app.project.revision++;
+ assert.throws(()=>work.step(0,2));
+ assert.equal(work.result.status,"incomplete");
+ assert.equal(cc.time,key==="time"?.42:prev);assert.equal(c.time,prev);
+}
+""")
+
+    def test_cache_only_freezes_verified_geometry_after_last_key(self):
+        self.js(r"""
+globalThis.AutoOrientType={NO_AUTO_ORIENT:0};
+let layer=new TextLayer(22,t=>[150,150,200,220]),reads=0;
+layer.text.sourceText.isTimeVarying=false;layer.autoOrient=0;
+for(const prop of ["position","anchorPoint","scale","rotation"])layer.transform[prop]={isTimeVarying:false};
+layer.sourceRectAtTime=t=>{reads++;return {width:90,height:80,left:0,top:0};};
+let calls=0,initial=QCLinks.corners;
+QCLinks.corners=(l,t)=>{calls++;return initial(l,t)};
+assert.equal(scan([layer]).layers[0].measured,25);
+assert.equal(calls,1);assert.equal(reads,1);
+let pos=layer.transform.position;
+Object.assign(pos,{isTimeVarying:true,numKeys:2,keyTime:i=>.2});
+calls=0;scan([layer]);assert.equal(calls,6);
+pos.expressionEnabled=true;calls=0;
+layer.box=t=>t===.4?[2,2,100,100]:[150,150,200,220];
+assert.equal(scan([layer]).issues[0].first,10);assert.equal(calls,25);
+pos.isTimeVarying=false;
+layer.text.sourceText.isTimeVarying=true;reads=0;
+layer.sourceRectAtTime=t=>{reads++;return {width:t===.4?110:90,height:80,left:0,top:0};};
+assert.equal(scan([layer]).issues[0].first,10);assert.equal(reads,25);
+""")
+
+    def test_product_coverage_one_frame_hit_and_separate_limit(self):
+        self.js(r"""
+let c=new CompItem([]),leader=new TextLayer(3);
+const v={property:()=>v,valueAtTime:()=>100};leader.property=()=>v;
+leader.sourcePointToComp=q=>q;
+c.links=[{label:a,target:b,leader,start:0,end:.2,number:1,
+          path:{valueAtTime:t=>({vertices:[[250,100],[130,70],[120,70]]})}}];
+a.text.sourceText.value={text:"01  Light",fontObject:{isSubstitute:false}};
+const moving=new TextLayer(4);c.selectedLayers=[moving];
+QCLinks.products=()=>c.selectedLayers;
+QCLinks.productBox=(c,l,t,forced)=>t===.4?{id:l.id}:null;
+QCLinks.productHit=()=>"label";
+QCLinks.motionEvents=()=>[.4];
+const go=o=>QCReview.audit(c,{...opts,products:"selected",...o});
+for(const mode of ["keys","all"]){
+ const r=go({mode}),hit=r.issues.find(x=>x.code==="productLabel");
+ assert.deepEqual([hit.first,hit.last,hit.count],[10,10,1]);assert.equal(r.products.checked,1);
+ assert(QCReport.html(r,"1").includes("产品避让"));
+}
+assert(!codes(go({products:"off"})).includes("productLabel"));
+moving.inPoint=1.5;assert.throws(()=>go({}),/产品/);moving.inPoint=0;
+QCLinks.productBox=()=>null;assert(codes(go({})).includes("productUnseen"));
+c.selectedLayers=Array.from({length:502},(_,i)=>new TextLayer(i+10));
+QCLinks.productBox=(c,l)=>({id:l.id});
+const many=go({hold:150});
+assert.equal(many.issues.length,500);assert(codes(many).includes("hold"));assert(many.omitted>0);
+""")
+
+    def test_custom_text_selector_keeps_sampling_beyond_intro(self):
+        self.js(r"""
+globalThis.AutoOrientType={NO_AUTO_ORIENT:0};
+globalThis.PropertyType={PROPERTY:1};
+const l=new TextLayer(3,t=>t===.8?[5,40,85,145]:[50,40,130,145]);
+l.autoOrient=0;l.text.sourceText.isTimeVarying=false;l.text.animator.numProperties=1;
+for(const key of ["position","anchorPoint","scale","rotation"])l.transform[key]={isTimeVarying:false};
+let reads=0;
+l.sourceRectAtTime=t=>{reads++;return {left:t===.8?5:50,top:40,width:80,height:105}};
+const f={propertyType:1,isTimeVarying:true,matchName:"ADBE Text Expressible Amount",
+         expressionEnabled:true,expression:QCText.expression({kind:"rise",step:1,group:"chars",ease:"out"},"main")};
+l.property=k=>k==="ADBE Text Properties"?{numProperties:1,property:()=>f}:{numProperties:0};
+l.intro={kind:"rise",begin:0,end:.2,data:{selectors:[["AEQC | rise | main",1,f.expression]]},drive:{valueAtTime:()=>100}};
+f.expression+="\n+time;";
+assert.equal(scan([l]).issues.find(x=>x.code==="edge").first,20);
+assert.equal(reads,24);
+f.expression=l.intro.data.selectors[0][2];reads=0;scan([l]);assert.equal(reads,5);
+l.parent={autoOrient:0,transform:{...l.transform,rotation:{isTimeVarying:true,expressionEnabled:true}}};
+assert.equal(scan([l]).issues.find(x=>x.code==="edge").first,20);
+""")
+
     def test_link_geometry_and_target_time(self):
         self.js(r"""
 let c=new CompItem([]), leader=new TextLayer(3);
@@ -169,7 +274,7 @@ assert.deepEqual(QCReview.trace(line,100),line);
 """)
 
     def test_report_destination_checks(self):
-        panel=(HERE/"pen_panel.jsxinc").read_text("utf8")
+        panel=pen_shortcut.panel_template()
         fn=panel[panel.index("    function writeReview("):panel.index("    function resultsDialog(")]
         self.js(fn+r"""
 let writes=0,root=String.fromCharCode(92),mock={name:"new.json",exists:false,parent:{exists:true},
@@ -188,7 +293,7 @@ assert.equal(QCReport.lookup("").length,16);assert.equal(QCReport.lookup("unknow
 for(const r of QCReport.rules)assert(QCReport.titles[r.id]&&QCReport.find(r.id));
 a.name='</td><script>alert("x")</script>\n\u2028<&\\';
 let r=scan([a],{seams:"x200",hold:33});
-let page=QCReport.html(r,"1.0.0"),raw=QCReport.json(r);
+let page=QCReport.html(r,"1.1.0"),raw=QCReport.json(r);
 assert(!page.includes("<script"));assert(page.includes("&lt;script&gt;"));
 assert(page.includes("Content-Security-Policy"));assert(!page.includes("https://"));
 assert(page.includes("屏幕边界建议"));assert(page.includes("共同停留建议"));

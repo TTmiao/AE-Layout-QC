@@ -8,9 +8,11 @@ import hashlib
 from io import BytesIO
 import json
 import math
+import os
 from pathlib import Path, PureWindowsPath
 import queue
 import re
+import stat
 import subprocess
 import threading
 import time
@@ -72,7 +74,7 @@ def desktop(server):
 
     try:
         hello = rpc("initialize", dict(protocolVersion="2025-03-26", capabilities={},
-                                       clientInfo=dict(name="ae-layout-qc", version="1.0")))
+                                       clientInfo=dict(name="ae-layout-qc", version="1.1.0")))
         if hello.get("serverInfo", {}).get("name") != "pencil":
             raise RuntimeError("Unexpected MCP server identity")
         rpc("notifications/initialized", {})
@@ -90,11 +92,10 @@ def desktop(server):
         proc.stdout.close()
 
 
-def check_assets(value, folder, digests=None):
-    """Only plain local images in the project folder are supported."""
+def _asset_urls(value):
     if isinstance(value, list):
         for child in value:
-            check_assets(child, folder, digests)
+            yield from _asset_urls(child)
     if not isinstance(value, dict):
         return
     if value.get("imports"):
@@ -102,19 +103,119 @@ def check_assets(value, folder, digests=None):
     if value.get("type") in ("script", "shader"):
         raise ValueError("Use local, non-executable Pen nodes")
     if "url" in value:
-        url = value["url"]
+        yield value["url"]
+    for child in value.values():
+        yield from _asset_urls(child)
+
+
+def _file_stamp(info):
+    # On Windows stat() and fstat() can disagree on whether ctime means creation
+    # or metadata change. Use the file ID to catch same-size, same-time swaps.
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _asset_stamp(target):
+    try:
+        if target.resolve(strict=True) != target:
+            raise ValueError("Linked or missing asset")
+        info = target.stat()
+    except (OSError, RuntimeError) as err:
+        raise ValueError("Linked or missing asset") from err
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Linked or missing asset")
+    return _file_stamp(info)
+
+
+def _asset_digest(target, stamp):
+    digest = hashlib.sha256()
+    with target.open("rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if _file_stamp(opened) != stamp:
+            raise ValueError("Asset changed during scan")
+        block = memoryview(bytearray(min(256 * 1024, opened.st_size + 1)))
+        while count := stream.readinto(block):
+            digest.update(block[:count])
+    return digest.hexdigest()
+
+
+def check_assets(value, folder, digests=None):
+    """Check every URL. Only reuse verified image content within this scan."""
+    seen = {}
+    for url in _asset_urls(value):
         if not isinstance(url, str) or not url or re.search(r"[:%?#\x00-\x1f]", url):
             raise ValueError("Use relative local asset paths")
         path = PureWindowsPath(url)
         if path.anchor or ".." in path.parts:
             raise ValueError("Keep assets in the document folder")
         target = folder.joinpath(*path.parts)
-        if target.resolve() != target or not target.is_file():
-            raise ValueError("Linked or missing asset")
+        stamp = _asset_stamp(target)
         if digests is not None:
-            digests[url] = hashlib.sha256(target.read_bytes()).hexdigest()
-    for child in value.values():
-        check_assets(child, folder, digests)
+            if target not in seen:
+                seen[target] = stamp, _asset_digest(target, stamp)
+            original, digest = seen[target]
+            if stamp != original:
+                raise ValueError("Asset changed during scan")
+            digests[url] = digest
+    # An earlier image may have changed while we read the rest of the document.
+    for target, (stamp, _) in seen.items():
+        if _asset_stamp(target) != stamp:
+            raise ValueError("Asset changed during scan")
+
+
+def source_check(response, path, raw, assets):
+    """Report late changes without undoing a published revision or rereading its bindings."""
+    status, message = "current", "源稿与引用素材仍与采集版一致"
+    checking = "源稿"
+    try:
+        if path.resolve(strict=True) != path:
+            raise ValueError("Redirected source")
+        if path.read_bytes() != raw:
+            status, message = "changed", "源稿有新改动，已保留采集版，请核对后再次同步"
+        elif assets:
+            checking = "引用素材"
+            current = {}
+            # Only inspect URLs from the verified snapshot, never a newly edited document.
+            check_assets([dict(url=url) for url in assets], path.parent, current)
+            if current != assets:
+                status, message = "changed", "引用素材有新改动，已保留采集版，请核对后再次同步"
+    except (OSError, ValueError, RuntimeError):
+        status, message = "unknown", f"{checking}无法复核，已保留采集版，请检查文件位置与读取权限"
+    result = dict(response, sourceStatus=status, sourceMessage=message)
+    if status != "current":
+        result["message"] = message + "\n" + response["message"]
+    return result
+
+
+def freeze_images(root, selected, captured):
+    """Keep template footage stable even when the original PNG is replaced during import."""
+    media = {}
+    for url, digest in selected.items():
+        if captured.get(url) != digest or not re.fullmatch("[a-f0-9]{64}", digest):
+            raise ValueError("Asset changed before capture")
+        source = root.joinpath(*PureWindowsPath(url).parts)
+        if source.suffix.lower() != ".png" or root not in source.parents or source.resolve(strict=True) != source:
+            raise ValueError("Expected a local PNG asset")
+        target = root / "核验" / "media" / (digest + ".png")
+        if target.resolve() != target:
+            raise ValueError("Unexpected link in media path")
+        if target.exists():
+            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                raise ValueError("Modified image snapshot")
+        else:
+            data = source.read_bytes()
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError("Asset changed during capture")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            stream = target.open("xb")
+            try:
+                with stream:
+                    stream.write(data)
+            except OSError:
+                # A partial file under this content hash would block every retry.
+                target.unlink(missing_ok=True)
+                raise
+        media[url] = target.relative_to(root).as_posix()
+    return media
 
 
 def board_nodes(tree, selected, instances=False):
@@ -180,7 +281,7 @@ def reference_png(path, bounds):
     return image
 
 
-def capture(file, revision, selected=None, server=None):
+def capture(file, revision, selected=None, server=None, *, snapshot_assets=None):
     if not re.fullmatch(r"[A-Z][0-9]{2}", revision):
         raise ValueError("Use a revision like V01")
     doc = Path(file).absolute()
@@ -244,6 +345,8 @@ def capture(file, revision, selected=None, server=None):
         raise ValueError("Image changed during capture")
     data = dict(revision=revision, board=board, assets=assets, source=hashlib.sha256(raw).hexdigest(),
                 nodes=list(nodes.values()))
+    if snapshot_assets:
+        data["media"] = freeze_images(doc.parent, snapshot_assets, assets)
     out.mkdir(exist_ok=True)
     with reference.open("xb") as stream:
         stream.write(image)

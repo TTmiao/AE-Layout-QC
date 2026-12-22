@@ -171,7 +171,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.pen.call_args.kwargs["server"], chosen)
 
     def test_incomplete_sync_bundle_is_rejected_before_deployment(self):
-        for name in ("pen_capture.py", "pen_canvas.jsxinc", "pen_bridge.py", "run_qc.py"):
+        for name in ("pen_capture.py", "pen_canvas.jsxinc", "pen_bridge.py", "run_qc.py",
+                     *setup.pen_shortcut.PANEL_PARTS):
             with self.subTest(name=name):
                 path = self.release / "scripts" / name
                 before = path.read_bytes()

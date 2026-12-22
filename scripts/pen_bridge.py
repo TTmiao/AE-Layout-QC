@@ -107,14 +107,26 @@ def inspect(data, root, keep=()):
                 rel = image["url"]
                 require(not re.search(r"[:\\%?#\x00-\x1f]", rel) and
                         all(part not in ("", ".", "..") for part in rel.split("/")), "Invalid local image")
-                path = root / rel
+                expected = data.get("assets", {}).get(rel)
+                if "media" in data:
+                    # Only the in-memory AE job uses frozen paths. Layout diffs retain the Pen URLs.
+                    frozen = data["media"].get(rel)
+                    require(rel.lower().endswith(".png") and re.fullmatch("[a-f0-9]{64}", expected or "")
+                            and frozen == "核验/media/" + expected + ".png", "Missing or invalid image snapshot")
+                    image["sourceName"] = Path(rel).name
+                    image["url"] = frozen
+                path = root / image["url"]
                 require(path.suffix.lower() == ".png" and root in path.parents and path.resolve() == path
                         and path.is_file(), "Use a local PNG below the run directory")
                 image["digest"] = hashlib.sha256(path.read_bytes()).hexdigest()
-                require(image["digest"] == data.get("assets", {}).get(rel),
+                require(image["digest"] == expected,
                         "Image missing from snapshot or changed. Preserve previous assets and recapture")
-                mt = image["transform"]
-                require(image["mode"] == "contain" and len(mt) == 6 and mt[1] == mt[2] == 0
+                # Pen omits the transform for uncropped images. Normalize only
+                # the in-memory AE job, keeping the captured document intact.
+                mt = image.setdefault("transform", [1, 0, 0, 1, 0, 0])
+                require(image.get("mode") == "contain" and isinstance(mt, list) and len(mt) == 6
+                        and all(type(x) in (int, float) and math.isfinite(x) for x in mt)
+                        and mt[1] == mt[2] == 0
                         and min(mt[0], mt[3]) > 0, "Unsupported image transform")
             t = child(row, "product", "text")
             bodies.add(t["id"])

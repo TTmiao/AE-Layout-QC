@@ -297,6 +297,49 @@ def receipt_path(path):
     return host.safe(path.parent / "核验" / ("return-" + digest(path.name)[:24] + ".json"))
 
 
+def _checked_value(value, scope=None):
+    """Ignore JSON number formatting, but preserve subpixels and variable dependencies."""
+    if isinstance(value, dict):
+        return {k: _checked_value(v, scope) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_checked_value(v, scope) for v in value]
+    if scope and isinstance(value, str) and value.startswith("$"):
+        return [value, scope]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def _return_checks(doc, board, edits):
+    """Bind the returned fields to their source nodes, including local transform space."""
+    _, nodes = index_board(doc, board)
+    checks = {}
+    geometry = ("x", "y", "width", "height", "rotation")
+    space = geometry + (
+        "layout", "layoutPosition", "padding", "gap", "alignItems", "justifyContent", "theme"
+    )
+    # Aliases may depend on other variables. Include the full scope only for variable-backed fields.
+    scope = digest(_checked_value([doc.get("variables"), doc.get("themes")]))
+    for edit in edits:
+        origin = edit["origin"]
+        main, _, leaf = origin.partition("/")
+        require(main in nodes, "回传节点已移除，请重新回传 · " + origin)
+        node = nodes[main]
+        values = node
+        if leaf:
+            values = node.get("descendants", {}).get(leaf, {})
+            require("type" not in values, "回传实例已替换，请重新回传 · " + origin)
+        patch = {field: values.get(field) for field in edit["fields"]}
+        moved = edit["consume"] or set(geometry).intersection(patch)
+        chain = []
+        while node:
+            identity = [node["id"], node["type"], node.get("ref")]
+            if moved:
+                identity.append({k: node[k] for k in space if k in node})
+            chain.append(identity)
+            node = nodes.get(node["parent"])
+        checks[edit["id"]] = digest(_checked_value([edit, patch, chain], scope))
+    return checks
+
+
 def write_copy(path, raw, merged, edits, accepted, scene, evidence):
     root = path.parent
     tag = scene["revision"]
@@ -313,6 +356,7 @@ def write_copy(path, raw, merged, edits, accepted, scene, evidence):
         target=dest.name,
         origin=hashlib.sha256(raw).hexdigest(),
         returned=hashlib.sha256(text.encode()).hexdigest(),
+        checks=_return_checks(merged, scene["board"], edits),
         evidence=digest(evidence),
         edits=edits,
         layers=accepted,
@@ -323,7 +367,7 @@ def write_copy(path, raw, merged, edits, accepted, scene, evidence):
     return dest
 
 
-def receipt(path, scene, proof, history, selected_board=None):
+def receipt(path, scene, proof, history, selected_board=None, *, raw=None):
     target = receipt_path(path)
     if not target.exists():
         require(
@@ -352,4 +396,16 @@ def receipt(path, scene, proof, history, selected_board=None):
         record["previous"] == scene["revision"] and record["evidence"] == digest(proof),
         "The AE revision changed. Make a fresh return copy.",
     )
+    # Validate the same snapshot that the caller will capture, only on first adoption.
+    if raw is None:
+        raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != record.get("returned"):
+        expected = record.get("checks")
+        require(expected, "回传副本已修改，旧版回执无法核对字段。请重新从 AE 回传。")
+        actual = _return_checks(json.loads(raw), scene["board"], record["edits"])
+        changed = [e["origin"] for e in record["edits"] if actual[e["id"]] != expected.get(e["id"])]
+        require(
+            actual == expected,
+            "回传字段或坐标已变，请保留现有改稿并重新从 AE 回传 · " + ", ".join(changed[:16]),
+        )
     return record

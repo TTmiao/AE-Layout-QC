@@ -1,0 +1,134 @@
+    function mapDialog(meta){
+        var d=modal("动效绑定","重连沿用原图层，复用只复制变换关键帧。");
+        var links=[],stamp=meta.token[0][1],i;
+        d.spacing=10;
+        var kinds=group(d,false,24);
+        var reconnect=kinds.add("radiobutton",undefined,"重连重画对象");
+        var duplicate=kinds.add("radiobutton",undefined,"复用已有关键帧");
+        reconnect.value=true;
+        var lists=group(d,false,14);
+        function pane(caption){
+            var stack=group(lists,true,6);
+            label(stack,caption,sub);
+            var query=field(stack,"",23);
+            query.helpTip="按图层名或 ID 搜索。清空输入框可恢复完整列表。";
+            var list=stack.add("listbox",undefined,[]);
+            list.preferredSize=[284,134];
+            return {input:query,list:list};
+        }
+        var left=pane("目标   /   搜索本次新增的 Pen 图层"),right=pane("来源   /   搜索原 AE 图层");
+        var target=left.list,source=right.list,allFresh=meta["new"]||[],fresh=[],pool=[],updating=false;
+        var hints=meta.hint||[],recommendations={};
+        for(i=0;i<hints.length;i++){
+            var item=hints[i],key=":"+item[2];
+            if(!recommendations[key])recommendations[key]={};
+            recommendations[key][":"+item[1]]=item;
+        }
+        function matches(a,field){
+            var query=trim(field.text).toLowerCase();
+            return !query || (a[1]+" "+decode(a[4])).toLowerCase().indexOf(query)!==-1;
+        }
+        function title(x){
+            var name=decode(x[4]),id=x[1];
+            var text=name===id?id:name+"    ·    "+id;
+            return brief(text,30)+"    /    "+x[2]+(x[3]==="1"?"    归档":"");
+        }
+        var feedback=label(d,"",brand);feedback.characters=60;
+        var ops=group(d,false),add=button(ops,"link","加入列表","此时还不会同步"),remove=button(ops,"undo","移除配对","选择一项后移除");
+        var pairs=d.add("listbox",undefined,[]);pairs.preferredSize=[582,70];
+        var follow=d.add("checkbox",undefined,"跟随新组的动画，保留原局部曲线");
+        follow.helpTip="上级动画会影响画面中的最终运动轨迹。默认在发现动态父级时拦截。";
+        label(d,"跨组    "+brief(crossText(meta.cross||[]),47),sub);
+        function crossText(items){
+            var text=[];for(var k=0;k<items.length;k++)text.push(items[k][1]);
+            return text.length?text.join("、"):"无";
+        }
+        var bottom=group(d,false);
+        var cancel=dialogAction(bottom,d,"cancel","取消",false);
+        var clear=button(bottom,"undo","清除设置","移除本次绑定"),apply=dialogAction(bottom,d,"send","用于本次同步",true);
+        function redraw(){
+            pairs.removeAll();
+            for(var i=0;i<links.length;i++)pairs.add("item",(links[i][0]==="bind"?"重连":"复用")+"      "+links[i][1]+"   →   "+links[i][2]);
+            if(links.length)pairs.selection=links.length-1;
+            remove.enabled=links.length>0;
+        }
+        if(pending&&pending.reviewHash===stamp){links=pending.links.slice(0);follow.value=pending.follow;}
+        redraw();
+        function chooseSource(){
+            if(updating)return;
+            updating=true;
+            var bind=reconnect.value,t=target.selection?fresh[target.selection.index]:null;
+            var all=bind?(meta.old||[]):(meta.donors||[]);
+            var best=-1,score=-1,tied=false,reasons="",matchesByID=t&&recommendations[":"+t[1]];
+            source.removeAll();pool=[];
+            for(var k=0;t&&k<all.length;k++){
+                var a=all[k];
+                if((bind&&a[2]!==t[2])||!matches(a,right.input))continue;
+                var prefix="",h=bind&&matchesByID&&matchesByID[":"+a[1]];
+                if(h){
+                    prefix="参考 "+h[3]+"    ";
+                    if(Number(h[3])>score){score=Number(h[3]);best=pool.length;tied=h[4]==="1";reasons=decode(h[5]);}
+                }
+                pool.push(a);source.add("item",prefix+title(a));
+            }
+            source.enabled=!!pool.length;
+            if(best!==-1&&!tied)source.selection=best;
+            add.enabled=!!source.selection;
+            if(!t)feedback.text=allFresh.length?"未找到目标，请修改搜索词。":"暂无新增图层，仍可选择跟随新组。";
+            else if(!pool.length)feedback.text="未找到来源，请检查图层类型或搜索词。";
+            else if(!bind)feedback.text="请选择已设关键帧的来源，核对图层 ID 后再加入。";
+            else if(tied)feedback.text="有多个同分候选，请手选。";
+            else feedback.text=best>=0?"推荐依据    "+reasons:"请手选原图层。";
+            updating=false;
+        }
+        function chooseTarget(){
+            if(updating)return;
+            updating=true;
+            var featured=-1;
+            target.removeAll();fresh=[];
+            for(var k=0;k<allFresh.length;k++){
+                var a=allFresh[k];
+                if(!matches(a,left.input))continue;
+                if(featured===-1&&recommendations[":"+a[1]])featured=fresh.length;
+                fresh.push(a);target.add("item",title(a));
+            }
+            target.enabled=!!fresh.length;
+            if(fresh.length)target.selection=Math.max(featured,0);
+            updating=false;
+            chooseSource();
+        }
+        reconnect.onClick=duplicate.onClick=function(){right.input.text="";chooseSource();};
+        left.input.onChanging=chooseTarget;
+        right.input.onChanging=target.onChange=chooseSource;
+        source.onChange=function(){
+            if(updating)return;
+            add.enabled=!!source.selection;
+            if(source.selection&&target.selection){
+                var a=pool[source.selection.index][1],b=fresh[target.selection.index][1];
+                feedback.text=brief(a+"   →   "+b,62);feedback.helpTip=a+"   →   "+b;
+            }
+        };
+        chooseTarget();
+        add.onClick=function(){
+            if(!source.selection||!target.selection)return;
+            var a=pool[source.selection.index][1],b=fresh[target.selection.index][1],kind=reconnect.value?"bind":"reuse";
+            for(var k=0;k<links.length;k++){
+                var l=links[k];
+                if(l[2]===b||kind==="bind"&&l[0]===a){feedback.text="配对已存在，请先移除。";return;}
+            }
+            links.push([kind,a,b]);redraw();feedback.text="已加入配对。点“用于本次同步”后再同步。";
+        };
+        remove.onClick=function(){if(pairs.selection){links.splice(pairs.selection.index,1);redraw();}};
+        clear.onClick=function(){links=[];follow.value=false;redraw();};
+        if(d.show()!==1)return;
+        pending=null;
+        if(links.length||follow.value){
+            pending={bind:[],reuse:[],reviewHash:stamp,follow:follow.value,links:links};
+            for(i=0;i<links.length;i++){
+                var entry=links[i];
+                pending[entry[0]].push(entry[1]+"="+entry[2]);
+            }
+        }
+        describe();
+        report(pending?"已设置本次同步，点击“同步到 AE”执行。\n"+pending.bind.concat(pending.reuse).join("    "):"已清除本次绑定设置。",false);
+    }

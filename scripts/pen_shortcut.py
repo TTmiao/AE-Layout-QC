@@ -19,6 +19,14 @@ REVIEWS = ("fork", "review", "approve", "reject", "archive", "annotate")
 ACTIONS += REVIEWS
 CHANGES = (("added", "新增"), ("removed", "移除"), ("moved", "移位"), ("changed", "修改"))
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+WORKER_SECONDS = 660  # Let a blocked UI's 600 s timer expire independently.
+READ_ONLY = ("boards", "diff", "status", "mapping")
+WAITING = "待核对 · "
+PANEL_PARTS = (
+    "pen_panel_widgets.jsxinc", "pen_panel_layout.jsxinc", "pen_panel_review.jsxinc",
+    "pen_panel_motion.jsxinc", "pen_panel_glass.jsxinc", "pen_panel_history.jsxinc",
+    "pen_panel_mapping.jsxinc", "pen_panel_jobs.jsxinc",
+)
 
 
 def command(action, file, board, mode, duration, bind="", reuse="", follow="", target="", reviewed="",
@@ -90,19 +98,31 @@ def request(payload):
     return command(*parts)
 
 
-def headers(data,action):
+def headers(data,action,versions=True):
     """Encode messages as typed fields. JSX never evaluates output as code."""
     def escaped(value):
         return str(value).encode("utf-16-be").hex()
+    def revision(value):
+        if not value:
+            return "-"
+        if not re.fullmatch(r"V[0-9]{2}", value):
+            raise ValueError("Invalid revision")
+        return value
     rows=[]
     if action=="pull" and data.get("copy"):
         rows.append("copy "+escaped(data["copy"]))
     if action=="compare" and data.get("report"):
         rows.append("report "+escaped(data["report"]))
     if action == "review":
-        if not re.fullmatch(r"V[0-9]{2}", data["revision"]) or not re.fullmatch("[0-9a-f]{64}", data["guard"]):
+        blocked = data.get("reviewBlocked", False)
+        if type(blocked) is not bool or not re.fullmatch(r"V[0-9]{2}", data["revision"]):
             raise ValueError("Invalid review target")
-        rows.append("report " + escaped(data["report"]) + " " + data["revision"] + " " + data["guard"])
+        if not blocked and not re.fullmatch("[0-9a-f]{64}", data["guard"]):
+            raise ValueError("Invalid review guard")
+        if versions or not blocked:
+            # A read-only report never carries a review receipt.
+            guard = "blocked" if blocked else data["guard"]
+            rows.append("report " + escaped(data["report"]) + " " + data["revision"] + " " + guard)
     if action in ("fork", "rollback", "open") and data.get("file"):
         rows.append("design " + escaped(data["file"]))
     if action=="boards":
@@ -118,7 +138,20 @@ def headers(data,action):
             fields.extend(escaped(h.get(k) or "") or "-" for k in
                           ("branch", "title", "author", "date", "note", "status", "thumbnail", "summary", "baseline"))
             fields.append("1" if h.get("canArchive") else "0")
+            if versions and "canReview" in h:
+                fields.extend(("1" if h["canReview"] is True else "0", revision(h.get("latest"))))
             rows.append(" ".join(fields))
+    # Already generated panels reject unfamiliar header types. Only expose
+    # these fields to the new bridge, preserving their original PENQC/6 wire format.
+    if versions:
+        state = data.get("versionState")
+        if state:
+            if type(state["pending"]) is not int or not 0 <= state["pending"] <= 99:
+                raise ValueError("Invalid review count")
+            rows.append(" ".join(("ledger", revision(state.get("current")), revision(state.get("confirmed")),
+                                  str(state["pending"]), escaped(state.get("branch") or "") or "-")))
+        if data.get("sourceStatus") in ("current", "changed", "unknown"):
+            rows.append("source " + data["sourceStatus"] + " " + (escaped(data.get("sourceMessage") or "") or "-"))
     if action=="mapping":
         m=data["mapping"]
         rows.append("token "+m["token"])
@@ -131,29 +164,31 @@ def headers(data,action):
     return ["PENQC/6",*rows,"END"]
 
 
-def run(argv,rich=False,ticket=None):
+def feedback(action, raw, returncode, rich, versions=True):
     try:
-        env=dict(os.environ,PENQC_TICKET=ticket or "")
-        result = subprocess.run(argv, cwd=HERE, capture_output=True, creationflags=FLAGS, env=env,
-                                stdin=subprocess.DEVNULL, check=False)
-        data = json.loads(result.stdout)
+        data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError("Invalid response")
         state = data.get("status")
-        if result.returncode or state not in ("pass", "unchanged"):
+        if returncode or state not in ("pass", "unchanged"):
             issue=str(data.get("message") or state or "检查同步日志")[:480]
             if "Follow group" in issue:
                 issue="上级分组有动画。查看绑定并确认跟随新组后再同步。\n"+issue
             return "未完成 · "+issue
-        lines = ["  ".join(filter(None, ["无变化" if state == "unchanged" else "完成",
-                                          data.get("revision"), data.get("board")]))]
-        action=argv[5]
-        if rich:lines=headers(data,action)+lines
+        blocked = action == "review" and data.get("reviewBlocked") is True
+        label = "无变化" if state == "unchanged" else "完成"
+        if blocked:
+            label = "报告仅供查看，无法采用或退回"
+        lines = ["  ".join(filter(None, [label, data.get("revision"), data.get("board")]))]
+        # Legacy panels treat a valid report header as approval eligibility.
+        # Give them the explanation and report path as plain text instead.
+        if rich and (versions or not blocked):
+            lines = headers(data,action,versions) + lines
         diff = data.get("diff") or {} if action in ("sync","diff") else {}
         if diff:
             lines.append("   ".join("%s %d" % (label, len(diff.get(key) or []))
                                     for key, label in CHANGES))
-            if "diff" in argv:
+            if action == "diff":
                 for key, label in CHANGES:
                     if diff.get(key):
                         items=diff[key]
@@ -176,44 +211,134 @@ def run(argv,rich=False,ticket=None):
         if data.get("project"):
             lines.append("AE · " + Path(data["project"]).name)
         return "\n".join(lines)
-    except (OSError, ValueError, TypeError, AttributeError):
-        return "未完成 · 请检查本地 Python 环境、依赖和 pen_sync.py 的命令行输出。"
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return "未完成 · 无法读取同步结果，请核对 AE 工程、版本记录和核验目录后再操作。"
 
 
 def cache():
     return Path(os.environ["APPDATA"]) / "AELayoutQC"
 
 
-def dispatch(ticket, payload):
+def ticket_folder(ticket):
     if not re.fullmatch(r"[a-f0-9]{32}", ticket):
         raise ValueError("Invalid ticket")
     folder = cache()
     if not folder.is_absolute() or folder.resolve() != folder:
         raise ValueError("Invalid local cache")
     folder.mkdir(exist_ok=True)
+    return folder
+
+
+def run(argv, rich=False, ticket=None, versions=False):
+    from_hotkey = ticket is None
+    ticket = ticket or secrets.token_hex(16)
+    folder = ticket_folder(ticket)
+    if from_hotkey and (folder / "panel.pending").exists():
+        return WAITING + "请先在面板的运行详情中核对上次任务。未重复提交。"
+    reply = folder / (ticket + ".reply")
+    # stdout must survive the launcher's deadline. A pipe would break on exit
+    # and subprocess.run(timeout=...) would kill the worker holding the lease.
+    with reply.open("xb") as stream:
+        try:
+            child = subprocess.Popen(argv, cwd=HERE, stdout=stream, stderr=subprocess.DEVNULL,
+                                     stdin=subprocess.DEVNULL, creationflags=FLAGS,
+                                     env=dict(os.environ, PENQC_TICKET=ticket))
+        except OSError:
+            stream.close()
+            reply.unlink(missing_ok=True)
+            raise
+    try:
+        child.communicate(timeout=WORKER_SECONDS)
+    except subprocess.TimeoutExpired:
+        return (WAITING + "等待超时，任务可能仍在执行。请核对 AE 工程、版本记录与核验目录，勿重复提交。"
+                + "\n迟到结果 · " + str(reply))
+    try:
+        return feedback(argv[5], reply.read_bytes(), child.returncode, rich, versions)
+    finally:
+        reply.unlink(missing_ok=True)
+
+
+def dispatch(ticket, payload, versions=False):
+    folder = ticket_folder(ticket)
     partial = folder / (ticket + ".partial")
     output = folder / (ticket + ".txt")
     if output.exists():
         raise FileExistsError(output)
-    try:
-        values=request(payload)
-        rich = bytes.fromhex(payload).decode("utf-16-be").count("\n") in (9, 14)
-        text = run(values,rich,ticket if rich else None)
-    except (OSError, ValueError) as e:
-        text = "未完成 · " + str(e)
+    # Claim before starting the command, not after its side effects.
     with partial.open("x", encoding="utf-8") as stream:
+        if output.exists():
+            raise FileExistsError(output)
+        try:
+            values = request(payload)
+            rich = bytes.fromhex(payload).decode("utf-16-be").count("\n") in (9, 14)
+            text = run(values, rich, ticket, versions)
+        except (OSError, ValueError) as e:
+            text = "未完成 · " + str(e)
         stream.write(text)
     partial.rename(output)
 
 
-def launch(payload):
+def collect(ticket):
+    """Only recover the previous command's complete stdout. Never rerun it."""
+    folder = ticket_folder(ticket)
+    marker = folder / "panel.pending"
+    reply = folder / (ticket + ".reply")
+    output = folder / (ticket + ".txt")
+    if any(p.resolve() != p for p in (marker, reply, output)):
+        raise ValueError("Invalid local ticket paths")
+    current, action, *_ = marker.read_text("ascii").split(" ")
+    if current != ticket or action not in ACTIONS or not output.read_text("utf8").startswith(WAITING):
+        return
+    raw = reply.read_bytes()
+    # Both CLIs print one JSON line only after publication or error handling.
+    if not raw.endswith(b"\n"):
+        return
+    text = feedback(action, raw, 0, True)
+    partial = folder / (ticket + ".late")
+    with partial.open("x", encoding="utf8") as stream:
+        stream.write(text)
+    partial.replace(output)
+    reply.unlink(missing_ok=True)
+
+
+def launch(payload, watch=False, versions=False):
     # Never wait for the sync in AE's UI thread. The CLI calls AE back via -s.
     if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
         raise ValueError("Invalid panel request")
     ticket = secrets.token_hex(16)
-    subprocess.Popen([sys.executable, "-I", "-B", str(HERE / "pen_shortcut.py"),
-                      "dispatch", ticket, payload], cwd=HERE, stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
+    marker = None
+    if watch:
+        action, path, board = bytes.fromhex(payload).decode("utf-16-be").split("\n")[:3]
+        if action in ACTIONS and action not in READ_ONLY:
+            if not path or not re.fullmatch("[A-Za-z0-9_-]{0,128}", board):
+                raise ValueError("Invalid panel request")
+            marker = ticket_folder(ticket) / "panel.pending"
+            draft = marker.with_name(ticket + ".starting")
+            # A short write must never leave an unreadable global panel lock.
+            # Claim atomically and never replace another panel's ticket.
+            stream = draft.open("x", encoding="ascii")
+            try:
+                with stream:
+                    stream.write(f"{ticket} {action} {int(time.time()*1000)} "
+                                 f"{path.encode('utf-16-be').hex()} {board or '-'}")
+                if os.name == "nt":
+                    draft.rename(marker)
+                else:
+                    os.link(draft, marker)
+            except FileExistsError:
+                print("PENQC_PENDING")
+                return
+            finally:
+                draft.unlink(missing_ok=True)
+    try:
+        subprocess.Popen([sys.executable, "-I", "-B", str(HERE / "pen_shortcut.py"),
+                          "dispatch", *(["--versions"] if versions else []), ticket, payload],
+                         cwd=HERE, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
+    except OSError:
+        if marker:
+            marker.unlink(missing_ok=True)
+        raise
     print("PENQC_" + ticket)
 
 
@@ -225,6 +350,26 @@ def panel(out, file=None, board="", mode="smart", duration=2.5):
     with out.open("x", encoding="ascii", newline="\n") as stream:
         stream.write(source)
     print(out)
+
+
+def panel_template():
+    """Inline the ordered ScriptUI fragments in the host closure before embedding engines."""
+    template = (HERE / "pen_panel.jsxinc").read_text("utf-8")
+    includes = re.compile(r'^[ \t]*#include "([^"\n]+)"$', re.MULTILINE)
+    if tuple(includes.findall(template)) != PANEL_PARTS:
+        raise ValueError("Missing, unexpected or out-of-order panel include")
+
+    def fragment(match):
+        name = match[1]
+        body = (HERE / name).read_text("utf-8")
+        if not body.strip():
+            raise ValueError("Empty panel fragment: " + name)
+        return body.removesuffix("\n")
+
+    source = includes.sub(fragment, template)
+    if "#include" in source:
+        raise ValueError("Unexpected nested or malformed panel include")
+    return source
 
 
 def panel_source(destination, file=None, board="", mode="canvas", duration=2.5):
@@ -250,7 +395,7 @@ def panel_source(destination, file=None, board="", mode="canvas", duration=2.5):
     config = dict(python=interpreter, helper=trusted[1].encode("utf8").hex(), cache=str(cache()),
                   file=str(file or ""), board=board, mode=MODES.index(mode), duration=duration)
     from layout_knowledge import RULES
-    raw = (HERE / "pen_panel.jsxinc").read_text("utf-8")
+    raw = panel_template()
     for slot, module in (("TEXT", "text_motion"), ("SEQUENCE", "motion_plan"), ("LINKS", "callouts"),
                          ("REVIEW", "timeline_qc"), ("REPORT", "review_report")):
         marker = f"// QC_{slot}_ENGINE"
@@ -333,17 +478,24 @@ def main():
         action.add_argument("--board", default="")
         action.add_argument("--mode", choices=MODES, default="smart")
         action.add_argument("--duration", type=float, default=2.5)
-    sub.add_parser("launch").add_argument("payload")
+    start = sub.add_parser("launch")
+    start.add_argument("payload")
+    start.add_argument("--watch", action="store_true")
+    start.add_argument("--versions", action="store_true")
+    sub.add_parser("collect").add_argument("ticket")
     job = sub.add_parser("dispatch")
+    job.add_argument("--versions", action="store_true")
     job.add_argument("ticket")
     job.add_argument("payload")
     args = cli.parse_args()
     if sys.platform != "win32":
         cli.error("Requires Windows")
     if args.action == "dispatch":
-        dispatch(args.ticket, args.payload)
+        dispatch(args.ticket, args.payload, args.versions)
+    elif args.action == "collect":
+        collect(args.ticket)
     elif args.action == "launch":
-        launch(args.payload)
+        launch(args.payload, args.watch, args.versions)
     elif args.action == "panel":
         panel(args.out, args.file, args.board, args.mode, args.duration)
     else:

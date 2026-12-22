@@ -21,6 +21,30 @@ const opts={start:0,window:40,dt:1/30,gap:4,hold:45,style:"balanced",stack:false
 const plan=(list=rows,o={})=>QCSequence.schedule(list,{...opts,...o});
 const pick=(r,s="balanced")=>QCSequence.recommendation(r,s);
 """
+HOST = r"""
+let visits=0,reads=0,measurements=0;
+class CompItem {
+    constructor(n,m) {
+        Object.assign(this,{frameDuration:1/30,duration:10,width:1920,height:1080,time:0,id:7,numLayers:n});
+        this.stack=Array.from({length:n},(_,i)=>i<m?new TextLayer(this,i+1):{id:i+1});
+        this.selectedLayers=this.stack.slice(0,m);
+    }
+    layer(i){visits++;return this.stack[i-1]}
+}
+class TextLayer {
+    constructor(c,i){
+        this.doc={text:"sample "+i,pointText:true,fontSize:30};
+        const doc=this.doc;
+        Object.assign(this,{id:i,index:i,name:"body / "+i,enabled:true,stretch:100,inPoint:0,outPoint:10,
+            containingComp:c,text:{sourceText:{get value(){reads++;return doc}},
+            animator:{numProperties:0,canAddProperty:()=>true}}});
+    }
+    property(){return {property:()=>null,numProperties:0,canAddProperty:()=>true}}
+    sourceRectAtTime(){measurements++;return {width:115,height:26}}
+}
+const app={project:{revision:1}};
+const summary=p=>p.items.map(x=>[x.begin,x.end,x.pick,x.option,x.row.index,x.row.text]);
+"""
 
 
 class Sequencing(unittest.TestCase):
@@ -45,6 +69,87 @@ assert.deepEqual(p.items.map(x=>x.pick.kind),["tracking","blur","odometer","blur
 assert.deepEqual(p.items.map(x=>[x.begin,x.end]),[[0,28],[4,32],[8,36],[12,40]]);
 assert.equal(p.hold,259);assert.equal(p.units,20);
 assert.deepEqual(plan(rows,{stack:true}).items.map(x=>x.row.index),[1,2,3,4]);
+""")
+
+    def test_static_preview_reuses_only_one_valid_measurement_per_layer(self):
+        self.js(HOST + r"""
+for (const [n,m] of [[100,10],[500,64]]) {
+    const c=app.project.activeItem=new CompItem(n,m),layers=c.selectedLayers;
+    const preview=QCSequence.preview(c,layers);
+    visits=reads=measurements=0;
+    const first=preview(opts,[]);
+    assert.deepEqual([visits,reads,measurements],[n,m,m]);
+    first.items[0].row.text="must not mutate snapshot";
+    const plans=[];
+    for(let i=0;i<16;i++){
+        const o={...opts,window:40+i,stack:i%2===1,style:QCSequence.styles[i%4]};
+        const choices=i%3===1?["marker"]:[];
+        plans.push([o,choices,summary(preview(o,choices))]);
+    }
+    assert.deepEqual([visits,reads,measurements],[n,m,m]);
+    for(const [o,choices,saved] of plans) {
+        assert.deepEqual(saved,summary(QCSequence.plan(c,layers,o,choices)));
+    }
+}
+""")
+
+    def test_preview_refreshes_context_and_rechecks_before_writing(self):
+        self.js(HOST + r"""
+const c=app.project.activeItem=new CompItem(100,10),layers=c.selectedLayers;
+const preview=QCSequence.preview(c,layers),initial=preview(opts);
+c.time=1;preview({...opts,start:30});assert.equal(measurements,20);
+assert.throws(()=>QCSequence.run(c,initial,false),/播放头/);
+c.time=0;
+const before=preview(opts);
+app.project.revision++;c.stack[99].solo=true;
+assert.throws(()=>preview(opts),/独显/);
+assert.throws(()=>QCSequence.run(c,before,false),/重新预览/);
+c.stack[99].solo=false;app.project.revision++;preview(opts);
+layers[0].text.sourceText.expression="time";app.project.revision++;
+assert.throws(()=>preview(opts),/源文本动画/);
+delete layers[0].text.sourceText.expression;app.project.revision++;
+layers[0].doc.text="new";assert.equal(preview(opts).items[0].row.text,"new");
+c.selectedLayers=layers.slice(1);assert.throws(()=>preview(opts),/选择已变/);
+c.selectedLayers=layers;preview(opts);
+app.project.activeItem={id:125};assert.throws(()=>preview(opts),/合成已切换/);
+app.project.activeItem=c;
+let writes=0;
+QCText.apply=()=>{writes++;throw Error("unexpected write")};
+const checked=preview(opts);
+layers[9].locked=true; // Even a missed revision must not bypass the final inspection.
+assert.throws(()=>QCSequence.run(c,checked,false),/未锁定/);
+assert.equal(writes,0);
+""")
+
+    def test_preview_preserves_fractional_edges_and_invalid_options(self):
+        self.js(HOST + r"""
+const c=app.project.activeItem=new CompItem(4,1),layers=c.selectedLayers;
+layers[0].outPoint=1.01;
+const preview=QCSequence.preview(c,layers),o={...opts,window:29,hold:0};
+preview(o);
+assert.throws(()=>preview({...o,window:30}),/合成范围/);
+assert.throws(()=>QCSequence.plan(c,layers,{...o,window:30}),/合成范围/);
+assert.throws(()=>preview({...o,window:1}),/帧数/);
+assert.throws(()=>preview({...o,dt:1/60}),/帧率/);
+assert.throws(()=>preview(o,["unsupported"]));
+delete app.project.revision;
+measurements=0;preview(o);const unversioned=preview(o);assert.equal(measurements,2);
+c.time=.5;
+assert.throws(()=>QCSequence.run(c,unversioned,false),/播放头/);
+""")
+
+    def test_burst_preview_flushes_latest_input_on_commit(self):
+        panel = pen_shortcut.panel_template()
+        binding = panel[panel.index("    function previewFields("):panel.index("    function calloutDialog(")]
+        self.js(binding + r"""
+let now=500,checked=[],x={text:"10"},y={text:"20"},hint={};
+Date.prototype.getTime=()=>now;
+const flush=previewFields([x,y],()=>checked.push([x.text,y.text]),hint);
+x.onChanging();now+=10;x.text="100";x.onChanging();
+now+=10;y.text="3";y.onChanging();assert.equal(checked.length,1);
+y.onChange();assert.deepEqual(checked,[["10","20"],["100","3"]]);
+x.text="42";x.onChanging();flush();flush();x.onChange();
+assert.deepEqual(checked[2],["42","3"]);assert.equal(checked.length,3);
 """)
 
     def test_numeric_vs_product_names(self):

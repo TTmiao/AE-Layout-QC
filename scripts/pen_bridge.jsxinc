@@ -67,6 +67,7 @@ function makeComp(n,name,folder){var b=n.bounds, c=P.items.addComp(name,b.width,
 function picture(c,w,img,assets,existing){
  var inf=img.fill, path=File(root+"/"+inf.url);check(path.exists&&inf.mode==="contain","Image "+img.id);
  var src=P.importFile(new ImportOptions(path));src.parentFolder=assets;
+ if(inf.sourceName)src.name=inf.sourceName;
  if(existing){check(!existing.locked&&!existing.transform.scale.numKeys&&!existing.transform.position.numKeys&&!existing.transform.anchorPoint.numKeys&&existing.mask.numProperties===1,"Edited picture "+img.id);existing.replaceSource(src,false);}
  var l=existing||tagged(c.layers.add(src),img,"image"),b=img.bounds,box=w.bounds,mt=inf.transform;
  var cw=src.width/mt[0],ch=src.height/mt[3],x=-mt[4]*cw,y=-mt[5]*ch;
@@ -345,6 +346,7 @@ try{
   check(!out.exists,"Output exists");
   if(!second)check(!P.file&&!P.numItems&&!P.dirty,"Requires a clean empty AE project");
   else check(P.file && P.file.fsName===File(root+"/Pen_"+job.previous.revision+".aep").fsName&&!P.dirty,"Open the saved prior project");
+  check(!$.global.PenQCLease||$.global.PenQCLease(),"Expired request");
   app.beginUndoGroup("PenQC "+rev);
   try{
    var prior=null;
@@ -356,6 +358,7 @@ try{
    m.time=3;m.openInViewer();
    write(evidence+".json",str(report));
   }finally{app.endUndoGroup();}
+  check(!out.exists && (!$.global.PenQCLease||$.global.PenQCLease()),"Expired or occupied target");
   P.save(out);
  }
  m.saveFrameToPng(3,File(evidence+".png"));

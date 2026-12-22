@@ -19,13 +19,13 @@ def board(key, rows):
             for i, (row, label) in enumerate(rows, 1)])])
 
 
-def capture(doc, revision, selected, server):
+def capture(doc, revision, selected, server, snapshot_assets=None):
     raw = doc.read_bytes()
     _, nodes = sync.board_nodes(json.loads(raw), selected)
     dest = sync.layout_path(doc.parent, revision)
     sync.bridge.write_new(dest, json.dumps(dict(
         nodes=list(nodes.values()), board=selected, revision=revision,
-        source=hashlib.sha256(raw).hexdigest(), assets={})))
+        source=hashlib.sha256(raw).hexdigest(), assets=snapshot_assets or {})))
     return dest
 
 
@@ -85,6 +85,48 @@ class OneClick(unittest.TestCase):
             self.invoke(board="frame", previous="V02")
         with self.assertRaises(ValueError):
             self.invoke("rollback", board="frame", target="V02")
+
+    def sync_with_late_edit(self, edit):
+        def driver(root, lease, rev, last, stage, job, ae, timeout):
+            self.steps.append(stage)
+            if stage == "import":
+                sync.bridge.write_new(sync.project_path(root, rev), "stub")
+                edit()
+        result = sync.run("sync", self.doc, driver=driver)
+        self.assertEqual(self.steps, ["import", "reopen"])
+        self.assertEqual((result["revision"], result["status"]), ("V01", "pass"))
+        state = next((self.root / "核验").glob("pen-sync-*.json"))
+        self.assertEqual(sync.bridge.load(state)["current"], "V01")
+        self.assertIn(result["sourceMessage"], result["message"])
+        return result
+
+    def test_save_during_import_keeps_verified_snapshot(self):
+        expected = hashlib.sha256(self.doc.read_bytes()).hexdigest()
+        result = self.sync_with_late_edit(lambda: self.save(board("frame", [("a", "Night")])))
+        self.assertEqual(result["sourceStatus"], "changed")
+        self.assertIn("源稿", result["sourceMessage"])
+        self.assertEqual(sync.bridge.load(sync.layout_path(self.root, "V01"))["source"], expected)
+        self.assertEqual(self.invoke()["revision"], "V02")
+
+    def test_disappearing_source_does_not_turn_success_into_failure(self):
+        result = self.sync_with_late_edit(self.doc.unlink)
+        self.assertEqual(result["sourceStatus"], "unknown")
+        self.assertIn("无法复核", result["sourceMessage"])
+
+    def test_same_name_replacement_does_not_auto_publish_again(self):
+        image = self.root / "art.png"
+        image.write_bytes(b"before")
+        self.source["children"][0]["children"][0]["fill"] = {"url": image.name}
+        self.save(self.source)
+        result = self.sync_with_late_edit(lambda: image.write_bytes(b"second"))
+        self.assertEqual(result["sourceStatus"], "changed")
+        self.assertIn("素材", result["sourceMessage"])
+        self.assertEqual(self.invoke("diff")["diff"]["changed"], ["a"])
+        new = self.invoke()
+        self.assertEqual((new["revision"], new["sourceStatus"]), ("V02", "current"))
+        self.assertEqual(new["diff"]["changed"], ["a"])
+        self.assertFalse(self.invoke("diff")["diff"]["changed"])
+        self.assertEqual(self.invoke()["status"], "unchanged")
 
     def test_failure_does_not_advance_pointer_or_reuse_partial_outputs(self):
         self.invoke()
@@ -200,8 +242,10 @@ class OneClick(unittest.TestCase):
             script = sync.wrapper(("lease", "nonce"), "V01", target, None, "result", stage, identity)
             self.assertIn("stage==='" + stage + "'", script)
             self.assertIn('var expected=["PenQC.frame", 48]', script)
-            self.assertLess(script.index("app.open(target)"), script.index("Duplicate target board"))
-            self.assertLess(script.index("found.id===expected[1]"), script.index("finish('DONE')"))
+            self.assertIn("Duplicate target board", script)
+            self.assertIn("match.id===id[1]", script)
+            self.assertLess(script.index("app.open(target)"), script.index("checkBoard(p,expected)"))
+            self.assertLess(script.index("checkBoard(p,expected)"), script.rindex("finish('DONE')"))
         for change in (dict(board=True), dict(board="48"), dict(board=0),
                        dict(source="other"), dict(revision="V02")):
             evidence.write_text(json.dumps({**report, **change}), encoding="utf8")
@@ -217,6 +261,100 @@ class OneClick(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Wrong or missing target board"):
             sync.run("rollback", self.doc, driver=reject)
         self.assertEqual(self.invoke("status")["revision"], "V02")
+
+    def test_roll_back_the_host_if_pointer_publication_fails(self):
+        self.invoke()
+        self.save(board("frame", [("a", "Edited")]))
+        self.invoke()
+        with patch.object(Path, "replace", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(RuntimeError, "已恢复.*V02.*disk full"):
+                self.invoke("rollback")
+        self.assertEqual(self.steps[-2:], [("rollback", "V01", "V02"), ("recover", "V02", "V01")])
+        self.assertFalse(list((self.root / "核验").glob("*.tmp")))
+        self.assertEqual(self.invoke("status")["revision"], "V02")
+
+    def test_ticket_cannot_repeat_a_completed_operation(self):
+        with patch.dict(sync.os.environ, PENQC_TICKET="b" * 32):
+            self.invoke()
+            self.save(board("frame", [("a", "Edited")]))
+            with self.assertRaisesRegex(RuntimeError, "票据"):
+                self.invoke()
+            self.assertEqual(self.invoke("status")["revision"], "V01")
+
+    def test_rollback_timeout_never_launches_a_second_operation(self):
+        self.invoke()
+        self.save(board("frame", [("a", "Edited")]))
+        self.invoke()
+        def late(*args):
+            self.steps.append(args[4])
+            raise TimeoutError("late")
+        with self.assertRaisesRegex(TimeoutError, "late"):
+            sync.run("rollback", self.doc, driver=late)
+        self.assertEqual(self.steps[-1], "rollback")
+        self.assertEqual(self.invoke("status")["revision"], "V02")
+
+    def test_dirty_recovery_on_publish_error_keeps_original_error_and_head(self):
+        self.invoke()
+        self.save(board("frame", [("a", "Edited")]))
+        self.invoke()
+        def switch(*args):
+            if args[4] == "recover":
+                raise RuntimeError("Dirty")
+        with patch.object(Path, "replace", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(RuntimeError, "V02.*V01.*disk full.*Dirty"):
+                sync.run("rollback", self.doc, driver=switch)
+        self.assertEqual(self.invoke("status")["revision"], "V02")
+
+    def test_terminal_marker_wins_even_after_wait_deadline(self):
+        marker = self.root / "late.txt"
+        marker.write_text("DONE\n")
+        sync.wait_for_ae(None, marker, None, None, False, "V01", 0)
+
+    def test_incomplete_pending_ticket_never_claims_ae(self):
+        path = self.root / "pending.json"
+        def full(data, stream, **kwargs):
+            stream.write('{"')
+            raise OSError("no space")
+        with patch.object(sync.json, "dump", side_effect=full), self.assertRaises(OSError):
+            sync.mark_pending(path, dict(key="x"))
+        self.assertFalse(path.exists())
+        self.assertFalse(list(self.root.glob("*.tmp")))
+        sync.mark_pending(path, dict(key="fresh"))
+        with patch.object(Path, "unlink", side_effect=PermissionError("busy")):
+            with self.assertRaisesRegex(TimeoutError, "版本记录未更新"):
+                sync.clear_pending(path)
+        self.assertEqual(sync.bridge.load(path), dict(key="fresh"))
+
+    def test_retry_only_probes_late_operation_and_refuses_mismatched_project(self):
+        self.invoke()
+        self.save(board("frame", [("a", "Edited")]))
+        with patch.object(sync, "desktop_ae", return_value="AfterFX"), \
+                patch.object(sync.subprocess, "Popen"), \
+                patch.object(sync.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(sync, "wait_for_ae", side_effect=TimeoutError):
+            with self.assertRaisesRegex(RuntimeError, "待核实"):
+                sync.run("sync", self.doc)
+        pending = sync.pending_path(self.root)
+        old = sync.bridge.load(pending)
+        self.assertEqual((old["head"], old["revision"]), ("V01", "V02"))
+        lane = self.root / "work" / "V02"
+        (lane / (old["key"] + ".txt")).write_text("DONE\n")
+        sync.project_path(self.root, "V02").touch()
+        self.assertEqual(self.invoke("status")["revision"], "V01")
+        with patch.object(sync, "dispatch", side_effect=RuntimeError("Another AE project")) as probe:
+            with self.assertRaisesRegex(RuntimeError, "已有 Pen_V02.aep.*暂停写入"):
+                self.invoke()
+            self.assertEqual(probe.call_args.args[2:5], ("V01", "V01", "probe"))
+        self.assertTrue(pending.exists())
+        with patch.object(sync, "dispatch") as probe, patch.dict(sync.os.environ, PENQC_TICKET="d" * 32):
+            with self.assertRaisesRegex(RuntimeError, "本次仅核对"):
+                self.invoke()
+            with self.assertRaisesRegex(RuntimeError, "票据"):
+                self.invoke()
+            self.assertEqual(probe.call_count, 1)
+        self.assertFalse(pending.exists())
+        self.assertEqual(self.invoke("status")["revision"], "V01")
+        self.assertEqual(len(self.steps), 2)
 
 
 class RunningHostTest(unittest.TestCase):

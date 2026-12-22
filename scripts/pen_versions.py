@@ -3,6 +3,7 @@ import hashlib
 import json
 import secrets
 import shutil
+from collections import Counter
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -76,6 +77,19 @@ def make_thumbnail(root, rev):
             thumb.save(out, format="PNG")
 
 
+def version_state(book):
+    return book.summary()
+
+
+def display_status(book, rev):
+    status = book.versions[rev]["status"]
+    if status != "pending" or book.can_review(rev):
+        return STATUS[status]
+    if book.branch(rev)["archived"]:
+        return "已归档"
+    return "已有新版" if book.superseded(rev) else "非当前末版"
+
+
 def version_rows(root, state, book):
     result = []
     for rev in sorted(state["history"], reverse=True):
@@ -87,7 +101,8 @@ def version_rows(root, state, book):
             thumbnail=str(thumb) if thumb.is_file() else "", title=v.get("title", ""),
             author=v.get("author", "未标注"), summary=v.get("summary", "旧版记录"),
             date=v.get("date", "")[:16].replace("T", " "), branch=b["name"],
-            status=STATUS[v["status"]], note=v.get("decision", {}).get("note", ""),
+            status=display_status(book, rev), note=v.get("decision", {}).get("note", ""),
+            canReview=book.can_review(rev), latest=b["tip"],
             baseline=book.baseline(rev) or "", confirmed=book.confirmed == rev,
             tip=b["tip"] == rev, archived=b["archived"], canArchive=book.can_archive(rev),
             token=guard,
@@ -181,7 +196,131 @@ def measured(root, scene):
         links = [m for m in proof.get("callouts", []) if m["target"] in (layer["layer"], layer.get("skin"))]
         if links:
             motion[layer["id"]] = dict(layer["motion"], callouts=links)
-    return {"nodes": [dict(node, motion=motion.get(node["id"])) for node in scene["nodes"]]}
+    result = dict(nodes=[dict(node, motion=motion.get(node["id"])) for node in scene["nodes"]],
+                  revision=scene["revision"])
+    # Prefer the saved, reopened project. Never invent evidence for an old AEP.
+    if "review" in proof:
+        reopened = load(record(root, scene["revision"], "reopen.json")).get("review")
+        if isinstance(reopened, dict) and reopened.get("schema") == 1:
+            result["review"] = reopened
+            result["drift"] = reopened != proof["review"]
+    return result
+
+
+def coverage(before, after):
+    """State exactly what is comparable. Missing data is not zero change."""
+    missing, unreadable = [], []
+    for scene in (before, after):
+        if not scene.get("revision"):
+            continue
+        rev, evidence = scene["revision"], scene.get("review")
+        if not evidence:
+            missing.append(rev + " 缺少自建层动效和效果参数记录，本次无法逐项对比。")
+            continue
+        if scene.get("drift"):
+            unreadable.append(rev + " 保存与重开时的属性记录有差异，按重开结果展示，请复核。")
+        paths = evidence.get("unreadable", [])
+        if paths:
+            unreadable.append(f"{rev} 有 {len(paths)} 项属性未能读取，" + "、".join(paths[:6])
+                              + (" 等" if len(paths) > 6 else ""))
+    checked = "画板节点、托管层动效与标注"
+    if not missing:
+        checked += "、AE 自建层的时段与变换、关键帧和缓动、表达式设置、可读的效果参数"
+    return dict(checked=checked, missing="\n".join(missing), unreadable="\n".join(unreadable),
+                manual="请在 AE 播放核对整段画面。自建层内容、蒙版、预合成内部、表达式运行结果及插件内部状态需人工检查。")
+
+
+def _timing_change(left, right):
+    """An AE key stores time, value, then interpolation, ease and spatial metadata."""
+    def keyed(value):
+        return isinstance(value, list) and value and isinstance(value[0], list)
+
+    if keyed(left) or keyed(right):
+        if not (keyed(left) and keyed(right)):
+            return "新增关键帧" if keyed(right) else "移除关键帧"
+        if len(left) != len(right):
+            return f"关键帧数量 {len(left)} → {len(right)}"
+        labels = []
+        for start, end, label in ((0,1,"时间"),(1,2,"值"),(2,None,"插值或缓动")):
+            if any(x[start:end] != y[start:end] for x,y in zip(left,right)):
+                labels.append(label)
+        changed = [k[0] for pair in zip(left,right) if pair[0] != pair[1] for k in pair]
+        span = f"{min(changed):.3f}" if min(changed) == max(changed) else f"{min(changed):.3f}–{max(changed):.3f}"
+        return "关键帧" + "、".join(labels) + " · " + span + " 秒"
+    if all(isinstance(v, (int, float)) for v in (left, right)):
+        return f"{left:g} → {right:g}"
+    return "数值变化"
+
+
+def _property_changes(left, right, path):
+    # AE has no persistent effect ID. Match a unique matchName even after a
+    # rename. For repeated types use the display name and occurrence as well.
+    if left == right:
+        return
+    multiplicity = Counter(p.get("type") for p in left) | Counter(p.get("type") for p in right)
+
+    def indexed(items):
+        seen, result = Counter(), {}
+        for item in items:
+            kind = item.get("type")
+            key = (kind, item.get("name") if multiplicity[kind] > 1 else None)
+            seen[key] += 1
+            result[key, seen[key]] = item
+        return result
+
+    a, b = indexed(left), indexed(right)
+    if [key for key in a if key in b] != [key for key in b if key in a]:
+        yield path + " 顺序变化"
+    for key in dict.fromkeys([*a, *b]):
+        old, new = a.get(key), b.get(key)
+        if old == new:
+            continue
+        item = new or old
+        label = path + " / " + (item.get("name") or item.get("type") or "属性")
+        if old is None or new is None:
+            yield label + (" 新增" if old is None else " 移除")
+            continue
+        if old.get("name") != new.get("name"):
+            yield label + " 更名"
+        if old.get("enabled") != new.get("enabled"):
+            yield label + " 启用状态变化"
+        if old.get("expression") != new.get("expression"):
+            yield label + " 表达式变化"
+        if not (old.get("unreadable") or new.get("unreadable")):
+            start, end = old.get("timing"), new.get("timing")
+            if start and end and start[1] != end[1]:
+                yield label + " · " + _timing_change(start[1], end[1])
+        yield from _property_changes(old.get("parts", []), new.get("parts", []), label)
+
+
+def _native_rows(before, after):
+    if not after.get("review") or (before.get("revision") and not before.get("review")):
+        return
+    def by_id(scene):
+        return {layer["id"]: layer for layer in scene.get("review", {}).get("layers", [])}
+    old, new = by_id(before), by_id(after)
+    for key in dict.fromkeys([*new, *old]):
+        a, b = old.get(key, {}), new.get(key, {})
+        if a == b:
+            continue
+        layer = b or a
+        user = layer["role"] == "user"
+        kind, fields = "修改", []
+        if user and not (a and b):
+            kind = "新增" if b else "移除"
+            fields.append("AE 自建层")
+        elif user:
+            for k, label in (("name","名称"),("parent","父级"),("enabled","可见性"),
+                             ("threeD","三维开关"),("range","时段或时间伸缩")):
+                if a.get(k) != b.get(k):
+                    fields.append(label + "变化")
+            fields.extend(_property_changes(a.get("transform", []), b.get("transform", []), "变换"))
+        if kind == "修改":
+            if "effectsActive" in a and "effectsActive" in b and a["effectsActive"] != b["effectsActive"]:
+                fields.append("整层效果" + ("已开启" if b["effectsActive"] else "已关闭"))
+            fields.extend(_property_changes(a.get("effects", []), b.get("effects", []), "效果"))
+        if fields:
+            yield dict(id=f"AE #{key}", name=layer["name"], kind=kind, fields="\n".join(fields))
 
 
 def change_rows(before, after):
@@ -238,13 +377,18 @@ def change_rows(before, after):
             kind = "移除" if key in a else "新增"
         result.append(dict(id=key, name=node.get("title") or key, kind=kind,
                            fields=" · ".join(fields) or node.get("kind", "")))
+    result.extend(_native_rows(before, after))
     return result
 
 
 def add_version(book, root, path, scene, prior, fork):
     rev = scene["revision"]
-    rows = change_rows(measured(root, prior), measured(root, scene))
+    before, after = measured(root, prior), measured(root, scene)
+    rows = change_rows(before, after)
     counts = [f"{k} {sum(r['kind'] == k for r in rows)}" for k in ("新增", "修改", "移除")]
+    scope = coverage(before, after)
+    if scope["missing"] or scope["unreadable"]:
+        counts.append("部分属性待复核")
     make_thumbnail(root, rev)
     # The working AEP can subsequently receive hand animation. Keep the original
     # for an independent fork, without ever overwriting the animator's file.
@@ -277,7 +421,7 @@ def manage(root, state, book, action, target, guard, title, author, note, verify
                     "历史 AE 快照已变，请核对备份")
     if action in ("approve", "reject"):
         require(not modified(root, target, book), "工作工程已另存修改，请先同步新版本再审核")
-        book.decide(target, action, note, guard)
+        book.decide(target, action, note, guard, context=board)
         return dict(message=target + (" 已设为确认稿，当前工程不变" if action == "approve"
                                      else " 已退回，保留原稿和修改记录"))
     from pen_review import render_review
@@ -285,7 +429,9 @@ def manage(root, state, book, action, target, guard, title, author, note, verify
     make_thumbnail(root, target)
     details = next(v for v in version_rows(root, state, book) if v["revision"] == target)
     details["checks"] = "同步时已复检工程重开、图层和静帧。请另查整段播放、排版和素材。"
-    if modified(root, target, book):
+    blocked = modified(root, target, book)
+    if blocked:
+        details["canReview"] = False
         details["checks"] = "工作工程已更改，此处只显示原同步快照。请同步新版本后再作决定。"
     for rev in (base, target):
         if rev:
@@ -294,10 +440,18 @@ def manage(root, state, book, action, target, guard, title, author, note, verify
             if sample.get("shared") is False:
                 details["checks"] += "此版本的文字没有共同停留帧，请分段验收。"
     before = load(record(root, base, "scene.json")) if base else None
-    rows = change_rows(measured(root, before), measured(root, load(record(root, target, "scene.json"))))
+    previous = measured(root, before)
+    selected = measured(root, load(record(root, target, "scene.json")))
+    details["coverage"] = coverage(previous, selected)
+    details["context"] = version_state(book)
+    rows = change_rows(previous, selected)
     html = render_review(record(root, base, "AE.png") if base else None,
                          record(root, target, "AE.png"), rows, details)
     report = record(root, target, "review-" + secrets.token_hex(6) + ".html")
     write_new(report, html)
-    book.data.setdefault("previews", {})[target] = guard
-    return dict(message="请检查修改对照，再回到历史中决定", report=str(report), guard=guard)
+    if book.record_preview(target, board, guard, blocked=blocked):
+        message = "请检查版本对比，再回到面板决定"
+    else:
+        message = "工作工程已更改，请同步新版本后再审核" if blocked else "版本对比仅供查阅"
+    return dict(message=message, report=str(report), guard=guard, reviewBlocked=blocked,
+                coverage=details["coverage"])

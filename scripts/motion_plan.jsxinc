@@ -89,26 +89,60 @@ var QCSequence=(function(){
         return {items:list,first:list[0].begin,last:last,gap:stagger,hold:latest-last,
                 units:letters,compressed:span>0&&stagger<o.gap};
     }
-    function input(comp,l,override){
+    function input(comp,l,override,docs){
         need(l instanceof TextLayer&&l.containingComp.id===comp.id,"请只选择同一合成中的文字图层。");
-        var d=l.text.sourceText.value,dt=comp.frameDuration;
+        var d=l.text.sourceText.value,dt=comp.frameDuration,from=Math.max(0,l.inPoint),to=Math.min(comp.duration,l.outPoint);
+        docs.push(d);
         return {layer:l,index:l.index,name:l.name,text:d.text,size:d.fontSize,override:override,
-                first:Math.ceil(Math.max(0,l.inPoint)/dt-.00001),
-                last:Math.ceil(Math.min(comp.duration,l.outPoint)/dt-.00001)-1};
+                from:from,to:to,first:Math.ceil(from/dt-.00001),last:Math.ceil(to/dt-.00001)-1};
     }
-    function plan(comp,layers,o,choices){
-        var rows=[],i;
-        for(i=0;i<layers.length;i++)rows.push(input(comp,layers[i],choices&&choices[i]));
-        var p=schedule(rows,o);
-        for(i=0;i<p.items.length;i++){
-            var item=p.items[i];
-            try{QCText.inspect(comp,item.row.layer,item.option);}
+    function validate(comp,p,docs){
+        // The TextDocuments belong to this read pass only. AE may perform
+        // expensive font/style evaluation on each sourceText.value access.
+        var inspect=docs?QCText.batch(comp):null,dt=comp.frameDuration;
+        for(var i=0;i<p.items.length;i++){
+            var item=p.items[i],row=item.row;
+            try{
+                if(inspect)inspect(row.layer,item.option,docs[item.order]);
+                else QCText.timing(item.option,dt,row.from,row.to);
+            }
             catch(e){throw Error(item.row.name+" · "+(e.message||e.toString()));}
         }
         return p;
     }
+    function plan(comp,layers,o,choices){
+        var rows=[],docs=[];
+        for(var i=0;i<layers.length;i++)rows.push(input(comp,layers[i],choices&&choices[i],docs));
+        return validate(comp,schedule(rows,o),docs);
+    }
+    function preview(comp,layers){
+        var current=QCText.context(comp,layers),stamp=null,inputs=[];
+        return function(o,choices){
+            var key,rows=[],docs=null;
+            try{key=current();}catch(e){stamp=null;inputs=[];throw e;}
+            need(o.dt===comp.frameDuration,"帧率已变，请重新预览。");
+            if(key===null||key!==stamp){
+                stamp=null;inputs=[];docs=[];
+                for(var i=0;i<layers.length;i++)inputs.push(input(comp,layers[i],undefined,docs));
+            }
+            // Only static point text without animators or expressions passes
+            // the first inspection. Keep the measured rows private to this dialog.
+            for(var j=0;j<inputs.length;j++){
+                var row={},source=inputs[j];
+                for(var k in source)if(source.hasOwnProperty(k))row[k]=source[k];
+                row.override=choices&&choices[j];rows.push(row);
+            }
+            var p=validate(comp,schedule(rows,o),docs);
+            stamp=key;
+            // Do not retain TextDocuments in a closure on the returned plan.
+            p.context={read:current,key:key,time:comp.time,dt:o.dt};
+            return p;
+        };
+    }
     function run(comp,p,preview){
         var target=comp,states=[],entries=[],i,item,l;
+        if(p.context)need(p.context.read()===p.context.key&&comp.time===p.context.time&&
+                          comp.frameDuration===p.context.dt,"合成或播放头已变，请重新预览。");
         // Resolve all indices before adding shapes. No prior animation is an eligible target.
         for(i=0;i<p.items.length;i++){
             item=p.items[i];l=item.row.layer;
@@ -158,5 +192,5 @@ var QCSequence=(function(){
         return {seconds:frame*dt,frame:frame,shared:overlap,managed:found};
     }
     return {styles:styles,names:names,labels:labels,role:role,recommendation:recommendation,
-            schedule:schedule,plan:plan,run:run,sample:sample};
+            schedule:schedule,plan:plan,preview:preview,run:run,sample:sample};
 })();

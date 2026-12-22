@@ -1,0 +1,192 @@
+    win.minimumSize=[170,32];
+    win.preferredSize=[324,566];
+    // AE may report the whole monitor as a new ScriptUI Panel's starting bounds.
+    // Seed both hosts once. AE owns subsequent dock and resize events.
+    win.size=[324,566];
+    color(win,dark,true);
+    var root=win.add("group");color(root,dark,true);
+    function drawing(paint,interactive){
+        var x=root.add(interactive?"button":"group",undefined,interactive?"":undefined);
+        x.onDraw=function(){paint(this.graphics,this.size[0],this.size[1]);};
+        return x;
+    }
+    function section(number,caption){
+        return drawing(function(g,w,h){
+            var cy=Math.floor(h/2);
+            box(g,dark,0,0,w,h);
+            if(caption==="STATUS"&&ledger){
+                var suffix=versionSuffix(ledger,false);
+                if(width(g,suffix,small)+Math.min(60,width(g,ledger.branch,small))+8>w)
+                    suffix=versionSuffix(ledger,true);
+                var edge=w-width(g,suffix,small);
+                if(edge<42&&h>=30){
+                    printAt(g,ledger.branch,small,brand,0,cy-7,w);
+                    printAt(g,suffix,small,ink,0,cy+8,w);
+                    return;
+                }
+                if(edge>=20)printAt(g,ledger.branch,small,brand,0,cy,edge-6);
+                printAt(g,suffix,small,ink,Math.max(0,edge),cy,w);
+                return;
+            }
+            printAt(g,number,tech,brand,0,cy);
+            printAt(g,caption,tech,sub,24,cy);
+            var end=34+width(g,caption,tech);
+            stroke(g,line,end,cy+.5,w,cy+.5);
+        });
+    }
+    var header=drawing(banner),sourceLine=section("01","SOURCE");
+    var free=button(root,"grid","自由画板","自由画板 · 按 Pen 图层同步",false,"canvas");
+    var template=button(root,"list","信息板模板","信息板模板 · 使用行级入场设置",false,"template");
+    var choose=button(root,"folder","选择设计稿","选择保存在本机的 .pen 设计稿",false,"field");
+    var browse=button(root,"layers","选择画板","读取保存稿并选择顶层画板",false,"field");
+    var syncLine=section("02","SYNCHRONIZE");
+    var go=button(root,"send","同步到 AE","同步 Pen 到 AE，保留动效、另存并重开复检",true);
+    var pull=button(root,"receive","回传到 Pen","回传受支持的 AE 改动到新 Pen 副本，保留原稿",false,"return");
+    var toolLine=section("03","TOOLS");
+    var inspect=button(root,"diff","差异","差异 · 预览相对当前版的改动与重连建议",false,"tool");
+    var mapping=button(root,"link","绑定","绑定 · 重连或复用关键帧，设置跟随新组",false,"tool");
+    var compare=button(root,"split","对照","对照 · 上次 Pen 快照与当前 AE 自动选帧",false,"tool");
+    var history=button(root,"history","版本与审核","版本与审核 · 查看历史、新建方案、审核修改",false,"tool");
+    var back=button(root,"undo","回退","回退 · 返回上一个同步版，保留原稿",false,"tool");
+    var settings=button(root,"gear","设置","设置 · 稿件路径、画板 ID 和信息板时序",false,"tool");
+    var statusLine=section("04","STATUS");
+    var show=button(root,"open","打开当前版","打开当前工作版本，请先使用空工程。确认稿请到历史中查看",false,"tool");
+    var status=drawing(function(g,w,h){
+        box(g,dark,0,0,w,h);
+        var y=Math.floor(h/2);
+        printAt(g,"Pen  /  "+penState,small,sourceWarning?brand:sub,0,y);
+        var a="AE  /  "+aeState;
+        printAt(g,a,small,aeState==="待保存"?brand:sub,w-6-Math.max(width(g,a,small),a.length*7+11),y);
+    });
+    var detail=drawing(function(g,w,h){
+        box(g,surface,0,0,w,h);
+        var f=small,st=state.text,one=h<43,offset=one?Math.ceil(width(g,st,f))+20:10;
+        if(w<165){
+            printAt(g,working?"处理中":st,f,problemState||working?brand:ink,7,h/2,w-27);
+            drawIcon(g,"right",w-23,Math.floor(h/2)-10,sub);
+            return;
+        }
+        box(g,working||problemState?brand:muted,0,0,2,h);
+        printAt(g,st,f,working||problemState?brand:ink,10,one?h/2:15);
+        if(!one){
+            var labelText=fit(g,destination,small,w-105);
+            printAt(g,labelText,small,sub,Math.max(83,w-34-width(g,labelText,small)),15,w-105);
+            drawIcon(g,"right",w-24,5,sub);
+        }else drawIcon(g,"right",w-24,Math.round(h/2)-10,sub);
+        var lines=summary.text.split(/\r?\n/),y=one?h/2:35;
+        if(one&&state.text==="就绪"&&!trim(doc.text))lines=["请选择 .pen 稿"];
+        for(var i=0;i<lines.length&&y<=h-7;i++,y+=17)
+            printAt(g,lines[i],f,sub,offset,y,w-offset-(one?30:18));
+        if(working)box(g,brand,0,h-2,Math.floor(w*progress.value/100),2);
+    },true);
+    detail.helpTip="查看完整状态、工程路径和操作结果";
+    var material=button(root,"glass","材质","玻璃材质 · 在独立合成中预览选中矩形的环境透光",false,"tool");
+    var animate=button(root,"type","文字动效","选一个点文本调预设，选多个文字层按角色编排入场",false,"tool");
+    var mark=button(root,"link","智能标注","为二维部件添加编号、动态引线和高亮",false,"tool");
+    var advice=button(root,"list","设计建议","搜索内置的排版建议、例外与检查方法",false,"tool");
+    var checkMotion=button(root,"check","动态自检","检查当前帧、关键时刻或工作区每一帧",false,"tool");
+    var more=button(root,"grid","更多","切换模式、选择画板、打开工具与查看状态",false,"tool");
+    var controls=[free,template,choose,browse,go,pull,inspect,mapping,compare,history,back,settings,show,detail,material,animate,mark,advice,checkMotion,more];
+    // AE stacked panel groups can allocate as little as 96 px on first dock.
+    // The compact menu proxies the existing buttons, including their enabled state.
+    more.onClick=function(){
+        if(working)return;
+        var d=modal("更多工具",note),next=null;
+        var actions=[
+            [[free,"grid"],[template,"list"]],[[choose,"folder"],[browse,"layers"]],
+            [[go,"send"],[pull,"receive"]],[[inspect,"diff"],[mapping,"link"],[compare,"split"]],
+            [[history,"history"],[back,"undo"],[settings,"gear"]],[[show,"open"],[detail,"open"]],
+            [[material,"glass"],[animate,"type"],[mark,"link"]],[[advice,"list"],[checkMotion,"check"]]
+        ];
+        function add(row,entry){
+            var source=entry[0],text=source===detail?"运行详情":source.text;
+            var b=button(row,entry[1],text,source.helpTip,source===go);
+            b.enabled=source.enabled;
+            b.onClick=function(){next=source;d.close(1);};
+        }
+        for(var i=0;i<actions.length;i++){
+            var row=group(d,false,6);
+            for(var j=0;j<actions[i].length;j++)add(row,actions[i][j]);
+        }
+        var info=label(d,brief(summary.text.split(/\r?\n/)[0],24),sub,true);info.characters=38;
+        dialogAction(group(d,false),d,"cancel","关闭",false);
+        if(d.show()===1&&next&&next.enabled)next.onClick();
+    };
+    function arrange(){
+        var W=Math.max(170,win.size[0]),H=Math.max(32,win.size[1]);
+        root.bounds=[0,0,W,H];
+        var tight=H<490, mini=H<412, m=W<270?9:14,gap=tight?4:6,w=W-2*m;
+        var y=tight?3:6;
+        function sizeFor(tiny,compact,medium,full){
+            if(mini)return tiny;
+            if(tight)return compact;
+            if(H<535)return medium;
+            return full;
+        }
+        var bar=sizeFor(0,20,24,28);
+        function row(items,h,space){
+            var n=items.length,b=(w-(n-1)*gap)/n;
+            for(var i=0;i<n;i++){
+                var x=m+Math.round(i*(b+gap));
+                items[i].visible=h>0;
+                if(h)items[i].bounds=[x,y,m+Math.round((i+1)*(b+gap))-gap,y+h];
+            }
+            y+=h+(space||0);
+        }
+        if(H<300||W<210||(ledger&&W<260&&H<317)){
+            for(var j=0;j<root.children.length;j++)root.children[j].visible=false;
+            gap=3;m=5;w=W-2*m;y=3;
+            var tall=H>=210, hasMode=H>=145, hasSource=H>=84,hasStatus=H>=58;
+            var count=1;
+            if(hasStatus)count=2;
+            if(hasSource)count=3;
+            if(hasMode)count=5;
+            if(tall)count=ledger?9:8;
+            var sh=Math.min(34,Math.floor((H-6-(count-1)*gap)/count));
+            if(hasMode){
+                row([header],sh,gap);
+                row([free,template],sh,gap);
+            }
+            if(hasSource)row([choose,browse],sh,gap);
+            if(!hasStatus){row([go,more],sh);return;}
+            row([go,pull],sh,gap);
+            if(tall){
+                row([inspect,mapping,compare],sh,gap);
+                row([history,back,settings],sh,gap);
+                if(ledger)row([statusLine],sh,gap);
+                row([detail],H-y-sh-gap-3,gap);
+                row([show,more],sh);
+            }else row([detail,more],sh);
+            return;
+        }
+        more.visible=false;
+        row([header],sizeFor(26,32,46,57));
+        row([sourceLine],bar,mini?gap:0);
+        var bh=sizeFor(23,28,30,34);
+        row([free,template],bh,gap);
+        row([choose],bh,gap);
+        row([browse],bh,mini?gap:0);
+        row([syncLine],bar);
+        if(tight&&W>=260)row([go,pull],34,gap);
+        else{
+            row([go],sizeFor(26,30,36,41),gap);
+            row([pull],sizeFor(24,28,32,36),mini?gap:0);
+        }
+        row([toolLine],bar);
+        if(W>=510)row([inspect,mapping,compare,history,back,settings],bh,mini?gap:0);
+        else{row([inspect,mapping,compare],bh,gap);row([history,back,settings],bh,mini?gap:0);}
+        row([statusLine],bar||(ledger?17:0));
+        row([status],sizeFor(17,20,24,24),mini?1:3);
+        var footer=tight?24:30;
+        var space=H-y-gap-(tight?5:12),full=W>=258&&space>=footer*2+gap+23;
+        row([detail],Math.max(23,space-footer-(full?footer+gap:0)),gap);
+        if(full){
+            row([material,animate,mark],footer,gap);
+            row([show,advice,checkMotion],footer);
+        }else{
+            material.visible=animate.visible=mark.visible=advice.visible=false;
+            row([show,checkMotion,more],footer);
+        }
+    }
+    win.layout={layout:arrange,resize:arrange};
+    win.onResizing=win.onResize=arrange;

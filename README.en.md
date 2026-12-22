@@ -6,13 +6,13 @@
 
 Design in Pen and animate in After Effects. Keep text editable and preserve existing motion as the layout changes. Check type, spacing, clipping and entrance timing before delivery.
 
-**From layout to motion review**　Carry reading order from an editable Pen layout into AE. Check motion, linked labels, seams and reading time in the work area. [↗ Updates](references/updates.md)
+**v1.1.0 · Sync, approval and frame checks**　See the working and confirmed revisions side by side, review changes before switching branches and cancel long scans. [Release notes](references/updates.md)
 
-[Build the instrument study](references/workflow.md#english) · [Watch the AE render](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Find design guidance](references/knowledge.md)
+[Build the instrument study](references/workflow.md#english) · [Watch the AE render](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.0/demo.gif) · [Find design guidance](references/knowledge.md)
 
 ## Install with your agent
 
-**Windows · v1.0.0**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
+**Windows · v1.1.0**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
 
 ```text
 Install the AE Layout QC Skill and AE panel.
@@ -38,7 +38,7 @@ Flag untested steps. Never close my work
 or overwrite conflicting files.
 ```
 
-[Setup](references/install.md#english) · [Download](https://github.com/TTmiao/ae-layout-qc/releases/latest) · [Demo](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.0.0/demo.gif) · [Diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.0.0/workflow.png)
+**Already installed?** Save your projects, back up the installation and extract the new ZIP separately. Run `plan`, `repair` and `verify` in order. Inspect local edits before resolving conflicts. [Upgrade instructions](references/install.md#english) · [Download v1.1.0 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.0/ae-layout-qc-v1.1.0.zip) · [Workflow diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.0/workflow.png)
 
 Save your work and restart AE. Choose **Window → Pen AE Layout QC.jsx**, dock the tab and save your workspace. Complete any account, permission or version selection prompts yourself.
 
@@ -97,6 +97,17 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 Geometry and motion checks use the Python standard library. Pixel analysis, contrast checks and the full test suite need NumPy and Pillow. Run `python -m pip install -r requirements.txt` in a virtual environment.
 
+## Choose the right check
+
+| Goal | Panel control | What to verify |
+| --- | --- | --- |
+| Inspect the saved Pen edits | **差异 · Diff** | Check against the working revision. After a timeout, inspect the last job in 运行详情 before retrying |
+| Compare revisions | **版本与审核 → 查看差异 · Review** | Check the baseline, sample frames and missing evidence. Only pending branch tips are actionable. Approval leaves the working project open |
+| Compare Pen and AE frames | **对照 · Compare** | Inspect text, materials and clipping at full resolution, then review motion separately |
+| Locate brief occlusions | **动态自检 → 工作区逐帧 · Every frame** | Automatic product checks are on by default. Select the layers and choose 保护所选产品 to protect specific products. Cancelling leaves the scan incomplete |
+
+[Recover an interrupted sync](docs/guide.en.md#sync-recovery) · [Review revisions](references/studio.md#english) · [Try a motion check](references/workflow.md#english) · [Standalone Python example](scripts/revision_demo.py)
+
 ## Pen ↔ After Effects
 
 ### Dock the panel
@@ -107,9 +118,9 @@ Geometry and motion checks use the Python standard library. Pixel analysis, cont
 
 Move a headline into a new group, replace an image or redraw a title in Pen. **差异** previews the changes. Use **绑定** to reconnect the original AE layer or copy existing transform keys to a new layer. The panel suggests candidates and explains why. You choose the pairs.
 
-Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at 3 seconds with a wipe, an actual-size view and a heatmap. Use **历史** to switch verified AE versions.
+Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at the reported sample time with a wipe, an actual-size view and a heatmap. Use **版本与审核** (版本 on a narrow panel) to switch projects, branch or [review changes](references/studio.md#english). Approving a version updates the confirmed snapshot without switching projects.
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.0.0) · [Offline diagram](docs/diagrams/studio-en.html)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.1.0) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 
