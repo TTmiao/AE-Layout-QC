@@ -6,13 +6,13 @@
 
 在 Pen 里排版，在 After Effects 里做动效。改稿时按图层身份更新位置与文案，保留可编辑文字和已有动画。交付前，逐行检查字号、间距、裁切和入场节奏。
 
-**v1.1.1 · 自由画板导入**　保留画板圆角，处理描边超出边界的情况。缺少字体时，先确认替代方案再同步。 [查看更新](references/updates.md)
+**v1.1.2 · 渐变画板导入**　修复带描边的渐变画板同步失败。保留圆角，文字和子图层仍可单独编辑。 [查看更新](references/updates.md)
 
-[跟做光谱仪示例](references/workflow.md) · [看 AE 实机演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.1/demo.gif) · [查设计建议](references/knowledge.md)
+[跟做光谱仪示例](references/workflow.md) · [看 AE 实机演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.2/demo.gif) · [查设计建议](references/knowledge.md)
 
 ## 交给智能体安装
 
-**Windows · v1.1.1**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
+**Windows · v1.1.2**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
 
 ```text
 请安装 AE Layout QC 完整 Skill 和 AE 常驻面板。
@@ -35,7 +35,7 @@ python -B scripts/pen_install.py
 如实列出未测项。
 ```
 
-**已有安装**　把新版解压到单独目录，保存工程，备份原安装。依次运行 `plan`、`repair`、`verify`。遇到文件冲突先对照本机修改。[升级步骤](references/install.md) · [下载 v1.1.1 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.1/ae-layout-qc-v1.1.1.zip) · [操作流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.1/workflow.png)
+**已有安装**　把新版解压到单独目录，保存工程，备份原安装。依次运行 `plan`、`repair`、`verify`。遇到文件冲突先对照本机修改。[升级步骤](references/install.md) · [下载 v1.1.2 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.2/ae-layout-qc-v1.1.2.zip) · [操作流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.1.2/workflow.png)
 
 保存工程并重启 AE，打开 **Window → Pen AE Layout QC.jsx**。拖动标签停靠，保存工作区。Pen 需要登录时，请在官方客户端完成。多版本选择、权限提示和账号验证可能需要本人操作。
 
@@ -114,7 +114,7 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布与报告中的取样时刻。用 **版本与审核**（窄面板显示 **版本**）切换工作工程、另建方案或[审核改稿](references/studio.md#版本历史方案分支与修改审核)。采用版本只更新确认稿标记。
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [版本与演示](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.1.1) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [版本与演示](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.1.2) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 

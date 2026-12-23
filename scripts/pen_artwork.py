@@ -192,9 +192,15 @@ def material_sheet(nodes):
             and b["width"] * b["height"] <= 20_000_000,
             "Oversize isolated paint at " + n["id"],
         )
+        # Only the artboard shares its bounds with the final AE composition.
+        # The clipped wrapper below trims its outer ink without moving the stroke.
+        # An identical crop on an internal layer could discard visible artwork.
+        board = n is nodes[0] and n["type"] == "frame" and n.get("parent") is None
+        alignment = n.get("strokeAlignment", "inner")
         require(
-            n.get("strokeAlignment", "inner") == "inner" or not n.get("stroke"),
-            "Use an inner stroke for isolated art: " + n["id"],
+            not n.get("stroke") or alignment == "inner"
+            or (board and alignment in ("center", "outer")),
+            "局部外观图层 " + n["id"] + " 的描边可能被裁掉，请在 Pen 中改用内描边。",
         )
         style = {
             k: v

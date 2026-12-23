@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v1.1.2 · 渐变画板描边 / Strokes on gradient artboards
+
+- 修复顶层画板带渐变和居中描边时出现的 “Use an inner stroke for isolated art” 报错。背景按画板边界裁切，保留原有描边位置、圆角和独立文字层。内部图层可能丢失外侧描边时仍会提示检查。
+- [升级](install.md)并重启 AE 后，重新选择原稿和画板即可，无需修改原稿。首次同步每张画板时请使用空工程。
+
+- Fixed a failure when importing a gradient artboard with a centered stroke. The isolated background uses the composition bounds and keeps the stroke position and rounded corners. Child layers remain separate. The importer still flags internal strokes that could be cropped.
+- [Upgrade](install.md#english), restart AE and reselect the original artboard. Start with an empty project for the first sync of each artboard.
+
 ## v1.1.1 · 自由画板导入 / Free canvas import
 
 - 解决顶层居中描边使导出图比画板多出一圈的问题。仅修正可由纯色、等宽描边解释的对称外扩。启用裁切的圆角画板会约束子图层，已有工程下次同步时另存修正版。

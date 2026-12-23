@@ -3,10 +3,13 @@
 import json
 import math
 import unittest
+from contextlib import nullcontext
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+from PIL import Image
 
 import pen_artwork as art
 import pen_canvas as canvas
@@ -82,6 +85,41 @@ class MaterialTests(unittest.TestCase):
         c["colors"][0]["color"] = "#222"
         c["rotation"] = 41
         self.assertEqual(fallback(f), "gradient")
+
+    def test_isolated_board_stroke_is_clipped_once(self):
+        gradient = dict(type="gradient", gradientType="linear", rotation=38,
+                        colors=[dict(color="#def", position=0), dict(color="#123", position=1)])
+        board = node("root", "frame", fill=gradient, stroke="#fff3", strokeWidth=1,
+                     cornerRadius=7, children=[dict(type="text", content="Keep editable")])
+        for alignment in ("center", "outer", "inner"):
+            for clip in (False, True):
+                with self.subTest(alignment=alignment, clip=clip):
+                    root = dict(board, strokeAlignment=alignment, clip=clip)
+                    _, reason, wrapper = art.material_sheet([root])[0]
+                    self.assertEqual(reason, "gradient")
+                    self.assertTrue(wrapper["clip"])
+                    self.assertEqual((wrapper["width"], wrapper["height"]), (100, 60))
+                    face, = wrapper["children"]
+                    self.assertEqual(face["type"], "rectangle")
+                    self.assertNotIn("children", face)
+                    for field in ("fill", "stroke", "strokeWidth", "strokeAlignment", "cornerRadius"):
+                        self.assertEqual(face[field], root[field])
+                    clean, extra = prepare(dict(root, art={"url": "skin.png"}))
+                    self.assertEqual(extra["art"]["url"], "skin.png")
+                    self.assertIsNone(clean["fill"])
+                    self.assertIsNone(clean["stroke"])
+                    self.assertEqual(bool(extra.get("clip")), clip)
+        self.assertEqual(art.material_sheet([dict(board, fill="#abc", strokeAlignment="center")]), [])
+
+    def test_isolated_stroke_does_not_crop_nested_art(self):
+        board = node("root", "frame")
+        leaf = node("leaf", "frame", "root", fill=["#111", "#222"], stroke="#fff")
+        for alignment in ("center", "outer"):
+            with self.assertRaisesRegex(ValueError, "leaf"):
+                art.material_sheet([board, dict(leaf, strokeAlignment=alignment)])
+        self.assertEqual(len(art.material_sheet([board, dict(leaf, strokeAlignment="inner")])), 1)
+        with self.assertRaisesRegex(ValueError, "leaf"):
+            art.material_sheet([dict(leaf, parent=None, strokeAlignment="unknown")])
 
     def test_no_group_flattening(self):
         rec = node(
@@ -180,6 +218,54 @@ class MaterialTests(unittest.TestCase):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_stroke_inferred_from_export_survives_paint_isolation(self):
+        # Pen omits the default alignment in Get(), but includes its ink in Export().
+        box = dict(x=0, y=0, width=40, height=24)
+        gradient = dict(type="gradient", gradientType="linear", rotation=25,
+                        colors=[dict(color="#345", position=0), dict(color="#123", position=1)])
+        frame = dict(type="frame", id="card", stroke="#ddd", strokeWidth=1,
+                     cornerRadius=5, clip=True, fill=gradient, **box)
+        label = dict(type="text", id="title", fontFamily="Arial", fontSize=10,
+                     fill="#fff", content="Test")
+        tree = dict(version="2.28", children=[dict(frame, children=[label])])
+        measured = "\n".join([json.dumps([frame, None, box, None]),
+                              json.dumps([label, "card", dict(x=6, y=5, width=25, height=12), None])])
+        with TemporaryDirectory() as folder:
+            path = Path(folder).resolve() / "example.pen"
+            path.write_text(json.dumps(tree), encoding="utf8")
+            work = path.parent / "work" / "V01" / "pen"
+
+            def call(tool, args):
+                if tool != "execute":
+                    return ""
+                if args["description"] == "Resolve saved artboard":
+                    return "## Print output\n" + measured
+                if args["description"] == "Export saved board":
+                    image = Image.new("RGBA", (82, 50), "navy")
+                    image.paste("white", (14, 12, 20, 20))
+                    image.save(next(work.glob("preview-*")) / "card.png")
+                else:
+                    self.assertEqual(args["description"], "Export isolated paints")
+                    sheet = json.loads((work / "paints.pen").read_text("utf8"))
+                    wrapper, = sheet["children"][0]["children"]
+                    self.assertEqual(wrapper["children"][0]["strokeAlignment"], "center")
+                    self.assertNotIn("title", json.dumps(wrapper))
+                    target = next(work.glob("art-*")) / (wrapper["id"] + ".png")
+                    Image.new("RGBA", (80, 48), "navy").save(target)
+                return ""
+
+            tools = {"open_document", "close_document"}
+            with patch.object(art, "desktop", return_value=nullcontext((tools, call))):
+                layout = art.capture(path, "V01", "card")
+            data = json.loads(layout.read_text("utf8"))
+            self.assertNotIn("strokeAlignment", data["nodes"][0])
+            root, text = compile_scene(data)["nodes"]
+            self.assertEqual(root["art"]["reason"], "gradient")
+            self.assertIsNone(root["stroke"])
+            self.assertEqual((text["kind"], text["text"]), ("text", "Test"))
+            self.assertEqual(text["clips"][0]["r"], 5)
+            self.assertEqual(json.loads(path.read_text("utf8")), tree)
+
     def test_legacy_separation(self):
         with self.assertRaises(ValueError):
             board_nodes(lab(), "Spectrum")

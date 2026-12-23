@@ -2,7 +2,7 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="1.1.1", working=false, pending=null, lastPen="", wired=false;
+    var version="1.1.2", working=false, pending=null, lastPen="", wired=false;
     #include "pen_panel_widgets.jsxinc"
     // Keep the working draft local to this panel. Settings are applied only on OK.
     var doc={text:cfg.file},board={text:cfg.board},seconds={text:String(cfg.duration)};
