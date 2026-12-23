@@ -6,7 +6,7 @@
     var calloutsBefore=[],front=[];
     var captured=null;
     var job = __CANVAS_JOB__, S = job.scene, P = app.project, rev = S.revision;
-    var script = File($.fileName), root = (job.inspect ? script.parent.parent.parent : script.parent).fsName;
+    var script = File($.fileName), root = job.collection || (job.inspect ? script.parent.parent.parent : script.parent).fsName;
     var proof = root + "/核验/" + rev;
     var status = proof + (job.check ? "_reopen" : "") + "_status.txt";
     var evidence = proof + (job.check ? "_reopen" : "_AE");
@@ -885,13 +885,13 @@
             for(i=0;i<all.length;i++)old[":"+all[i].id]=all[i];
             scan();checkOld();feasibility();usersBefore=userLayers();
             calloutsBefore=links(true);
-        }else ensure(!P.file&&!P.numItems,"First sync requires an empty project");
+        }else if(!job.collection)ensure(!P.file&&!P.numItems,"First sync requires an empty project");
         ensure(!$.global.PenQCLease||$.global.PenQCLease(),"Expired request");
         app.beginUndoGroup("Pen | Free canvas");began=true; changed=true;
         if(job.old)applyBindings();
         if(!job.old){
             folder=P.items.addFolder("Pen · "+S.board);
-            comp=P.items.addComp(S.nodes[0].title,S.width,S.height,1,10,30);
+            comp=P.items.addComp(S.nodes[0].title,S.width,S.height,1,job.duration||10,job.fps||30);
             comp.comment=tag;comp.parentFolder=folder;comp.hideShyLayers=true;
         }
         comp.width=S.width;comp.height=S.height;
@@ -902,6 +902,7 @@
         var report=audit();
         ensure(string(report.callouts)===string(calloutsBefore),"Callout links or keys changed");
         ensure(string(report.users)===string(usersBefore),"Unmanaged layers changed");
+        if(job.collection)return report;
         ensure(!target.exists && (!$.global.PenQCLease||$.global.PenQCLease()),"Expired or occupied target");
         P.save(target);
         ensure(P.file && P.file.fsName===target.fsName && !P.dirty,"Candidate was not saved");
@@ -909,6 +910,21 @@
         write(evidence+".json",string(report));
     }
     try {
+        // One outer transaction owns the clean-project check and the single save.
+        if(job.collection){
+            ensure(!job.old && $.global.PenQCLease && $.global.PenQCLease(),"Invalid import lease");
+            initialise();
+            var result;
+            if(job.check){
+                comp=findComp(job.expected);
+                ensure(comp.width===S.width && comp.height===S.height,"Unexpected board size");
+                scan();result=audit();
+            }else result=build();
+            write(evidence+".json",string(result));
+            comp.saveFrameToPng(captured.seconds,File(evidence+".png"));
+            job.comp=comp;
+            return;
+        }
         ensure(!P.dirty && !File(evidence+".json").exists && !File(evidence+".png").exists,
                "Save AE edits or use a new revision");
         initialise();
@@ -934,6 +950,7 @@
         write(status,"DONE "+rev);
     }catch(e){
         if(began)app.endUndoGroup();
+        if(job.collection)throw e;
         if(previousProject && !app.project.dirty){
             P=app.project;
             if(P.file && P.file.fsName===forkInput.fsName)P.close(CloseOptions.DO_NOT_SAVE_CHANGES);

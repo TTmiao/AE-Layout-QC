@@ -4,7 +4,7 @@
 
 Start with the [instrument walkthrough](../references/workflow.md#english) for placement, motion, labels, revisions and frame-by-frame checks. To review an existing composition, open **动态自检** in the panel. **设计建议** searches local design guidance.
 
-**v1.1.2**　[Install or upgrade](../references/install.md#english) · [Recover an interrupted sync](#sync-recovery) · [Review versions](../references/studio.md#english) · [Release notes](../references/updates.md)
+**v1.2.0**　[Install or upgrade](../references/install.md#english) · [Recover an interrupted sync](#sync-recovery) · [Review versions](../references/studio.md#english) · [Release notes](../references/updates.md)
 
 An existing AE composition needs no Pen connection for **动态自检**. Use **关键时刻抽查** to sample key moments or **工作区逐帧** to catch brief occlusions. **自动检查产品** checks labels and leaders against product bounds. For a large product, select its 2D layer first and choose **保护所选产品**. **仅文字与标注** keeps the earlier text and callout scope. **取消检查** marks the run incomplete. Start a fresh check when ready.
 
@@ -298,7 +298,7 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Recommended for v1.1.2**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+**Recommended for v1.2.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
 
 ### Install the panel manually
 
@@ -312,13 +312,15 @@ python -B scripts/pen_shortcut.py panel --mode canvas --out "$panelDir/Pen AE La
 1. The generator embeds the local Python and script paths. Keep that directory in place and the generated JSX private. If the output already exists, back it up and choose an unused output path.
 2. Save your work and quit AE. Copy the file as `Pen AE Layout QC.jsx` into `Support Files\Scripts\ScriptUI Panels` under the target AE installation. Back up any previous copy outside the script directory first. Installation may require administrator access.
 3. Restart AE. Scroll down to the script list in **Window → Pen AE Layout QC.jsx**. Skip the Extensions submenu. Drag the tab into a sidebar and choose **Window → Workspace → Save as New Workspace**. Running the script directly opens a floating window.
-4. Choose 自由画板 (free canvas) or 信息板模板 (list template), a saved file and its top-level board. Run one AE instance and start the first sync with an empty project. Click 差异 (preview changes), then 同步到 AE (sync).
+4. Choose 自由画板 (free canvas) or 信息板模板 (list template), a saved file and its top-level board. Run one AE instance. For the first single-board sync, start with an empty project. Click 差异 (preview changes), then 同步到 AE (sync). To add boards to an existing project, use the import controls below.
 
 Hover over compact icons for hints. Use 更多 (More) in the smallest layout. Click the status area for 运行详情 (run details). 打开当前版 opens the current working version from an empty project. 回退 restores the previous one. In Free canvas, use 版本与审核 (版本 on a narrow panel) to browse history, create a branch or review changes. Regenerate and reinstall the panel after upgrading scripts or moving Python.
 
 ### Choose a mode
 
 **Choose a workflow.** Posters, components and free-form designs use **自由画板** (free canvas). [Follow the Orbit exercise](../references/studio.md#orbit-exercise) to try regrouping, reconnecting, copying animation and returning a revision. Save your work and generate a new panel after upgrading. Add `--mode canvas` to the panel or hotkey command.
+
+**Import multiple artboards.** Save the current AE project or start with an empty one. Open **自由画板 → 选择画板**. Choose **追加所选** for one board or **全部导入** for all top-level boards. By default each gets a separate composition at its original size. For a shared timeline, select an existing or custom composition under **导入目标**. Changes go into a copy, preserving animation on existing boards. [Placement and project location](../references/studio.md#multi-board-en)
 
 | Goal | Panel steps |
 | --- | --- |

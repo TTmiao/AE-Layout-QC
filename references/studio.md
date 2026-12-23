@@ -8,11 +8,32 @@
 
 [English](#english) · [完整安装](install.md) · [信息板模板](pen.md) · [同步流程图](../docs/diagrams/studio-zh-cn.svg)
 
-> **v1.1.2** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
+> **v1.2.0** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
 
-首次同步请保存需要保留的工作，另建空工程，不添加合成。选择稿件和画板，点击「同步到 AE」。缺少字体时，核对原字体和替代字体后再决定。取消可先安装原字体。替换只影响 AE，文字仍可编辑，字宽和换行需复核。组件、变量或缺少可用替代时请安装原字体。非标准字重会映射至最近的标准档位，距离相同时取较细一档。要让铺满画板的子图层保留圆角，请在 Pen 开启画板裁切。
+单画板首次同步前请保存工作，另建空工程，不添加合成。选择稿件和画板，点击「同步到 AE」。缺少字体时，核对原字体和替代字体后再决定。取消可先安装原字体。替换只影响 AE，文字仍可编辑，字宽和换行需复核。组件、变量或缺少可用替代时请安装原字体。非标准字重会映射至最近的标准档位，距离相同时取较细一档。要让铺满画板的子图层保留圆角，请在 Pen 开启画板裁切。
 
-**带描边的渐变画板**　顶层画板需要单独导出背景时，插件将渐变和描边保存为一张透明 PNG，按合成边界裁切，文字和子图层分开同步。转移项目时请保留同目录的 `核验/media`。如果提示内部图层的描边可能被裁掉，请按图层 ID 找到该图层，核对后改用内描边。切换到另一张从未同步的画板时，先保存工作并新建空工程。
+**带描边的渐变画板**　顶层画板需要单独导出背景时，插件将渐变和描边保存为一张透明 PNG，按合成边界裁切，文字和子图层分开同步。转移项目时请保留同目录的 `核验/media`。如果提示内部图层的描边可能被裁掉，请按图层 ID 找到该图层，核对后改用内描边。
+
+<a id="multi-board"></a>
+## 追加画板或全部导入
+
+1. 保存 Pen 稿。只开一个 AE 实例，使用空工程或已保存的工程。若已导入第一张画板，保留该工程打开，保存所有修改。
+2. 在「自由画板」选文件，打开「选择画板」。按下表选「导入目标」。
+3. 选中下一张，点「追加所选」。要导入稿件中的所有顶层画板，点「全部导入」。这两个按钮直接导入。「仅选择」或双击只选中单张画板，供后续同步使用。
+
+| 导入目标 | 导入结果 |
+| --- | --- |
+| 按画板自身尺寸（默认） | 每张画板各有一个可编辑合成，宽高取自画板。 |
+| 放入已有合成 | 从普通合成中选择，同名时核对 ID。带有 `PenQC.` 画板标记的合成不能作为目标。 |
+| 新建自定义合成 | 输入名称，宽高各填 4 至 30000 的整数，帧率为 1 至 99，时长从 1 帧到 10800 秒。 |
+
+后两种方式会把每张画板作为独立的预合成图层从第 0 秒开始叠放，默认「原尺寸居中」。图层时长取画板合成和目标合成中较短的一个。画板大于目标时可选「等比适配并居中」。多层重叠时，在时间线上调整位置或入点。
+
+导入按当前工程中的画板 ID 复用已有合成，保留原动效，不刷新内容。同一目标里已放置的画板会跳过。若工程里有同一画板 ID 的多个合成，先在副本中核对重复项。
+
+有改动时，插件在 Pen 稿旁另存组合副本，例如 `Pen_Import_001/Pen_Import_001.aep`，再重开核验。继续追加时保持该副本打开。转移工程时请保留整个目录和先前工程所依赖的素材。
+
+组合副本与单画板版本记录分开。要同步改稿、回传到 Pen 或审核单画板版本，请打开对应的单画板工作工程。
 
 ## 版本历史、方案分支与修改审核
 
@@ -167,11 +188,32 @@ Choose **查看差异** on the pending tip. The local report compares against th
 
 **采用版本** pins the reviewed revision. **退回修改** records a required reason and keeps the previous confirmed revision. Neither switches the active project. **切换版本** opens the working AEP and can change the selected Pen path without rewriting the design. Keep all project files, including `work` and `核验`. Legacy records may lack frozen AEPs. Use the upgraded tool for subsequent writes. All branches in one directory share V01–V99. Start a new directory after V99.
 
-> **v1.1.2** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
+> **v1.2.0** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
 
-Save your work and start with a blank project without a composition. Choose a saved document and artboard, then sync. Review the proposed fonts or cancel to install the originals. Replacements affect editable AE text only. Recheck widths and line breaks. Install original fonts for unresolved instances, variables or unavailable substitutes. Intermediate weights use the nearest standard style, preferring the lighter one on ties. Enable clipping in Pen to keep full-bleed children inside rounded artboards.
+For the first single-board sync, save your work and start with a blank project without a composition. Choose a saved document and artboard, then sync. Review the proposed fonts or cancel to install the originals. Replacements affect editable AE text only. Recheck widths and line breaks. Install original fonts for unresolved instances, variables or unavailable substitutes. Intermediate weights use the nearest standard style, preferring the lighter one on ties. Enable clipping in Pen to keep full-bleed children inside rounded artboards.
 
-**Gradient artboards with strokes**　When the artboard needs a separate background image, the importer saves its gradient and stroke together as a transparent PNG clipped to the composition bounds. Text and child layers stay separate. Keep the `核验/media` folder with the project. For an internal layer flagged for possible cropping, check the layer ID and use an inner stroke. Save your work and start a blank project before importing a different artboard for the first time.
+**Gradient artboards with strokes**　When the artboard needs a separate background image, the importer saves its gradient and stroke together as a transparent PNG clipped to the composition bounds. Text and child layers stay separate. Keep the `核验/media` folder with the project. For an internal layer flagged for possible cropping, check the layer ID and use an inner stroke.
+
+<a id="multi-board-en"></a>
+### Add one board or import all
+
+1. Save the Pen document. Run one AE instance with an empty or saved project. If you already imported a board, keep that project open and save your edits.
+2. Choose the file in **自由画板** (Free canvas). Open **选择画板** (Select artboard) and choose **导入目标** (Destination) below.
+3. Select the next board and click **追加所选** (Add selected), or click **全部导入** (Import all) for all top-level boards. Both actions start the import immediately. **仅选择** (Select only) or a double-click selects one board for a later sync.
+
+| Destination | Result |
+| --- | --- |
+| 按画板自身尺寸 (default) | Each board gets an editable composition at its original width and height. |
+| 放入已有合成 | Pick an existing composition by ID if names match. Compositions tagged with `PenQC.` are excluded as destinations. |
+| 新建自定义合成 | Enter a name, integer width and height (4–30000 px each), frame rate (1–99 fps) and duration in seconds (one frame to 10800 seconds). |
+
+The last two options place each board as a separate precomp layer starting at zero. Each layer ends when the shorter of the two compositions ends. Choose **原尺寸居中** to center at original size (default) or **等比适配并居中** to fit proportionally. Adjust layer positions or in points to separate overlapping boards.
+
+Existing compositions in the open project are reused by board ID, keeping their content and animation. A board already in the destination is skipped. If multiple compositions have the same board ID, check the duplicates in a copy first.
+
+If anything changes, the importer saves a separate project beside the Pen document, for example `Pen_Import_001/Pen_Import_001.aep`, then reopens it for verification. Keep this copy open to add more boards. When moving it, keep the entire folder and the media referenced by earlier projects.
+
+The combined project has a separate workflow. Open the original single-board working project to sync a revision, return changes to Pen or review its version history.
 
 [中文](#快速验证) · [Flowchart](../docs/diagrams/studio-en.svg)
 

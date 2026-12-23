@@ -26,13 +26,19 @@
             meta[kind].push(parts);
         }
         if(i>=lines.length)throw Error("结果不完整");
-        updateSnapshot(meta,action);
+        var importing=action==="append"||action==="batch";
+        if(importing){
+            // The collection is independent of the selected board's revision ledger.
+            pending=null;viewed=null;wired=false;checkedProject="";
+            describe();
+        }else updateSnapshot(meta,action);
         if(action==="snapshot")return;
         var body=lines.slice(i+1);
-        var warning=meta.source&&sourceWarning;
+        var warning=meta.source&&sourceCaption(meta.source[0][1]);
         if(warning)warningFirst(body,meta.source[0][2],warning);
         var details=body.join("\n");
         report(details,!!warning,warning);
+        if(importing){readVersionsSoon();return;}
         if(action==="boards"){selectBoard(meta.board||[]);return;}
         if(action==="status"){historyDialog(meta.revision||[]);return;}
         if(action==="mapping"){mapDialog(meta);return;}
@@ -210,8 +216,23 @@
         };
         id=task=app.scheduleTask("if ($.global."+watch+") $.global."+watch+"()",400,true);
     }
-    function chooseFonts(source,id){
-        var raw=trim(helper("fonts "+encode(source+"\n"+id))).replace(/\r/g,"");
+    function chooseFonts(source,id,importing){
+        var query=source+"\n"+id;
+        if(importing&&app.project){
+            // Reused artboards keep their AE fonts. The worker checks identity again before editing.
+            var skip=[], remaining=1600-query.length;
+            for(var k=1;k<=app.project.numItems;k++){
+                var item=app.project.item(k);
+                if(!(item instanceof CompItem))continue;
+                var match=/^PenQC\.([A-Za-z0-9_-]{1,128})$/.exec(item.comment);
+                if(!match||(id!=="*"&&match[1]!==id))continue;
+                remaining-=1+match[1].length;
+                if(remaining<0)break;
+                skip.push(match[1]);
+            }
+            if(skip.length&&remaining>=0)query+="\n"+skip.join(",");
+        }
+        var raw=trim(helper("fonts "+encode(query))).replace(/\r/g,"");
         if(raw==="PENQC_SELECT_BOARD")return false;
         if(raw.indexOf("PENQC_ERROR ")===0)throw Error(decode(raw.slice(12)));
         var lines=raw.split("\n"), picks=[], notes=[], all=null;
@@ -253,14 +274,18 @@
         if(action==="sync"||action==="diff"){wired=false;describe();}
         var source=trim(doc.text),id=trim(board.text),value=trim(seconds.text),canvas=isCanvas();
         if(!/\.pen$/i.test(source)||!File(source).exists){report("请选择已保存的本地 .pen 文档。",true);return;}
-        if(action==="boards")id="";
+        var importing=action==="append"||action==="batch";
+        if(action==="boards"||action==="batch")id="";
+        if(importing&&(!canvas||!options||options.length!==8||!app.project||(action==="append"&&!id))){
+            report("请在自由画板中重新选择导入目标。",true);return;
+        }
         if(!/^[A-Za-z0-9_-]{0,128}$/.test(id)){report("请检查顶层画板 ID。",true);return;}
         if(canvas||modeIndex===2||action!=="sync")value=String(cfg.duration);
         if(!/^\d+(\.\d+)?$/.test(value)||Number(value)<1||Number(value)>3){
             report("信息板入场时长应在 1 至 3 秒。",true);return;
         }
         // The receiver also checks this just before its write, in case the project changed.
-        if(/^(sync|rollback|open|pull|compare|fork|approve|reject)$/.test(action)&&app.project){
+        if(/^(sync|append|batch|rollback|open|pull|compare|fork|approve|reject)$/.test(action)&&app.project){
             if(action==="sync"&&canvas&&!app.project.file&&(app.project.dirty||app.project.numItems)){
                 report("请先保存需要的工作，再新建空工程。不要新建合成，直接同步。",true);describe();return;
             }
@@ -274,13 +299,15 @@
         var next=(action==="sync"&&canvas)?pending:null;
         var fields=[action==="snapshot"?"status":action,source,id,option,value,next?next.bind.join(","):"",next?next.reuse.join(","):"",
             next&&next.follow?"1":"",target||"",next?next.reviewHash:""];
-        if(options)fields.push(options.guard,options.name||"",options.title||"",options.author||"",options.note||"");
-        if(action==="sync"&&canvas){
+        if(options&&!importing)fields.push(options.guard,options.name||"",options.title||"",options.author||"",options.note||"");
+        if((action==="sync"||importing)&&canvas){
             try{
-                var fonts=chooseFonts(source,id);
+                var project=importing&&app.project.file?app.project.file.fsName:"";
+                var fonts=chooseFonts(source,action==="batch"?"*":id,importing);
                 if(fonts===false){request("boards");return;}
                 if(fonts===null){report("已取消同步。请安装原字体或在 Pen 中调整后重试。",true);return;}
-                if(fonts)fields.push("","","","","",fonts);
+                if(fonts||importing)fields.push("","","","","",fonts);
+                if(importing)fields=fields.concat([project],options);
             }catch(fontError){report(String(fontError),true);return;}
         }
         var payload=encode(fields.join("\n"));

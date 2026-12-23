@@ -160,6 +160,8 @@ try {
  ensure(!p.dirty,'Save AE edits first');
  if(p.file){ensure(prior&&prior.fsName===p.file.fsName,'Another AE project is open');}
  else {ensure(p.numItems===0,'AE is not empty');}
+ // Collection imports belong only to the project selected in the panel.
+ if(stage==='collection')ensure(!!prior===!!p.file,'The active project changed');
  if(stage==='probe'){
    if(p.file)checkBoard(p,original);
    finish('DONE');return;
@@ -188,7 +190,12 @@ try {
    $.global.PenQCLease=isCurrent;
    try{$.evalFile(File(job));}finally{delete $.global.PenQCDispatch;delete $.global.PenQCLease;}
  }
- finish('DONE');
+ if(stage==='collection'){
+   // Return control to AE before the worker can send the next script.
+   var callback='PenQCIdle'+%s;
+   $.global[callback]=function(){delete $.global[callback];if(isCurrent())finish('DONE');};
+   app.scheduleTask('$.global.'+callback+'()',150,false);
+ }else finish('DONE');
 }catch(e){
  var reason=e.toString()+' line '+e.line;
  // Only this synchronous call knows that it closed the original. A request
@@ -217,7 +224,7 @@ try {
        json.dumps(original, ensure_ascii=True).replace("#", r"\u0023"),
        quote(prior) if prior else "null", quote(target) if target else "null",
        quote(job) if job else "null", quote(stage),
-       json.dumps(identity, ensure_ascii=True).replace("#", r"\u0023"))
+       json.dumps(identity, ensure_ascii=True).replace("#", r"\u0023"), quote(nonce))
 
 
 def ae_expression(script):

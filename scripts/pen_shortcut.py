@@ -17,6 +17,8 @@ MODES = ("smart", "locked", "manual", "canvas")
 ACTIONS = ("sync", "diff", "status", "rollback", "open","boards","mapping","pull","compare")
 REVIEWS = ("fork", "review", "approve", "reject", "archive", "annotate")
 ACTIONS += REVIEWS
+IMPORTS = ("append", "batch")
+PANEL_ACTIONS = ACTIONS + IMPORTS
 CHANGES = (("added", "新增"), ("removed", "移除"), ("moved", "移位"), ("changed", "修改"))
 FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 WORKER_SECONDS = 660  # Let a blocked UI's 600 s timer expire independently.
@@ -24,14 +26,31 @@ READ_ONLY = ("boards", "diff", "status", "mapping")
 WAITING = "待核对 · "
 PANEL_PARTS = (
     "pen_panel_widgets.jsxinc", "pen_panel_layout.jsxinc", "pen_panel_review.jsxinc",
-    "pen_panel_motion.jsxinc", "pen_panel_glass.jsxinc", "pen_panel_history.jsxinc",
+    "pen_panel_motion.jsxinc", "pen_panel_glass.jsxinc", "pen_panel_import.jsxinc", "pen_panel_history.jsxinc",
     "pen_panel_mapping.jsxinc", "pen_panel_jobs.jsxinc",
 )
 
 
+def import_options(action, board, project, destination, comp_id, comp_name, width, height, fps, seconds, fit):
+    if bool(board) != (action == "append"):
+        raise ValueError("请选择一张画板追加，或选择全部导入")
+    fields = {"project": project, "destination": destination, "comp-id": comp_id, "comp-name": comp_name,
+              "width": width, "height": height, "fps": fps, "seconds": seconds, "fit": fit}
+    if any(re.search(r"[\x00-\x1f\x7f]", value) for value in fields.values()):
+        raise ValueError("合成参数包含不支持的字符")
+    custom = (comp_name, width, height, fps, seconds)
+    if (destination not in ("boards", "existing", "new") or fit not in ("actual", "contain")
+            or destination == "boards" and fit != "actual"
+            or (destination == "existing") != bool(comp_id)
+            or (not all(custom) if destination == "new" else any(custom))):
+        raise ValueError("请检查导入目标及合成参数")
+    # The worker validates local paths and numeric limits before starting AE.
+    return ["--" + key + "=" + value for key, value in fields.items() if value or key == "project"]
+
+
 def command(action, file, board, mode, duration, bind="", reuse="", follow="", target="", reviewed="",
-            guard="", name="", title="", author="", note="", font_map=""):
-    if action not in ACTIONS or mode not in MODES or not 1 <= float(duration) <= 3:
+            guard="", name="", title="", author="", note="", font_map="", *options):
+    if action not in PANEL_ACTIONS or mode not in MODES or not 1 <= float(duration) <= 3:
         raise ValueError("Expected a supported action, mode and 1–3 seconds")
     doc = Path(file)
     if (not doc.is_absolute() or doc.drive.startswith("\\\\") or doc.suffix.lower() != ".pen"
@@ -39,7 +58,7 @@ def command(action, file, board, mode, duration, bind="", reuse="", follow="", t
         raise ValueError("Choose a saved local .pen file without links")
     if board and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", board):
         raise ValueError("Invalid board ID")
-    if action in ("pull", "compare", "mapping") + REVIEWS and mode != "canvas":
+    if action in ("pull", "compare", "mapping") + REVIEWS + IMPORTS and mode != "canvas":
         raise ValueError("请切到自由画板模式")
     if (bind or reuse or follow or reviewed) and (action!="sync" or mode!="canvas"):
         raise ValueError("Apply mappings only during free canvas sync")
@@ -60,7 +79,13 @@ def command(action, file, board, mode, duration, bind="", reuse="", follow="", t
     if action=="boards":
         mode="canvas"
     entry = HERE / "pen_canvas.py" if mode == "canvas" else SYNC
+    if len(options) != (9 if action in IMPORTS else 0):
+        raise ValueError("Invalid panel import fields")
+    if action in IMPORTS:
+        entry = HERE / "pen_batch.py"
     argv = [sys.executable, "-B", "-X", "utf8", str(entry), action, str(doc)]
+    if options:
+        argv.extend(import_options(action, board, *options))
     if mode != "canvas":
         argv.extend(["--mode", mode, "--duration", str(float(duration))])
     receipt = HERE.parent / ".ae-layout-qc-install.json"
@@ -72,7 +97,7 @@ def command(action, file, board, mode, duration, bind="", reuse="", follow="", t
     if board:
         argv.append("--board=" + board)
     if font_map:
-        if mode != "canvas" or action != "sync" or not re.fullmatch(
+        if mode != "canvas" or action not in ("sync",) + IMPORTS or not re.fullmatch(
                 r"[0-9a-f]{16}=(?:inter|arial|yahei)(?:,[0-9a-f]{16}=(?:inter|arial|yahei))*", font_map):
             raise ValueError("Invalid panel font mapping")
         argv.append("--font-map=" + font_map)
@@ -98,7 +123,7 @@ def request(payload):
     if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
         raise ValueError("Invalid panel request")
     parts = bytes.fromhex(payload).decode("utf-16-be").split("\n")
-    if len(parts) not in (5, 10, 15, 16):
+    if len(parts) not in (5, 10, 15, 16, 25):
         raise ValueError("Invalid panel fields")
     return command(*parts)
 
@@ -107,18 +132,24 @@ def panel_faces(payload):
     """Read static text only. Resolved instances are rechecked in AE before any edits."""
     if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
         raise ValueError("Invalid font request")
-    path, board = bytes.fromhex(payload).decode("utf-16-be").split("\n")
-    command("diff", path, board, "canvas", "2")
+    path, board, *extra = bytes.fromhex(payload).decode("utf-16-be").split("\n")
+    if extra and (len(extra) != 1 or not board or not re.fullmatch(
+            r"[A-Za-z0-9_-]{1,128}(?:,[A-Za-z0-9_-]{1,128})*", extra[0])):
+        raise ValueError("Invalid font exclusions")
+    excluded = set(extra[0].split(",")) if extra else set()
+    command("diff", path, "" if board == "*" else board, "canvas", "2")
     from pen_capture import board_nodes
     from pen_scene import face, font_key, replacement
     doc = json.loads(Path(path).read_bytes())
-    if not board:
+    selected = [board]
+    if board in ("", "*"):
         from pen_mapping import boards
-        if len(boards(doc)) != 1:
+        selected = [row["id"] for row in boards(doc)]
+        if not board and len(selected) != 1:
             return "PENQC_SELECT_BOARD"
-    _, nodes = board_nodes(doc, board or None, instances=True)
+    groups = (board_nodes(doc, key, instances=True)[1] for key in selected if key not in excluded)
     rows = {}
-    for n in nodes.values():
+    for n in (node for group in groups for node in group.values()):
         family, weight = n.get("fontFamily"), n.get("fontWeight", 400)
         if (n["type"] != "text" or not isinstance(family, str)
                 or family.startswith("$") or str(weight).startswith("$")):
@@ -216,7 +247,10 @@ def feedback(action, raw, returncode, rich, versions=True):
         label = "无变化" if state == "unchanged" else "完成"
         if blocked:
             label = "报告仅供查看，无法采用或退回"
-        lines = ["  ".join(filter(None, [label, data.get("revision"), data.get("board")]))]
+        if action in IMPORTS and data.get("message"):
+            lines = [str(data["message"])[:480]]  # Keep counts visible in the compact status row.
+        else:
+            lines = ["  ".join(filter(None, [label, data.get("revision"), data.get("board")]))]
         # Legacy panels treat a valid report header as approval eligibility.
         # Give them the explanation and report path as plain text instead.
         if rich and (versions or not blocked):
@@ -237,7 +271,7 @@ def feedback(action, raw, returncode, rich, versions=True):
             lines.append("可重连 · "+hint["source"]+" → "+hint["target"]+"  "+hint["reason"]+(" · 同分" if hint["tied"] else ""))
         if data.get("edits"):
             lines.append("、".join(row["origin"] for row in data["edits"])[:320])
-        if data.get("message"):
+        if data.get("message") and action not in IMPORTS:
             lines.append(str(data["message"])[:480])
         if action in ("compare", "review") and data.get("report"):
             lines.append(str(data["report"]))
@@ -324,10 +358,10 @@ def collect(ticket):
     if any(p.resolve() != p for p in (marker, reply, output)):
         raise ValueError("Invalid local ticket paths")
     current, action, *_ = marker.read_text("ascii").split(" ")
-    if current != ticket or action not in ACTIONS or not output.read_text("utf8").startswith(WAITING):
+    if current != ticket or action not in PANEL_ACTIONS or not output.read_text("utf8").startswith(WAITING):
         return
     raw = reply.read_bytes()
-    # Both CLIs print one JSON line only after publication or error handling.
+    # Workers print one JSON line only after publication or error handling.
     if not raw.endswith(b"\n"):
         return
     text = feedback(action, raw, 0, True)
@@ -346,7 +380,7 @@ def launch(payload, watch=False, versions=False):
     marker = None
     if watch:
         action, path, board = bytes.fromhex(payload).decode("utf-16-be").split("\n")[:3]
-        if action in ACTIONS and action not in READ_ONLY:
+        if action in PANEL_ACTIONS and action not in READ_ONLY:
             if not path or not re.fullmatch("[A-Za-z0-9_-]{0,128}", board):
                 raise ValueError("Invalid panel request")
             marker = ticket_folder(ticket) / "panel.pending"

@@ -1,0 +1,130 @@
+// One synchronous AE transaction. Board identity lives in the open project, not the version ledger.
+(function () {
+    var job=__IMPORT_JOB__, P=app.project, cfg=job.options, started=false, saved=false;
+    function ensure(ok,msg){if(!ok)throw Error(msg);}
+    function reply(text){
+        var f=File(job.reply);f.encoding="UTF-8";
+        ensure(!f.exists&&f.open("w"),"Cannot write import result");
+        f.write(text);f.close();
+    }
+    function board(input){
+        // QC_BOARD_ENGINE
+        ensure(input.comp && input.comp.comment==="PenQC."+input.scene.board,"Missing artboard");
+        return input.comp;
+    }
+    function isCanvas(c,key){
+        var base=false,node=false,tag="PenArt|"+key+"|";
+        for(var i=1;i<=c.numLayers;i++){
+            var label=c.layer(i).comment;
+            if(label===tag+"base")base=true;
+            if(label===tag+"node")node=true;
+            if(base&&node)return true;
+        }
+        return false;
+    }
+    function inventory(targetId){
+        var comps=[],layers=[],previous=[],dest=null,i,j,c;
+        for(i=0;i<job.keys.length;i++){comps.push(null);layers.push(0);}
+        for(i=1;i<=P.numItems;i++){
+            c=P.item(i);
+            if(!(c instanceof CompItem))continue;
+            if(c.id===targetId)dest=c;
+            if(!/^PenQC\./.test(c.comment))continue;
+            for(j=0;j<job.keys.length;j++)if(c.comment==="PenQC."+job.keys[j]){
+                ensure(!comps[j],"Duplicate artboard ID: "+job.keys[j]);
+                ensure(isCanvas(c,job.keys[j]),"Conflicting template or incomplete board: "+job.keys[j]);
+                comps[j]=c;
+            }
+        }
+        ensure(!targetId||(dest&&!/^PenQC\./.test(dest.comment)),"Select an existing non-Pen composition");
+        if(dest){
+            for(i=1;i<=dest.numLayers;i++){
+                var layer=dest.layer(i);
+                previous.push(layer.id);
+                if(!(layer instanceof AVLayer)||!(layer.source instanceof CompItem))continue;
+                for(j=0;j<comps.length;j++)if(comps[j]&&layer.source.id===comps[j].id&&!layers[j])
+                    layers[j]=layer.id;
+            }
+        }
+        var ids=[];
+        for(i=0;i<comps.length;i++)ids.push(comps[i]?comps[i].id:0);
+        // Only positive AE IDs and zero placeholders are returned across this boundary.
+        var key="[["+ids.join(",")+"],["+layers.join(",")+"],"+targetId+",["+previous.join(",")+"]]";
+        return {key:key,items:comps,dest:dest,layers:layers,previous:previous};
+    }
+    function reaches(c,id,seen){
+        if(c.id===id)return true;
+        if(seen[c.id])return false;
+        seen[c.id]=true;
+        for(var i=1;i<=c.numLayers;i++){
+            var l=c.layer(i);
+            if(l instanceof AVLayer&&l.source instanceof CompItem&&reaches(l.source,id,seen))return true;
+        }
+        return false;
+    }
+    function place(dest,c){
+        var layer=dest.layers.add(c);
+        layer.startTime=0;layer.inPoint=0;
+        layer.outPoint=Math.min(dest.duration,c.duration);
+        layer.transform.position.setValue([dest.width/2,dest.height/2]);
+        var amount=cfg.fit==="contain"?100*Math.min(dest.width*dest.pixelAspect/c.width,dest.height/c.height):100;
+        layer.transform.scale.setValue([amount,amount]);
+        return layer.id;
+    }
+    try{
+        ensure($.global.PenQCLease&&$.global.PenQCLease()&&!P.dirty,"Save changes and retry");
+        var state=inventory(job.targetId), dest=state.dest, i, part, c;
+        if(job.stage==="probe"){reply(state.key);return;}
+        ensure(state.key===job.expected,"The active composition or board list changed");
+        if(job.stage==="verify"){
+            for(i=0;i<job.parts.length;i++)board(job.parts[i]);
+            (dest||state.items[0]).openInViewer();
+            reply(state.key);return;
+        }
+        var target=File(job.output);
+        ensure(job.stage==="build"&&!target.exists,"Output already exists");
+        if(dest){
+            var seen={};
+            for(i=0;i<state.items.length;i++)if(state.items[i]&&!state.layers[i])
+                ensure(!reaches(state.items[i],dest.id,seen),"Circular precomposition");
+        }
+        // Move edits to a private copy before adding even the first layer.
+        ensure($.global.PenQCLease()&&!target.exists,"Expired or occupied output");
+        P.save(target);
+        ensure(P.file&&P.file.fsName===target.fsName&&!P.dirty,"Cannot start project copy");
+        app.beginUndoGroup("Pen | Import boards");started=true;
+        if(cfg.mode==="new"){
+            dest=P.items.addComp(cfg.name,cfg.width,cfg.height,1,cfg.seconds,cfg.fps);
+            ensure(dest.name===cfg.name && dest.width===cfg.width && dest.height===cfg.height &&
+                   Math.abs(dest.frameRate-cfg.fps)<0.01 && Math.abs(dest.duration-cfg.seconds)<=dest.frameDuration,
+                   "Check custom composition settings");
+        }
+        for(i=0;i<job.parts.length;i++){
+            part=job.parts[i];
+            ensure(!state.items[part.index],"Board already present");
+            if(dest){part.duration=dest.duration;part.fps=dest.frameRate;}
+            state.items[part.index]=board(part);
+        }
+        if(dest){
+            for(i=state.items.length-1;i>=0;i--)if(!state.layers[i])
+                state.layers[i]=place(dest,state.items[i]);
+        }
+        var after=inventory(dest?dest.id:0);
+        for(i=0;i<state.items.length;i++){
+            ensure(after.items[i]&&after.items[i].id===state.items[i].id,"Unexpected board identity");
+            ensure(after.layers[i]===state.layers[i],"Unexpected board layer");
+        }
+        var offset=after.previous.length-state.previous.length;
+        for(i=0;i<state.previous.length;i++)
+            ensure(after.previous[offset+i]===state.previous[i],"Existing layer order changed");
+        app.endUndoGroup();started=false;
+        ensure($.global.PenQCLease()&&P.file&&P.file.fsName===target.fsName,"Import copy changed");
+        P.save();
+        ensure(P.file&&P.file.fsName===target.fsName&&!P.dirty,"Cannot save import copy");
+        saved=true;reply(after.key);
+    }catch(e){
+        if(started)app.endUndoGroup();
+        reply("ERROR "+e.toString()+" line "+e.line+
+              (!saved&&P.dirty?" | Undo the import. Do not save over the original project.":""));
+    }
+})();

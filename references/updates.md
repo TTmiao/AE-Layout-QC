@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v1.2.0 · 多画板与自定义合成 / Multiple artboards and custom compositions
+
+- 在「自由画板 → 选择画板」中追加所选画板，或一次导入全部顶层画板。每张画板保留自身尺寸，可独立编辑，也可作为预合成放入已有合成或自定义新合成。
+- 从空工程或已保存的工程开始。导入复用已有画板，另存组合副本并重开核验。原单画板工程继续用于同步、回传和版本审核。[升级](install.md) · [导入步骤](studio.md#multi-board)
+
+- Use **自由画板 → 选择画板** to add one artboard or import all top-level boards. Each board keeps its original size and editable layers. Place them as precomps in an existing or custom composition if desired.
+- Start from an empty or saved project. The importer reuses existing boards, saves changes to a copy and reopens it for verification. Keep the original single-board project for sync, round trips and review. [Upgrade](install.md#english) · [Import steps](studio.md#multi-board-en)
+
 ## v1.1.2 · 渐变画板描边 / Strokes on gradient artboards
 
 - 修复顶层画板带渐变和居中描边时出现的 “Use an inner stroke for isolated art” 报错。背景按画板边界裁切，保留原有描边位置、圆角和独立文字层。内部图层可能丢失外侧描边时仍会提示检查。

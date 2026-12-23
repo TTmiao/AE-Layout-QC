@@ -1,0 +1,98 @@
+    // Keep single-board versioning separate from importing into a project copy.
+    function importTarget(d){
+        var project=app.project, ids=[], names=[], current=0, i;
+        if(project){
+            var activeItem=project.activeItem;
+            for(i=1;i<=project.numItems;i++){
+                var c=project.item(i);
+                if(!(c instanceof CompItem)||/^PenQC\./.test(c.comment))continue;
+                if(activeItem&&c.id===activeItem.id)current=ids.length;
+                ids.push(String(c.id));
+                names.push("#"+c.id+"    "+brief(c.name,26)+"    "+c.width+" × "+c.height);
+            }
+        }
+        var row=group(d,false);
+        label(row,"导入目标",ink);
+        var target=row.add("dropdownlist",undefined,["按画板自身尺寸","放入已有合成","新建自定义合成"]);
+        target.preferredSize.width=171;target.selection=0;
+        var scale=row.add("dropdownlist",undefined,["原尺寸居中","等比适配并居中"]);
+        scale.preferredSize.width=166;scale.selection=0;
+        var stack=group(d,true);stack.orientation="stack";
+        var own=group(stack,true);
+        label(own,"每张画板独立生成可编辑合成，保留原始宽高。",ink,true);
+        label(own,"当前工程中已有的画板会保留，不重复创建。",sub,true);
+        var existing=group(stack,true);
+        var pick=existing.add("dropdownlist",undefined,ids.length?names:["暂无可选合成"]);
+        pick.preferredSize.width=446;pick.selection=current;pick.enabled=ids.length>0;
+        label(existing,ids.length?"每张画板作为预合成图层放入所选合成。":"请先创建并保存目标合成，或选择「新建自定义合成」。",sub,true);
+        var custom=group(stack,true), title=group(custom,false);
+        label(title,"合成名称",ink);
+        var name=field(title,"Pen 合成",26);
+        var size=group(custom,false);
+        label(size,"宽",sub);var w=field(size,"1920",6);
+        label(size,"高",sub);var h=field(size,"1080",6);
+        label(size,"帧率",sub);var fps=field(size,"30",6);
+        label(size,"时长（秒）",sub);var duration=field(size,"10",6);
+        var hint=label(d,"",brand,true);
+        hint.preferredSize=[446,21];
+        target.onChange=function(){
+            var mode=target.selection.index;
+            own.visible=mode===0;existing.visible=mode===1;custom.visible=mode===2;
+            scale.enabled=mode!==0;
+            hint.text=mode===0?"导入会另存工程副本，单画板版本记录不变。":
+                "画板作为预合成图层叠放，导入会另存工程副本。";
+        };
+        target.onChange();
+        function invalid(message){hint.text=message;return null;}
+        return function(){
+            if(!project||project.dirty||(!project.file&&project.numItems))
+                return invalid("请先取消并保存 AE 工程，再继续导入。");
+            var mode=target.selection.index, fit=scale.selection.index?"contain":"actual";
+            if(mode===0)return ["boards","","","","","","","actual"];
+            if(mode===1){
+                if(!ids.length||!pick.selection)return invalid("请选择已有合成，或改用「新建自定义合成」。");
+                return ["existing",ids[pick.selection.index],"","","","","",fit];
+            }
+            var text=trim(name.text), x=trim(w.text), y=trim(h.text), f=trim(fps.text), s=trim(duration.text);
+            if(!text||text.length>80||/[\x00-\x1f\x7f]/.test(text))
+                return invalid("请输入 1 至 80 个字符的合成名称。");
+            if(!/^\d+$/.test(x)||!/^\d+$/.test(y)||+x<4||+x>30000||+y<4||+y>30000)
+                return invalid("宽和高应为 4 至 30000 之间的整数。");
+            var decimal=/^\d+(\.\d+)?$/;
+            if(!decimal.test(f)||+f<1||+f>99)return invalid("帧率应在 1 至 99 之间。");
+            if(!decimal.test(s)||+s>10800||+s*+f<1)return invalid("时长至少为一帧，最长为 10800 秒。");
+            return ["new","",text,String(+x),String(+y),f,s,fit];
+        };
+    }
+    function selectBoard(rows){
+        if(!rows.length){report("没有可选择的顶层画板。",true);return;}
+        var canvas=isCanvas(), d=modal("选择画板",canvas?
+            "双击画板只切换单板同步对象，或在下方直接导入。":"选择 Pen 保存稿里的顶层画板。");
+        var list=d.add("listbox",undefined,[]),i,idx=0,options;
+        list.preferredSize=canvas?[446,168]:[412,216];
+        for(i=0;i<rows.length;i++){
+            var r=rows[i];
+            list.add("item",brief(decode(r[2]),26)+"      /      "+r[1]);
+            if(r[1]===trim(board.text))idx=i;
+        }
+        var readTarget=canvas?importTarget(d):null, row=group(d,false);
+        dialogAction(row,d,"cancel","取消",false);
+        var yes=canvas?button(row,"check","仅选择","切换画板，稍后用「同步到 AE」更新单板"):
+            dialogAction(row,d,"check","选择",true);
+        if(canvas){
+            yes.onClick=function(){if(list.selection)d.close(1);};
+            var add=button(row,"send","追加所选","将当前所选画板导入工程副本",true);
+            var all=button(row,"grid","全部导入","导入保存稿中的全部顶层画板");
+            add.onClick=function(){if(list.selection&&(options=readTarget()))d.close(3);};
+            all.onClick=function(){if((options=readTarget()))d.close(4);};
+        }
+        list.onChange=function(){yes.enabled=!!list.selection;if(canvas)add.enabled=yes.enabled;};
+        list.selection=idx;list.onDoubleClick=function(){if(yes.enabled)d.close(1);};
+        var result=d.show();
+        if(result===4&&options){request("batch","",options);return;}
+        if((result!==1&&result!==3)||!list.selection)return;
+        var item=rows[list.selection.index];
+        board.text=item[1];refresh();
+        if(result===3&&options){request("append","",options);return;}
+        report("已选择 "+decode(item[2])+"。点击「同步到 AE」开始导入。",false);
+    }

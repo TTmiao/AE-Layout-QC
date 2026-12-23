@@ -2,12 +2,12 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="1.1.2", working=false, pending=null, lastPen="", wired=false;
+    var version="1.2.0", working=false, pending=null, lastPen="", wired=false;
     #include "pen_panel_widgets.jsxinc"
     // Keep the working draft local to this panel. Settings are applied only on OK.
     var doc={text:cfg.file},board={text:cfg.board},seconds={text:String(cfg.duration)};
     var canvasMode=cfg.mode===3,modeIndex=canvasMode?0:cfg.mode;
-    var notice=cfg.file?"先看差异，首次同步用空工程。":"选择 .pen 稿，首次同步用空工程。";
+    var notice=cfg.file?"点「选择画板」追加或全部导入。":"选择 .pen 文件，再选画板和导入目标。";
     var summary={text:notice},state={text:"就绪"},progress={value:0};
     var checkedProject="",ledger=null,sourceWarning="";
     var penState="",aeState="",destination="",note="",problemState=false;
@@ -40,9 +40,9 @@
         choose.caption=file?shortName(file):"选择 Pen 设计稿";
         choose.placeholder=!file;
         choose.helpTip=current||"选择本地 .pen 设计稿";
-        browse.caption=board.text?"画板   /   "+board.text:"选择画板（单画板可留空）";
+        browse.caption=board.text?"画板   /   "+board.text:(canvas?"选择画板与导入目标":"选择画板（单画板可留空）");
         browse.placeholder=!board.text;
-        browse.helpTip="从保存稿选择画板"+(board.text?"    "+board.text:"");
+        browse.helpTip=(canvas?"选择画板、追加所选或全部导入":"从保存稿选择画板")+(board.text?"    "+board.text:"");
         settings.helpTip="设置 · "+note;
         status.helpTip=note;
         statusLine.helpTip=ledger?versionLabel():"";
@@ -56,7 +56,7 @@
     function refresh(){
         ledger=null;sourceWarning="";arrange();
         pending=null;viewed=null;wired=false;problemState=false;state.text="就绪";progress.value=0;
-        summary.text=trim(doc.text)?"点击「差异」预览改动，再同步。":"请选择本地 .pen 文件。";
+        summary.text=trim(doc.text)?(isCanvas()?"点画板行追加或全部导入。":"点击「差异」预览改动，再同步。"):"请选择本地 .pen 文件。";
         describe();readVersionsSoon();
     }
     function setMode(canvas){
@@ -192,25 +192,7 @@
         };
         if(d.show()===1)report(note,false);
     };
-    function selectBoard(rows){
-        if(!rows.length){report("没有可选择的顶层画板。",true);return;}
-        var d=modal("选择画板","选择 Pen 保存稿里的顶层画板。");
-        var list=d.add("listbox",undefined,[]),i,idx=0;
-        list.preferredSize=[412,216];
-        for(i=0;i<rows.length;i++){
-            var r=rows[i];
-            list.add("item",brief(decode(r[2]),26)+"      /      "+r[1]);
-            if(r[1]===trim(board.text))idx=i;
-        }
-        var row=group(d,false);
-        dialogAction(row,d,"cancel","取消",false);
-        var yes=dialogAction(row,d,"check","选择",true);
-        list.onChange=function(){yes.enabled=!!list.selection;};
-        list.selection=idx;list.onDoubleClick=function(){if(yes.enabled)d.close(1);};
-        if(d.show()!==1||!list.selection)return;
-        var item=rows[list.selection.index];
-        board.text=item[1];refresh();report("已选择 "+decode(item[2])+"。点击「同步到 AE」开始导入。",false);
-    }
+    #include "pen_panel_import.jsxinc"
     #include "pen_panel_history.jsxinc"
     #include "pen_panel_mapping.jsxinc"
     #include "pen_panel_jobs.jsxinc"
