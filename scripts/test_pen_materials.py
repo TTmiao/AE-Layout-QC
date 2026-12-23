@@ -130,6 +130,18 @@ class MaterialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare(node("p", "ellipse", flipY=True))
 
+    def test_rounded_root_clips_descendants_only_when_enabled(self):
+        root = node("frame", "frame", clip=True, cornerRadius=9)
+        group = node("section", "frame", "frame", clip=True, cornerRadius=4)
+        paint = node("panel", "rectangle", "section", fill="#fff")
+        data = dict(nodes=[root, group, paint], board="frame", revision="V01", assets={}, source="1")
+        scene = compile_scene(data)["nodes"]
+        self.assertNotIn("clips", scene[0])
+        self.assertEqual([c["r"] for c in scene[1]["clips"]], [9])
+        self.assertEqual([c["r"] for c in scene[2]["clips"]], [9, 4])
+        root["clip"] = False
+        self.assertEqual([c["r"] for c in compile_scene(data)["nodes"][2]["clips"]], [4])
+
     def test_multi_clip_stack(self):
         a = node("b", "frame", clip=True)
         x = node("x", "frame", "b", clip=True, cornerRadius=12)

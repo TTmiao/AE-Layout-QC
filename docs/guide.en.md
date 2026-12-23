@@ -4,7 +4,7 @@
 
 Start with the [instrument walkthrough](../references/workflow.md#english) for placement, motion, labels, revisions and frame-by-frame checks. To review an existing composition, open **动态自检** in the panel. **设计建议** searches local design guidance.
 
-**v1.1.0**　[Install or upgrade](../references/install.md#english) · [Recover an interrupted sync](#sync-recovery) · [Review versions](../references/studio.md#english) · [Release notes](../references/updates.md)
+**v1.1.1**　[Install or upgrade](../references/install.md#english) · [Recover an interrupted sync](#sync-recovery) · [Review versions](../references/studio.md#english) · [Release notes](../references/updates.md)
 
 An existing AE composition needs no Pen connection for **动态自检**. Use **关键时刻抽查** to sample key moments or **工作区逐帧** to catch brief occlusions. **自动检查产品** checks labels and leaders against product bounds. For a large product, select its 2D layer first and choose **保护所选产品**. **仅文字与标注** keeps the earlier text and callout scope. **取消检查** marks the run incomplete. Start a fresh check when ready.
 
@@ -298,7 +298,7 @@ Apply authorized changes on a working copy. Remeasure all affected instances in 
 
 ## Pen Desktop
 
-**Recommended for v1.1.0**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
+**Recommended for v1.1.1**　Use [Install and verify](../references/install.md#english) for the Skill, AE detection, panel and optional Pen setup. After automatic installation, skip the manual generation steps below.
 
 ### Install the panel manually
 

@@ -4,7 +4,7 @@
 
 初次制作可跟着[光谱仪练习](../references/workflow.md)完成底图分析、文字入场、标注、改稿回传和逐帧检查。已有工程可从「动态自检」直接查看当前合成。「设计建议」支持本机搜索。
 
-**v1.1.0 快速入口**　[安装与升级](../references/install.md) · [同步中断后恢复](#sync-recovery) · [版本与审核](../references/versions.md) · [更新记录](../references/updates.md)
+**v1.1.1 快速入口**　[安装与升级](../references/install.md) · [同步中断后恢复](#sync-recovery) · [版本与审核](../references/versions.md) · [更新记录](../references/updates.md)
 
 已有 AE 合成时无需连接 Pen。打开「动态自检」，选「关键时刻抽查」快速查看，或用「工作区逐帧」定位短暂遮挡。默认「自动检查产品」会检查标注和引线与产品的相交情况。保护大面积产品时先选中它的二维图层，再选「保护所选产品」。只复核原有检查范围可选「仅文字与标注」。点击「取消检查」后本次标为未完成，需重新开始。
 
@@ -287,7 +287,7 @@ python -B -X utf8 "$s\run_qc.py" $inputFile --png-dir $run --out "$run\report.js
 
 ## Pen Desktop
 
-**v1.1.0 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
+**v1.1.1 推荐入口**　先看[完整安装与验收](../references/install.md)。它会安装智能体 Skill、生成面板、识别实际 AE 版本，并按需处理 Pen。完成自动安装后跳过下方手动生成步骤。
 
 ### 手动安装常驻面板
 

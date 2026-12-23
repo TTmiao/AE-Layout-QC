@@ -74,8 +74,10 @@ def paint(value, label):
 
 def face(family, weight):
     weight = {"normal": 400, "bold": 700}.get(weight, weight)
-    require(str(weight).isdigit() and int(weight) in WEIGHTS, "Unsupported font weight")
-    weight = int(weight)
+    require(re.fullmatch(r"[0-9]{1,4}", str(weight)) and 1 <= int(weight) <= 1000,
+            "Unsupported font weight")
+    requested = int(weight)
+    weight = min(WEIGHTS, key=lambda w: (abs(w - requested), w))
     name = WEIGHTS[weight]
     require(isinstance(family, str) and family and not family.startswith("$"), "Specify fontFamily")
     exact = {
@@ -88,7 +90,67 @@ def face(family, weight):
         "Segoe UI": {400: "SegoeUI", 600: "SegoeUI-Semibold", 700: "SegoeUI-Bold"},
     }
     result = exact.get(family, {}).get(weight) or family.replace(" ", "") + "-" + name
-    return dict(post=result, family=family, style=name)
+    info = dict(post=result, family=family, style=name)
+    if requested != weight:
+        info["requestedWeight"] = requested
+    return info
+
+
+# A choice only applies to one family/style, not the whole project.
+FONT_OPTIONS = {"inter": "Inter", "arial": "Arial", "yahei": "Microsoft YaHei"}
+
+
+def font_key(info):
+    return digest([info["family"], info["style"]])[:16]
+
+
+def replacement(info, option):
+    weight = next(w for w, style in WEIGHTS.items() if style == info["style"])
+    if option != "inter":
+        weight = 700 if weight >= 600 else 400
+    return face(FONT_OPTIONS[option], weight)
+
+
+def font_choices(value):
+    if not value:
+        return {}
+    choices = {}
+    for pair in value.split(","):
+        key, _, option = pair.partition("=")
+        require(re.fullmatch("[0-9a-f]{16}", key) and option in FONT_OPTIONS
+                and key not in choices, "Invalid font mapping")
+        choices[key] = option
+    return choices
+
+
+def apply_fonts(scene, choices):
+    used = set()
+    for node in scene["nodes"]:
+        if node["kind"] != "text":
+            continue
+        original = node["face"]
+        key = font_key(original)
+        if key in choices:
+            node["originalFace"] = original
+            node["face"] = replacement(original, choices[key])
+            used.add(key)
+    require(used == set(choices), "字体清单已改变，请重新同步并核对字体。")
+
+
+def font_notes(nodes):
+    notes = []
+    for n in nodes:
+        if n["kind"] != "text":
+            continue
+        chosen = n["face"]
+        src = n.get("originalFace", chosen)
+        if src == chosen and "requestedWeight" not in src:
+            continue
+        note = (f"{src['family']} {src.get('requestedWeight', src['style'])} → "
+                f"{chosen['family']} {chosen['style']}")
+        if note not in notes:
+            notes.append(note)
+    return notes
 
 
 def asset_path(url):
@@ -267,7 +329,8 @@ def compile_scene(data):
                         r=parent["radius"],
                     )
                 ]
-                if parent.get("clip") and parent["parent"]
+                # Comp bounds already clip square roots, but not rounded roots.
+                if parent.get("clip") and (parent["parent"] or parent["radius"] > 0)
                 else []
             )
         require(not groups[key] or node["kind"] == "group", "Invalid children at " + key)

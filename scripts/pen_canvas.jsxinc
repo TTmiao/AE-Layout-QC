@@ -325,16 +325,20 @@
     }
     function postscript(n){
         var f=n.face, fonts, matches=[],i,s;
-        if(app.fonts && app.fonts.getFontsByPostScriptName(f.post).length)return f.post;
+        if(app.fonts){
+            var exact=app.fonts.getFontsByPostScriptName(f.post);
+            if(exact.length && !exact[0].isSubstitute)return f.post;
+        }
         if(app.fonts){
             fonts=app.fonts.allFonts;
             for (i=0;i<fonts.length;i++) for (var j=0;j<fonts[i].length;j++) {
                 s=fonts[i][j];
-                if(s.familyName===f.family && s.styleName.replace(/ /g,"")===f.style)
+                if(!s.isSubstitute && s.familyName===f.family && s.styleName.replace(/ /g,"")===f.style)
                     matches.push(s.postScriptName);
             }
         }
-        ensure(matches.length===1, "Missing or ambiguous font: "+f.family+" "+f.style+" / "+n.id);
+        ensure(matches.length===1, "AE 缺少字体或存在重名字体 "+f.family+" "+f.style+
+            " / "+n.id+"。请安装原字体或在 Pen 更换字体后重新同步。");
         return matches[0];
     }
     function layoutInk(l){
@@ -861,6 +865,8 @@
     var previousProject=null, forkInput=null;
     function build() {
         var i, all;
+        // Include resolved components and variables before switching files or adding a layer.
+        for(i=0;i<S.nodes.length;i++)if(S.nodes[i].kind==="text")postscript(S.nodes[i]);
         if(job.old){
             ensure(P.file && P.file.fsName===File(root+"/Pen_"+job.old.revision+".aep").fsName,
                    "Open the correct previous AEP");

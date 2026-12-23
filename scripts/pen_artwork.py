@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from pen_bridge import require, valid_revision, write_new
-from pen_capture import board_nodes, check_assets, desktop, reference_png
+from pen_capture import board_nodes, check_assets, desktop, reference_png, reference_scale
 from pen_materials import enabled, fallback, listing, validate
 from pen_scene import KEY, asset_path, digest, num
 from pen_sync import safe
@@ -377,11 +377,19 @@ def capture(path, revision, board, server=None):
 
             nodes = resolve(wait_for(get), index)
             require(nodes[0]["id"] == board, "Unexpected artboard")
+            root_node = nodes[0]
+            scale = reference_scale(root_node)
             run(
                 "Export saved board",
-                'Export([%s],"png","./%s",{scale:1})' % (json.dumps(board), preview.name),
+                'Export([%s],"png","./%s",{scale:%d})' % (json.dumps(board), preview.name, scale),
             )
-            image = wait_for(lambda: reference_png(preview / (board + ".png"), nodes[0]["bounds"]))
+            exported = preview / (board + ".png")
+            bounds = root_node["bounds"]
+            image = wait_for(lambda: reference_png(exported, bounds, root_node, scale=scale))
+            # Only infer a default on resolved nodes with proven stroke overhang.
+            with Image.open(exported, formats=["PNG"]) as check:
+                if check.width != bounds["width"] * scale:
+                    root_node.setdefault("strokeAlignment", "center")
         correct_angles(nodes, tree, board, work, call)
         export_materials(tree, nodes, root, work, call)
     current = {}

@@ -1,5 +1,15 @@
 # 版本记录 · Release notes
 
+## v1.1.1 · 自由画板导入 / Free canvas import
+
+- 解决顶层居中描边使导出图比画板多出一圈的问题。仅修正可由纯色、等宽描边解释的对称外扩。启用裁切的圆角画板会约束子图层，已有工程下次同步时另存修正版。
+- 字重取最接近的标准档位，距离相同时取较细一档。面板在同步前核对常规文字字体，缺字时可确认替代或取消。组件和变量展开后再核对一次，无法匹配时在写入 AE 前停止。
+- 修正首次同步的工程状态提示。升级后重启 AE，确认面板版本为 v1.1.1。[升级步骤](install.md)
+
+- The importer accounts for symmetric overflow from a solid, uniform frame stroke. Rounded frames with clipping enabled now mask their children at the artboard level. Affected existing projects get a fresh revision on the next sync.
+- Numeric weights map to the nearest standard weight, with ties going to the lighter one. Review available substitutes for missing static text fonts in the panel, or cancel. Resolved components and variables are checked again before AE edits.
+- First sync now explains how to start from an empty project. Restart AE after the [upgrade](install.md#english) and check for v1.1.1 in the panel.
+
 ## v1.1.0 · 同步、审核与逐帧自检 / Sync, approval and frame checks
 
 ### 改稿时怎么用

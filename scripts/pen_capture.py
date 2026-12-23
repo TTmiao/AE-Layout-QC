@@ -74,7 +74,7 @@ def desktop(server):
 
     try:
         hello = rpc("initialize", dict(protocolVersion="2025-03-26", capabilities={},
-                                       clientInfo=dict(name="ae-layout-qc", version="1.1.0")))
+                                       clientInfo=dict(name="ae-layout-qc", version="1.1.1")))
         if hello.get("serverInfo", {}).get("name") != "pencil":
             raise RuntimeError("Unexpected MCP server identity")
         rpc("notifications/initialized", {})
@@ -263,19 +263,59 @@ def measure(raw, nodes):
         node["bounds"] = bounds
 
 
-def reference_png(path, bounds):
+def reference_scale(board):
+    """Resolve half-pixel edges on a 2x grid when the export fits our paint budget."""
+    b = board["bounds"]
+    sw = board.get("strokeWidth", 1)
+    if (board.get("stroke") and board.get("strokeAlignment", "center") == "center"
+            and type(sw) in (int, float) and sw > 0 and sw % 2 == 1
+            and max(b["width"], b["height"]) <= 4096 and b["width"] * b["height"] <= 4_000_000):
+        return 2
+    return 1
+
+
+def reference_png(path, bounds, board=None, *, scale=1):
     """Check the whole image here. Compare individual assets during pixel QC."""
     if path.resolve() != path:
         raise ValueError("Unexpected link in export path")
     image = path.read_bytes()
     if not image.startswith(b"\x89PNG\r\n\x1a\n") or not image.endswith(b"IEND\xaeB\x60\x82"):
         raise ValueError("Incomplete PNG export")
+    width, height = bounds["width"], bounds["height"]
     with Image.open(BytesIO(image), formats=["PNG"]) as frame:
-        if frame.size != (bounds["width"], bounds["height"]):
-            raise ValueError("Export size differs from the frame. Use integer dimensions at 1x.")
+        actual = frame.size
         frame.verify()
+    size = int(width), int(height)
+    if size != (width, height) or min(size) <= 0:
+        raise ValueError(f"画板需使用整数像素，当前为 {width} × {height}")
+    expected = (size[0] * scale, size[1] * scale)
     with Image.open(BytesIO(image), formats=["PNG"]) as frame:
-        extrema = frame.convert("RGBA").getextrema()
+        rgba = frame.convert("RGBA")
+        if actual != expected:
+            # Pen includes the outer half of a centred stroke on each edge.
+            # Only accept a symmetric, exactly explained overhang. Keep 1:1 scale.
+            root = board or {}
+            sw = root.get("strokeWidth", 1)
+            align = root.get("strokeAlignment", "center")
+            line = root.get("stroke")
+            if (not isinstance(line, str) or not line.startswith("#") or root.get("effect")
+                    or type(sw) not in (int, float) or not 0 < sw <= min(size) or int(sw) != sw
+                    or align not in ("center", "outer")
+                    or actual[0] - expected[0] != actual[1] - expected[1]
+                    or actual[0] - expected[0] != scale * sw * (2 if align == "outer" else 1)):
+                raise ValueError(f"导出图 {actual[0]} × {actual[1]} 与画板 {width} × {height} 不符，"
+                                 f"请检查顶层描边、阴影和 {scale}x 导出范围。")
+            pad = (actual[0] - expected[0]) / 2
+            box = (pad, pad, expected[0] + pad, expected[1] + pad)
+            rgba = (rgba.crop(box) if pad.is_integer() else
+                    rgba.resize(expected, Image.Resampling.BILINEAR, box=box))
+        if scale != 1:
+            rgba = rgba.resize(size, Image.Resampling.BOX)
+        if actual != size:
+            output = BytesIO()
+            rgba.save(output, "PNG")
+            image = output.getvalue()
+        extrema = rgba.getextrema()
         if extrema[-1][1] == 0 or all(lo == hi for lo, hi in extrema):
             raise ValueError("Blank PNG export. Check the board in Pen.")
     return image
@@ -331,7 +371,7 @@ def capture(file, revision, selected=None, server=None, *, snapshot_assets=None)
         deadline = time.monotonic() + 5
         while True:
             try:
-                image = reference_png(stage / (board + ".png"), nodes[board]["bounds"])
+                image = reference_png(stage / (board + ".png"), nodes[board]["bounds"], nodes[board])
                 break
             except (ValueError, OSError):
                 if time.monotonic() >= deadline:

@@ -30,7 +30,7 @@ PANEL_PARTS = (
 
 
 def command(action, file, board, mode, duration, bind="", reuse="", follow="", target="", reviewed="",
-            guard="", name="", title="", author="", note=""):
+            guard="", name="", title="", author="", note="", font_map=""):
     if action not in ACTIONS or mode not in MODES or not 1 <= float(duration) <= 3:
         raise ValueError("Expected a supported action, mode and 1–3 seconds")
     doc = Path(file)
@@ -71,6 +71,11 @@ def command(action, file, board, mode, duration, bind="", reuse="", follow="", t
             argv.append("--server=" + str(selected))
     if board:
         argv.append("--board=" + board)
+    if font_map:
+        if mode != "canvas" or action != "sync" or not re.fullmatch(
+                r"[0-9a-f]{16}=(?:inter|arial|yahei)(?:,[0-9a-f]{16}=(?:inter|arial|yahei))*", font_map):
+            raise ValueError("Invalid panel font mapping")
+        argv.append("--font-map=" + font_map)
     if action=="pull":argv.append("--open-copy")
     if action == "fork" or (action == "rollback" and target):
         argv.append("--open-copy")
@@ -93,9 +98,41 @@ def request(payload):
     if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
         raise ValueError("Invalid panel request")
     parts = bytes.fromhex(payload).decode("utf-16-be").split("\n")
-    if len(parts) not in (5, 10, 15):
+    if len(parts) not in (5, 10, 15, 16):
         raise ValueError("Invalid panel fields")
     return command(*parts)
+
+
+def panel_faces(payload):
+    """Read static text only. Resolved instances are rechecked in AE before any edits."""
+    if not re.fullmatch(r"(?:[0-9a-f]{4}){1,1600}", payload):
+        raise ValueError("Invalid font request")
+    path, board = bytes.fromhex(payload).decode("utf-16-be").split("\n")
+    command("diff", path, board, "canvas", "2")
+    from pen_capture import board_nodes
+    from pen_scene import face, font_key, replacement
+    doc = json.loads(Path(path).read_bytes())
+    if not board:
+        from pen_mapping import boards
+        if len(boards(doc)) != 1:
+            return "PENQC_SELECT_BOARD"
+    _, nodes = board_nodes(doc, board or None, instances=True)
+    rows = {}
+    for n in nodes.values():
+        family, weight = n.get("fontFamily"), n.get("fontWeight", 400)
+        if (n["type"] != "text" or not isinstance(family, str)
+                or family.startswith("$") or str(weight).startswith("$")):
+            continue
+        info = face(family, weight)
+        key = font_key(info)
+        wide = bool(re.search(r"[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]", str(n.get("content", ""))))
+        if key in rows and not wide:
+            continue
+        fields = [info["family"], info["style"], info["post"]]
+        for option in (("yahei",) if wide else ("inter", "arial")):
+            fields.extend([option, replacement(info, option)["post"]])
+        rows[key] = " ".join([key] + [s.encode("utf-16-be").hex() for s in fields])
+    return "\n".join(["PENQC_FONTS", *rows.values(), "END"])
 
 
 def headers(data,action,versions=True):
@@ -270,7 +307,7 @@ def dispatch(ticket, payload, versions=False):
             raise FileExistsError(output)
         try:
             values = request(payload)
-            rich = bytes.fromhex(payload).decode("utf-16-be").count("\n") in (9, 14)
+            rich = bytes.fromhex(payload).decode("utf-16-be").count("\n") >= 9
             text = run(values, rich, ticket, versions)
         except (OSError, ValueError) as e:
             text = "未完成 · " + str(e)
@@ -478,6 +515,7 @@ def main():
         action.add_argument("--board", default="")
         action.add_argument("--mode", choices=MODES, default="smart")
         action.add_argument("--duration", type=float, default=2.5)
+    sub.add_parser("fonts").add_argument("payload")
     start = sub.add_parser("launch")
     start.add_argument("payload")
     start.add_argument("--watch", action="store_true")
@@ -490,7 +528,14 @@ def main():
     args = cli.parse_args()
     if sys.platform != "win32":
         cli.error("Requires Windows")
-    if args.action == "dispatch":
+    if args.action == "fonts":
+        # The installed panel starts this file through runpy under Python -I.
+        sys.path.insert(0, str(HERE))
+        try:
+            print(panel_faces(args.payload))
+        except Exception as exc:
+            print("PENQC_ERROR " + str(exc).encode("utf-16-be").hex())
+    elif args.action == "dispatch":
         dispatch(args.ticket, args.payload, args.versions)
     elif args.action == "collect":
         collect(args.ticket)

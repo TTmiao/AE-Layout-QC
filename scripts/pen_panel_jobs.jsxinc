@@ -210,6 +210,42 @@
         };
         id=task=app.scheduleTask("if ($.global."+watch+") $.global."+watch+"()",400,true);
     }
+    function chooseFonts(source,id){
+        var raw=trim(helper("fonts "+encode(source+"\n"+id))).replace(/\r/g,"");
+        if(raw==="PENQC_SELECT_BOARD")return false;
+        if(raw.indexOf("PENQC_ERROR ")===0)throw Error(decode(raw.slice(12)));
+        var lines=raw.split("\n"), picks=[], notes=[], all=null;
+        if(lines.shift()!=="PENQC_FONTS"||lines.pop()!=="END")throw Error("字体预检未完成，请核对面板和本机脚本版本。");
+        function available(post){
+            var hits=app.fonts.getFontsByPostScriptName(post);
+            return hits.length>0&&!hits[0].isSubstitute;
+        }
+        function installed(family,style,post){
+            if(available(post))return true;
+            if(!all)all=app.fonts.allFonts;
+            var hits=0;
+            for(var a=0;a<all.length;a++)for(var b=0;b<all[a].length;b++){
+                var f=all[a][b];
+                if(!f.isSubstitute&&f.familyName===family&&f.styleName.replace(/ /g,"")===style)hits++;
+            }
+            return hits===1;
+        }
+        for(var i=0;i<lines.length;i++){
+            var row=lines[i].split(" "),name=decode(row[1]),style=decode(row[2]);
+            if(installed(name,style,decode(row[3])))continue;
+            var chosen="";
+            for(var j=4;j+1<row.length;j+=2){
+                var post=decode(row[j+1]);
+                if(available(post)){chosen=decode(row[j]);break;}
+            }
+            if(!chosen)throw Error("AE 缺少 "+name+" "+style+"。请安装原字体或在 Pen 里换字体。");
+            picks.push(row[0]+"="+chosen);
+            notes.push(name+" "+style+" → "+post);
+        }
+        if(picks.length&&!confirm("AE 缺少以下字体。是否仅在本次 AE 同步中替换？\n\n"+
+            notes.join("\n")+"\n\n文字仍可编辑，字宽可能变化。取消后可安装原字体再同步。",true,"核对缺失字体"))return null;
+        return picks.join(",");
+    }
     function request(action,target,options){
         if(working)return;
         if(tracked(action)&&resumePending(true))return;
@@ -225,6 +261,9 @@
         }
         // The receiver also checks this just before its write, in case the project changed.
         if(/^(sync|rollback|open|pull|compare|fork|approve|reject)$/.test(action)&&app.project){
+            if(action==="sync"&&canvas&&!app.project.file&&(app.project.dirty||app.project.numItems)){
+                report("请先保存需要的工作，再新建空工程。不要新建合成，直接同步。",true);describe();return;
+            }
             if(app.project.dirty){report("请先保存 AE 工程，再继续操作。",true);describe();return;}
             if(!app.project.file&&app.project.numItems){
                 report("请先保存当前工程。首次同步需使用空工程。",true);describe();return;
@@ -236,6 +275,14 @@
         var fields=[action==="snapshot"?"status":action,source,id,option,value,next?next.bind.join(","):"",next?next.reuse.join(","):"",
             next&&next.follow?"1":"",target||"",next?next.reviewHash:""];
         if(options)fields.push(options.guard,options.name||"",options.title||"",options.author||"",options.note||"");
+        if(action==="sync"&&canvas){
+            try{
+                var fonts=chooseFonts(source,id);
+                if(fonts===false){request("boards");return;}
+                if(fonts===null){report("已取消同步。请安装原字体或在 Pen 中调整后重试。",true);return;}
+                if(fonts)fields.push("","","","","",fonts);
+            }catch(fontError){report(String(fontError),true);return;}
+        }
         var payload=encode(fields.join("\n"));
         if(payload.length>6400){report("文件路径或配对列表过长。批量配对请使用命令行。",true);return;}
         if(action!=="snapshot"){

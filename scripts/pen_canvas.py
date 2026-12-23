@@ -19,7 +19,7 @@ from pen_capture import check_assets, source_check
 from pen_exchange import receipt, reconcile, same, write_copy
 from pen_mapping import boards, inspect_layers, token
 from pen_materials import listing, summary
-from pen_scene import changes, compile_scene, digest, pairs, revision_plan
+from pen_scene import apply_fonts, changes, compile_scene, digest, font_choices, font_notes, pairs, revision_plan
 from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
@@ -388,7 +388,7 @@ class _Session:
             comparison = compare_frame(root, scene, record(root, rev, "AE.png"), sample=measured.get("sample"))
             versions.add_version(self.book, root, self.path, scene, prior, fork_name)
             history = self.state["history"]
-            history[rev] = dict(previous=head, binding=binding, nativeAlignment=True)
+            history[rev] = dict(previous=head, binding=binding, nativeAlignment=True, rootClip=True)
             if adopted:
                 history[rev]["accepted"] = self.path.name
             progress(99, "记录新版本")
@@ -424,7 +424,7 @@ def _binding(root, doc, nodes, old_layout, previous, delta):
     return assets, plan_view, binding
 
 
-def _prepare(session, prior, raw, nodes, assets, adopted, server, bind, reuse, follow, fork):
+def _prepare(session, prior, raw, nodes, assets, adopted, server, bind, reuse, follow, fork, fonts):
     root, path, board = session.root, session.path, session.board
     head, book = session.head, session.book
     rev = host.reserve(root)
@@ -438,6 +438,9 @@ def _prepare(session, prior, raw, nodes, assets, adopted, server, bind, reuse, f
     )
     progress(45, "建立图层关系和素材快照")
     scene = compile_scene(data)
+    if fonts:
+        apply_fonts(scene, fonts)
+        scene["fontMap"] = fonts
     # Compare raw structure and assets independently of expanded components.
     require(
         nodes == data["nodes"] and assets == data["assets"],
@@ -477,12 +480,14 @@ def run(
     follow=False,
     reviewed=None,
     open_copy=False,
-    guard=None, name="", title="", author="", note="",
+    guard=None, name="", title="", author="", note="", font_map="",
 ):
     """Mutations always require one clean, known AE instance and a nonexpired lease."""
     path = _validate(action, file, timeout, target, guard, bind, reuse, follow, open_copy)
     root = path.parent
     fork = action == "fork"
+    require(not font_map or action == "sync", "Font mappings require free canvas sync")
+    fonts = font_choices(font_map)
     with (host.nullcontext() if action in READ_ONLY else host.exclusive(root)) as lease:
         progress(6, "读取 Pen 保存稿")
         raw = path.read_bytes()
@@ -531,9 +536,11 @@ def run(
             )
 
         assets, plan_view, binding = _binding(root, doc, nodes, old_layout, history.get(head), delta)
-        upgrade = bool(head and not history[head].get("nativeAlignment"))
+        rounded = nodes[0].get("clip") and nodes[0].get("cornerRadius")
+        upgrade = bool(head and (not history[head].get("nativeAlignment")
+                                 or (rounded and not history[head].get("rootClip"))))
         if action == "diff":
-            hint = "升级图层对齐检查，将另存一次新工程。\n" if upgrade else ""
+            hint = "升级图层对齐或圆角裁切，将另存一次新工程。\n" if upgrade else ""
             return dict(
                 result(head, hint + "保存稿预检 · 组件内部与变量以同步时实测为准\n" + summary(plan_view)),
                 appearance=plan_view,
@@ -543,6 +550,8 @@ def run(
             )
         progress(14, "核对上版画板和验收记录")
         prior, report = verify(root, board, head) if head else (None, None)
+        if fork:
+            fonts = prior.get("fontMap", {})
         if action in ("pull", "compare"):
             return session.inspect(action, prior, report, raw, doc, old_layout, server, open_copy)
 
@@ -550,11 +559,12 @@ def run(
         if not fork:
             versions.check_source(book, head, path, adopted)
         if (not fork and head and history[head]["binding"] == binding and not adopted
+                and prior.get("fontMap", {}) == fonts
                 and not upgrade and not versions.modified(root, head, book)):
             require(not (bind or reuse), "No new targets on the saved board")
             return result(head, "画板未改变，保留当前 AE 版本", "unchanged")
         data, scene, plan = _prepare(session, prior, raw, nodes, assets, adopted, server,
-                                     bind, reuse, follow, fork)
+                                     bind, reuse, follow, fork, fonts)
         rev = scene["revision"]
         comparison = session.apply(scene, prior, report, plan, raw, name if fork else None,
                                    binding, adopted)
@@ -572,6 +582,10 @@ def run(
             response = versions.open_source(response, path, server, open_copy)
         else:
             response["message"] += " · 待审核，确认稿未变"
+        notes = font_notes(scene["nodes"])
+        if notes:
+            response["fontNotes"] = notes
+            response["message"] += "\n请核对字体 · " + "、".join(notes)
         return source_check(response, path, raw, assets)
 
 
@@ -583,6 +597,7 @@ def main():
     )
     parser.add_argument("file", type=Path)
     parser.add_argument("--board")
+    parser.add_argument("--font-map", default="", help="Approved face keys, e.g. KEY=inter,KEY=arial")
     parser.add_argument(
         "--bind", action="append", metavar="OLD=NEW", help="Reconnect a deleted layer to a replacement"
     )
