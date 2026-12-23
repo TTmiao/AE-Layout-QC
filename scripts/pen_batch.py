@@ -13,6 +13,7 @@ from PIL import Image, ImageChops
 
 import pen_canvas as canvas
 import pen_sync as host
+from pen_setup import setup_pen
 from pen_artwork import capture, index_board
 from pen_bridge import load, require, write_new
 from pen_capture import check_assets, source_check
@@ -84,6 +85,24 @@ def snapshot(path, root, raw, assets):
     return file
 
 
+def ensure_pen(server):
+    """Only a capture needs a desktop. Reuse the signed-app checks without installing anything."""
+    canvas.progress(8, "连接 Pen 桌面端，未运行时自动启动")
+    result = setup_pen(install=False, launch=True, verify=True, server=server)
+    if result["status"] == "pending" and result["mcp"] != "missing":
+        # A process can exist before the desktop is ready. Never launch a second copy.
+        canvas.progress(10, "等待 Pen 桌面端就绪")
+        time.sleep(2)
+        result = setup_pen(install=False, launch=False, verify=True, server=server)
+    if result["status"] == "connected" and result["mcp"] == "connected":
+        return
+    if result["status"] == "missing":
+        raise RuntimeError("未找到 Pen 桌面端。请先安装并打开 Pen，再重试导入。")
+    if result["status"] in ("blocked", "ambiguous") or result["mcp"] == "missing":
+        raise RuntimeError("无法确认 Pen 与 MCP 的对应关系。请只打开一个版本的 Pen，检查配套的 MCP 后重试。")
+    raise RuntimeError("Pen 桌面端未连接，尚未导入。请打开 Pen，检查 Settings → MCP，待就绪后重新导入。")
+
+
 def prepare(path, folder, raw, assets, keys, existing, fonts, server):
     """Use private capture directories so no single-board revision is reserved or replaced."""
     parts, notes = [], []
@@ -95,7 +114,12 @@ def prepare(path, folder, raw, assets, keys, existing, fonts, server):
             root = folder / ("data-%03d" % (1 + number // 99))
             source = snapshot(path, root, raw, assets)
         rev = "V%02d" % (1 + number % 99)
-        data = load(capture(source, rev, keys[i], server))
+        try:
+            data = load(capture(source, rev, keys[i], server))
+        except (RuntimeError, TimeoutError, BrokenPipeError) as exc:
+            if isinstance(exc, (TimeoutError, BrokenPipeError)) or str(exc).startswith(("Pen MCP", "Pen could not run")):
+                raise RuntimeError(f"Pen 读取画板 {keys[i]} 失败。请保持 Pen 打开并检查 MCP，再重试。{exc}") from exc
+            raise
         require(data["source"] == hashlib.sha256(raw).hexdigest() and data["board"] == keys[i]
                 and data["assets"] == assets and data["revision"] == rev, "画板或素材在采集期间改变")
         scene = compile_scene(data)
@@ -203,6 +227,8 @@ def run(action, file, *, project="", destination="boards", board=None, font_map=
             return dict(status="unchanged", message=message + "\n已在当前工程中，无需重复导入。")
         assets = {}
         check_assets(doc, root, assets)
+        if added:
+            ensure_pen(server)
         folder = reserve_folder(root)
         output = folder / (folder.name + ".aep")
         parts, notes = prepare(path, folder, raw, assets, keys, before[0], fonts, server)

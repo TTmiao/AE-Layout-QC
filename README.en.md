@@ -6,13 +6,13 @@
 
 Design in Pen and animate in After Effects. Keep text editable and preserve existing motion as the layout changes. Check type, spacing, clipping and entrance timing before delivery.
 
-**v1.2.0 · Multiple artboards**　Add one artboard to the current project or import them all. Keep each at its original size or place them in an existing or custom composition. [Release notes](references/updates.md)
+**v1.2.1 · Multiple artboards**　When you add one board or import all, the panel starts the installed Pen Desktop and checks the connection if it needs to read a new board. Reopening the list keeps the last import error visible. [Release notes](references/updates.md)
 
-[Build the instrument study](references/workflow.md#english) · [Watch the AE render](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.0/demo.gif) · [Find design guidance](references/knowledge.md)
+[Build the instrument study](references/workflow.md#english) · [Watch the AE render](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.1/demo.gif) · [Find design guidance](references/knowledge.md)
 
 ## Install with your agent
 
-**Windows · v1.2.0**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
+**Windows · v1.2.1**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
 
 ```text
 Install the AE Layout QC Skill and AE panel.
@@ -38,7 +38,7 @@ Flag untested steps. Never close my work
 or overwrite conflicting files.
 ```
 
-**Already installed?** Save your projects, back up the installation and extract the new ZIP separately. Run `plan`, `repair` and `verify` in order. Inspect local edits before resolving conflicts. [Upgrade instructions](references/install.md#english) · [Download v1.2.0 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.0/ae-layout-qc-v1.2.0.zip) · [Workflow diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.0/workflow.png)
+**Already installed?** Save your projects, back up the installation and extract the new ZIP separately. Run `plan`, `repair` and `verify` in order. Inspect local edits before resolving conflicts. [Upgrade instructions](references/install.md#english) · [Download v1.2.1 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.1/ae-layout-qc-v1.2.1.zip) · [Workflow diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.1/workflow.png)
 
 Save your work and restart AE. Choose **Window → Pen AE Layout QC.jsx**, dock the tab and save your workspace. Complete any account, permission or version selection prompts yourself.
 
@@ -122,7 +122,7 @@ Move a headline into a new group, replace an image or redraw a title in Pen. **�
 
 Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at the reported sample time with a wipe, an actual-size view and a heatmap. Use **版本与审核** (版本 on a narrow panel) to switch projects, branch or [review changes](references/studio.md#english). Approving a version updates the confirmed snapshot without switching projects.
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.2.0) · [Offline diagram](docs/diagrams/studio-en.html)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.2.1) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 

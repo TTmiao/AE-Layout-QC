@@ -8,7 +8,7 @@
 
 [English](#english) · [完整安装](install.md) · [信息板模板](pen.md) · [同步流程图](../docs/diagrams/studio-zh-cn.svg)
 
-> **v1.2.0** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
+> **v1.2.1** · 已安装常驻面板时，可从「窗口 → Pen AE Layout QC.jsx」打开，跳过下文临时运行浮窗的步骤。选「自由画板」，指定练习文件与画板。面板太小时从「更多」进入。[玻璃材质与环境光](glass.md)介绍底板选层、预检、预览和副本限制。
 
 单画板首次同步前请保存工作，另建空工程，不添加合成。选择稿件和画板，点击「同步到 AE」。缺少字体时，核对原字体和替代字体后再决定。取消可先安装原字体。替换只影响 AE，文字仍可编辑，字宽和换行需复核。组件、变量或缺少可用替代时请安装原字体。非标准字重会映射至最近的标准档位，距离相同时取较细一档。要让铺满画板的子图层保留圆角，请在 Pen 开启画板裁切。
 
@@ -20,6 +20,10 @@
 1. 保存 Pen 稿。只开一个 AE 实例，使用空工程或已保存的工程。若已导入第一张画板，保留该工程打开，保存所有修改。
 2. 在「自由画板」选文件，打开「选择画板」。按下表选「导入目标」。
 3. 选中下一张，点「追加所选」。要导入稿件中的所有顶层画板，点「全部导入」。这两个按钮直接导入。「仅选择」或双击只选中单张画板，供后续同步使用。
+
+**Pen 连接。** 「待导入」表示已读到保存稿里的画板，导入尚未开始。只有「追加所选」或「全部导入」需要读取新画板时，插件才会检查 Pen 桌面端和配套 MCP 的签名与安装位置，必要时启动 Pen 并核对连接。仅选择画板或全部复用已有合成时，Pen 不会启动。导入不会自动安装软件或登录账号。
+
+**确认导入。** 查看面板显示的新增和复用数量。若连接失败，点状态区查看「运行详情」。重新打开画板列表仍可查看错误提示。确认 Pen 桌面端已打开，检查「设置 → MCP」后再试。
 
 | 导入目标 | 导入结果 |
 | --- | --- |
@@ -188,7 +192,7 @@ Choose **查看差异** on the pending tip. The local report compares against th
 
 **采用版本** pins the reviewed revision. **退回修改** records a required reason and keeps the previous confirmed revision. Neither switches the active project. **切换版本** opens the working AEP and can change the selected Pen path without rewriting the design. Keep all project files, including `work` and `核验`. Legacy records may lack frozen AEPs. Use the upgraded tool for subsequent writes. All branches in one directory share V01–V99. Start a new directory after V99.
 
-> **v1.2.0** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
+> **v1.2.1** · If installed, use **Window → Pen AE Layout QC.jsx** in place of the floating script below. Choose 自由画板, then select the exercise file and board. Use 更多 (More) in the smallest layout. See [glass and lighting](glass.md#english) for selection, preview and copy limits.
 
 For the first single-board sync, save your work and start with a blank project without a composition. Choose a saved document and artboard, then sync. Review the proposed fonts or cancel to install the originals. Replacements affect editable AE text only. Recheck widths and line breaks. Install original fonts for unresolved instances, variables or unavailable substitutes. Intermediate weights use the nearest standard style, preferring the lighter one on ties. Enable clipping in Pen to keep full-bleed children inside rounded artboards.
 
@@ -200,6 +204,10 @@ For the first single-board sync, save your work and start with a blank project w
 1. Save the Pen document. Run one AE instance with an empty or saved project. If you already imported a board, keep that project open and save your edits.
 2. Choose the file in **自由画板** (Free canvas). Open **选择画板** (Select artboard) and choose **导入目标** (Destination) below.
 3. Select the next board and click **追加所选** (Add selected), or click **全部导入** (Import all) for all top-level boards. Both actions start the import immediately. **仅选择** (Select only) or a double-click selects one board for a later sync.
+
+**Pen connection.** The panel shows **待导入** (Ready to import) once it has read the saved list and is waiting for your choice. When **追加所选** or **全部导入** needs to read a new board, the importer verifies the signatures and installation paths of Pen Desktop and its bundled MCP server. It starts Pen if needed and checks the connection. Selecting a board or reusing existing compositions alone leaves Pen closed. Import never installs software or signs you in.
+
+**Check the result.** Look for the counts of new and reused boards. If the connection fails, click the status area for **运行详情** (Run details). The error remains available when you reopen the board list. Check that Pen Desktop is open and review **Settings → MCP** before retrying.
 
 | Destination | Result |
 | --- | --- |

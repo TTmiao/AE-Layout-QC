@@ -55,7 +55,7 @@ python -B scripts/pen_install.py verify --agent codex --smoke-dir "$check"
 
 ## 更新与修复
 
-- 升级至 v1.2.0 时，先保存工程并备份完整项目目录，连同 `work`、`核验`、素材和各方案的 Pen 文件一起保留。将新版解压到独立目录，按首次安装的步骤先用 `plan` 确认目标，再在新版目录运行 `repair`。沿用原宿主、目标与 Python 版本。面板已拆成多个源文件，请使用完整安装包。
+- 升级至 v1.2.1 时，先保存工程并备份完整项目目录，连同 `work`、`核验`、素材和各方案的 Pen 文件一起保留。将新版解压到独立目录，按首次安装的步骤先用 `plan` 确认目标，再在新版目录运行 `repair`。沿用原宿主、目标与 Python 版本。面板已拆成多个源文件，请使用完整安装包。
 - 检测到手动改动时先比对，处理冲突后再继续。只有明确同意备份并替换列出的文件时才加 `--replace`。替换和卸载前的文件在报告的 `backup` 目录，位于 Windows 本地应用数据的 `AELayoutQC/backups`。如需恢复，先保存工作，按备份内的 `skill` 和 `panel` 相对位置还原对应文件。安装程序不会自动提升权限。
 - 已通过 Git 安装的 Skill 需先保存本地改动并用 Git 更新。不覆盖有差异的仓库。从匹配版本运行安装器可单独装面板。
 
@@ -63,7 +63,7 @@ python -B scripts/pen_install.py verify --agent codex --smoke-dir "$check"
 python -B scripts/pen_install.py repair --agent codex
 ```
 
-核对 `filesStatus` 为 `installed` 或 `unchanged`，再按上文执行 `verify` 检查文件和连接。保存工作并重启 AE 后，从「窗口」打开面板，确认显示 v1.2.0。旧项目可先在副本上查阅历史，无须迁移记录。若本轮只要求修复，到此停止。
+核对 `filesStatus` 为 `installed` 或 `unchanged`，再按上文执行 `verify` 检查文件和连接。保存工作并重启 AE 后，从「窗口」打开面板，确认显示 v1.2.1。旧项目可先在副本上查阅历史，无须迁移记录。若本轮只要求修复，到此停止。
 
 ## 仅在明确要求卸载时执行
 
@@ -118,13 +118,13 @@ Only `roundtrip-verified` confirms this test. Exit 2 indicates pending steps or 
 
 ### Update or repair
 
-Before upgrading to v1.2.0, save your work and back up the full project folder, including `work`, `核验`, assets and all Pen branches. Extract the full release to a separate directory. The panel now depends on several source files. Use the same client, Python version and AE selection. Check the targets with `plan`, then run `repair` from the new directory. Review conflicts before consenting to `--replace`. Backups are listed under `backup` in the report. To restore, copy the matching skill and panel files back from those folders. Setup never elevates itself. Update existing Git checkouts with Git after preserving edits.
+Before upgrading to v1.2.1, save your work and back up the full project folder, including `work`, `核验`, assets and all Pen branches. Extract the full release to a separate directory. The panel now depends on several source files. Use the same client, Python version and AE selection. Check the targets with `plan`, then run `repair` from the new directory. Review conflicts before consenting to `--replace`. Backups are listed under `backup` in the report. To restore, copy the matching skill and panel files back from those folders. Setup never elevates itself. Update existing Git checkouts with Git after preserving edits.
 
 ```powershell
 python -B scripts/pen_install.py repair --agent codex
 ```
 
-Check that `filesStatus` is `installed` or `unchanged`. Run `verify` as described above to check files and the connection. Save your work, restart AE and reopen the panel from Window. Confirm it shows v1.2.0. Try reading the history in a copy of an older project. No migration is required. Stop here after a repair.
+Check that `filesStatus` is `installed` or `unchanged`. Run `verify` as described above to check files and the connection. Save your work, restart AE and reopen the panel from Window. Confirm it shows v1.2.1. Try reading the history in a copy of an older project. No migration is required. Stop here after a repair.
 
 ### Remove only on explicit request
 

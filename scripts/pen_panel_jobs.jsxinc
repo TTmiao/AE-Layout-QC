@@ -15,7 +15,7 @@
         if(action==="review")viewed=null;
         var msg=text.replace(/^\uFEFF/,"").replace(/\r/g,""),lines=msg.split("\n");
         if(lines[0]!=="PENQC/6"){
-            if(action!=="snapshot")report(msg,true);
+            if(action!=="snapshot")report(msg,true,null,action);
             return;
         }
         var meta={},i=1;
@@ -33,13 +33,16 @@
             describe();
         }else updateSnapshot(meta,action);
         if(action==="snapshot")return;
+        if(action==="boards"){
+            waitingForImport(isCanvas()?"请选择导入方式。":"请选择画板，再点「同步到 AE」。");
+            selectBoard(meta.board||[]);return;
+        }
         var body=lines.slice(i+1);
         var warning=meta.source&&sourceCaption(meta.source[0][1]);
         if(warning)warningFirst(body,meta.source[0][2],warning);
         var details=body.join("\n");
-        report(details,!!warning,warning);
+        report(details,!!warning,warning,action);
         if(importing){readVersionsSoon();return;}
-        if(action==="boards"){selectBoard(meta.board||[]);return;}
         if(action==="status"){historyDialog(meta.revision||[]);return;}
         if(action==="mapping"){mapDialog(meta);return;}
         if(action==="review"){
@@ -172,7 +175,8 @@
         if(same&&ok&&(source||old.action==="sync")){
             sourceWarning=source?caption:"";describe();
         }
-        report("上次任务 · "+body.join("\n")+context,!ok||!!caption,caption);
+        report("上次任务 · "+body.join("\n")+context,!ok||!!caption,caption,
+               old.source===trim(doc.text)?old.action:null);
         file.remove();
         var events=File(cfg.cache+"/"+old.ticket+".progress");
         if(events.exists)events.remove();
@@ -193,13 +197,13 @@
                     if(ms>=600000||msg.indexOf("待核对 · ")===0){resumePending(false,ticket);return;}
                     if(!clearTicket(ticket)){report("请在运行详情核对上次任务。",true);return;}
                 }
-                try{finish(action,msg);}catch(e){report("请核对本地结果。\n"+String(e)+" · "+e.line,true);return;}
+                try{finish(action,msg);}catch(e){report("请核对本地结果。\n"+String(e)+" · "+e.line,true,null,action);return;}
                 result.remove();if(events.exists)events.remove();
                 return;
             }
             if(ms>=600000){
                 stop();report(tracked(action)?"等待超时 · 点运行详情核对上次任务。请勿重复提交。\n票据 · "+ticket:
-                              "读取超时，请检查本地服务和核验目录。",true);
+                              "读取超时，请检查本地服务和核验目录。",true,null,action);
                 return;
             }
             if(action!=="snapshot"&&!result.exists){
@@ -308,7 +312,7 @@
                 if(fonts===null){report("已取消同步。请安装原字体或在 Pen 中调整后重试。",true);return;}
                 if(fonts||importing)fields.push("","","","","",fonts);
                 if(importing)fields=fields.concat([project],options);
-            }catch(fontError){report(String(fontError),true);return;}
+            }catch(fontError){report(String(fontError),true,null,action);return;}
         }
         var payload=encode(fields.join("\n"));
         if(payload.length>6400){report("文件路径或配对列表过长。批量配对请使用命令行。",true);return;}
@@ -322,5 +326,5 @@
             if(reply.indexOf("PENQC_PENDING")>=0){stop();resumePending(true);return;}
             if(!key)throw Error("请检查 Python 路径和 AE 脚本读写权限。");
             monitor(key[1],action);
-        }catch(e){stop();report(String(e),true);}
+        }catch(e){stop();report(String(e),true,null,action);}
     }

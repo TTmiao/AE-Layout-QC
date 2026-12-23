@@ -201,3 +201,51 @@ for(const action of ["append","batch"])for(let i=0;i<3;i++){
 }
 """
         subprocess.run([shutil.which("node"), "-"], input=script, encoding="utf8", check=True)
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for panel simulation")
+    def test_board_browsing_keeps_import_failure_until_success_or_document_change(self):
+        source = ui.panel_template()
+        functions = (source[source.index("    function trim("):source.index("    function setMode(")] +
+                     source[source.index("    function report("):source.index("    function modal(")] +
+                     source[source.index("    function waitingForImport("):
+                            source.index("\n    }", source.index("    function selectBoard(")) + 6] + "\n" +
+                     source[source.index("    function updateSnapshot("):source.index("    function readResult(")])
+        script = functions + r"""
+const assert=require("node:assert/strict");
+const app={project:{},version:"27"},doc={text:"first.pen"},board={text:""},working=false;
+let ledger=null,sourceWarning="",pending=null,viewed=null,wired=false,checkedProject="",importIssue=null;
+let problemState=false,response=2,labels=[],buttons={},list;
+const choose={},browse={},settings={},status={},statusLine={},controls=[],detail={},state={},summary={},progress={};
+const File=name=>({name,exists:true}),isCanvas=()=>true,repaint=()=>{},arrange=()=>{},readVersionsSoon=()=>{};
+const group=()=>({}),button=(_,icon,title)=>buttons[title]={enabled:true},dialogAction=()=>{},importTarget=()=>()=>[];
+function label(_,value){const item={value};labels.push(item);return item;}
+const brand=0,ink=1,sub=2;
+function modal(){
+    labels=[];
+    return {add(){return list={add(){},preferredSize:{},set selection(i){this.item={index:i}},get selection(){return this.item}};},
+            close(code){response=code;},
+            show(){if(response==="double")list.onDoubleClick();if(response==="pick")buttons["仅选择"].onClick();return response;}};
+}
+const choices="PENQC/6\nboard a "+encode("Example")+"\nEND\n完成\n找到 1 个画板";
+const error="未完成 · Pen 连接失败\n保存后重试";
+for(const action of ["append","batch","sync"]){
+    finish(action,error);
+    for(const input of [2,"double","pick"]){
+        response=input;
+        finish("boards",choices);
+        assert.equal(state.text,"待导入");assert.equal(progress.value,0);
+        assert.ok(summary.text.includes(error));assert.ok(labels.some(l=>l.helpTip===error));
+        if(input!==2)assert.equal(board.text,"a");
+    }
+    finish(action,"PENQC/6\nEND\n已导入");
+    assert.equal(importIssue,null);
+    finish("boards",choices);
+    assert.equal(state.text,"待导入");assert.equal(progress.value,0);
+    assert.ok(!summary.text.includes(error));assert.ok(!labels.some(l=>l.helpTip===error));
+}
+finish("batch",error);
+doc.text="second.pen";refresh();
+finish("boards",choices);
+assert.equal(importIssue,null);assert.ok(!summary.text.includes(error));
+"""
+        subprocess.run([shutil.which("node"), "-"], input=script, encoding="utf8", check=True)

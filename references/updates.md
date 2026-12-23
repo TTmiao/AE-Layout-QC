@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v1.2.1 · 导入时启动 Pen / Start Pen during import
+
+- 在「自由画板」点「追加所选」或「全部导入」时，如果有新画板，插件会启动已安装且签名匹配的 Pen 桌面端并检查连接。仅选画板或复用已有合成不会启动 Pen。导入不自动安装或登录。
+- 读到画板列表后，面板显示「待导入」。连接失败后，重新打开列表仍能看到错误提示。点状态区查看「运行详情」，确认 Pen 已打开并检查「设置 → MCP」。[升级](install.md) · [导入步骤](studio.md#multi-board)
+
+- In **自由画板** (Free canvas), Add selected and Import all start the verified local Pen Desktop and check its connection only when a new board needs to be read. Selecting a board or reusing existing compositions skips startup. Import never installs software or signs you in.
+- The panel shows **待导入** (Ready to import) after listing the boards. Reopening the list keeps the last import error visible. Click the status area for run details, check that Pen is open and review **Settings → MCP**. [Upgrade](install.md#english) · [Import steps](studio.md#multi-board-en)
+
 ## v1.2.0 · 多画板与自定义合成 / Multiple artboards and custom compositions
 
 - 在「自由画板 → 选择画板」中追加所选画板，或一次导入全部顶层画板。每张画板保留自身尺寸，可独立编辑，也可作为预合成放入已有合成或自定义新合成。

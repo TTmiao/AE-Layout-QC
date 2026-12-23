@@ -2,14 +2,14 @@
 (function (host) {
     var cfg=__PEN_PANEL__, docked=host instanceof Panel;
     var win=docked?host:new Window("palette","Pen  /  AE Layout QC",undefined,{resizeable:true});
-    var version="1.2.0", working=false, pending=null, lastPen="", wired=false;
+    var version="1.2.1", working=false, pending=null, lastPen="", wired=false;
     #include "pen_panel_widgets.jsxinc"
     // Keep the working draft local to this panel. Settings are applied only on OK.
     var doc={text:cfg.file},board={text:cfg.board},seconds={text:String(cfg.duration)};
     var canvasMode=cfg.mode===3,modeIndex=canvasMode?0:cfg.mode;
     var notice=cfg.file?"点「选择画板」追加或全部导入。":"选择 .pen 文件，再选画板和导入目标。";
     var summary={text:notice},state={text:"就绪"},progress={value:0};
-    var checkedProject="",ledger=null,sourceWarning="";
+    var checkedProject="",ledger=null,sourceWarning="",importIssue=null;
     var penState="",aeState="",destination="",note="",problemState=false;
     function isCanvas(){return canvasMode;}
     #include "pen_panel_layout.jsxinc"
@@ -20,6 +20,7 @@
     function describe(){
         var current=trim(doc.text),file=current?File(current):null,project=app.project;
         var saved=file&&file.exists,canvas=isCanvas();
+        if(importIssue&&importIssue.source!==current)importIssue=null;
         if(wired&&(!project||!project.file||project.file.fsName!==checkedProject||project.dirty))wired=false;
         penState="待选稿";
         if(file){
@@ -81,9 +82,12 @@
         working=false;delete $.global[watch+"Read"];stopWatching();
     };
     function stop(){stopWatching();busy(false);}
-    function report(text,problem,caption){
+    function report(text,problem,caption,action){
+        // Keep the latest import failure while the user browses this document's boards.
+        if(action==="append"||action==="batch"||action==="sync")
+            importIssue=problem&&!caption?{source:trim(doc.text),text:text}:null;
         problemState=problem;state.text=caption||(problem?"需处理":"完成");
-        summary.text=text;progress.value=problem?0:100;repaint(detail);
+        summary.text=text;progress.value=problem||caption==="待导入"?0:100;repaint(detail);
     }
     function encode(text){
         var hex="";

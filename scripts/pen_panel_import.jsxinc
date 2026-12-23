@@ -64,6 +64,10 @@
             return ["new","",text,String(+x),String(+y),f,s,fit];
         };
     }
+    function waitingForImport(message){
+        if(importIssue)message+="\n\n上次导入提示\n"+importIssue.text;
+        report(message,!!importIssue,"待导入");
+    }
     function selectBoard(rows){
         if(!rows.length){report("没有可选择的顶层画板。",true);return;}
         var canvas=isCanvas(), d=modal("选择画板",canvas?
@@ -75,7 +79,14 @@
             list.add("item",brief(decode(r[2]),26)+"      /      "+r[1]);
             if(r[1]===trim(board.text))idx=i;
         }
-        var readTarget=canvas?importTarget(d):null, row=group(d,false);
+        var readTarget=canvas?importTarget(d):null;
+        if(canvas)label(d,"导入新画板时按需启动 Pen，不会自动安装。",sub,true);
+        if(importIssue){
+            var errorLine=label(d,"上次导入提示 · "+brief(importIssue.text.split(/\r?\n/)[0],22),brand,true);
+            errorLine.preferredSize=[canvas?446:412,20];
+            errorLine.helpTip=importIssue.text;
+        }
+        var row=group(d,false);
         dialogAction(row,d,"cancel","取消",false);
         var yes=canvas?button(row,"check","仅选择","切换画板，稍后用「同步到 AE」更新单板"):
             dialogAction(row,d,"check","选择",true);
@@ -94,5 +105,5 @@
         var item=rows[list.selection.index];
         board.text=item[1];refresh();
         if(result===3&&options){request("append","",options);return;}
-        report("已选择 "+decode(item[2])+"。点击「同步到 AE」开始导入。",false);
+        waitingForImport("已选择 "+decode(item[2])+"。点「同步到 AE」开始导入。");
     }

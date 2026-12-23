@@ -77,13 +77,47 @@ class ImportBoards(unittest.TestCase):
                 self.assertEqual(kw["expected"], final)
             return final
 
-        with patch.object(batch, "handoff", driver):
+        with patch.object(batch, "handoff", driver), patch.object(batch, "setup_pen") as setup:
             result = batch.run("batch", self.source, project=str(self.project), destination="existing", comp_id="2")
+        setup.assert_not_called()
         self.assertEqual(calls, ["probe", "build", "verify"])
         self.assertEqual(Path(result["project"]).name, "Pen_Import_002.aep")
         self.assertEqual(self.project.read_bytes(), b"original")
         self.assertEqual(batch.host.reserve(self.root), "V02")
         self.assertFalse(list((self.root / "核验").glob("canvas-*.json")))
+
+    def test_wake_once_then_probe_only_until_connected(self):
+        pending = dict(status="pending", mcp="failed")
+        ready = dict(status="connected", mcp="connected")
+        with patch.object(batch, "setup_pen", side_effect=[pending, ready]) as setup, patch.object(batch.time, "sleep"):
+            batch.ensure_pen("selected")
+        self.assertEqual([call.kwargs for call in setup.call_args_list], [
+            dict(install=False, launch=True, verify=True, server="selected"),
+            dict(install=False, launch=False, verify=True, server="selected"),
+        ])
+
+    def test_disconnected_pen_stops_before_creating_a_project_or_capturing(self):
+        for status, mcp in (("missing", "unchecked"), ("ambiguous", "ambiguous"), ("blocked", "unchecked"),
+                            ("pending", "handshake"), ("pending", "failed"), ("pending", "missing")):
+            with self.subTest(status=status, mcp=mcp), patch.object(batch, "handoff", return_value=[
+                    [0, 0], [0, 0], 0, []]) as driver, patch.object(batch, "setup_pen",
+                    return_value=dict(status=status, mcp=mcp)) as setup, patch.object(batch.time, "sleep"), \
+                    patch.object(batch, "capture") as capture, self.assertRaisesRegex(RuntimeError, "Pen"):
+                batch.run("batch", self.source)
+            self.assertEqual(driver.call_count, 1)
+            self.assertFalse(setup.call_args_list[0].kwargs["install"])
+            capture.assert_not_called()
+            self.assertFalse(list(self.root.glob("Pen_Import_*")))
+
+    def test_append_checks_pen_before_capture_and_reports_connection_loss(self):
+        with patch.object(batch, "handoff", return_value=[[0], [0], 0, []]) as driver, \
+                patch.object(batch, "setup_pen", return_value=dict(status="connected", mcp="connected")) as setup, \
+                patch.object(batch, "capture", side_effect=RuntimeError("Pen MCP request failed during tools/call")), \
+                self.assertRaisesRegex(RuntimeError, "Pen 读取画板 A 失败"):
+            batch.run("append", self.source, board="A")
+        setup.assert_called_once_with(install=False, launch=True, verify=True, server=None)
+        self.assertEqual(driver.call_count, 1)
+        self.assertEqual(list(self.root.rglob("*.aep")), [self.project])
 
     def test_no_success_record_on_failed_readback(self):
         def fail(lane, lease, stage, prior, cfg, keys, **kw):
