@@ -28,6 +28,8 @@
 
 ## 网页排版与规范
 
+- [Cuvii · 字体排版](https://cuvii.dev/notes/zh/typography/) 取用间距分组、版面灰度、整段断行、字面高度与标点重心。见[文字细排](design.md#文字细排)。浏览器加载策略仅供理解字体替换带来的重排。
+
 - [Fontjoy](https://fontjoy.com/) 用于锁定和比较字族，[Utopia 字阶计算器](https://utopia.fyi/type/calculator/) 用于思考不同输出尺度的层级。两者都不能替代中文覆盖检查。
 - [Chrome 短标题平衡](https://developer.chrome.com/docs/css-ui/css-text-wrap-balance)、[React Wrap Balancer](https://github.com/shuding/react-wrap-balancer) 和 [MDN text-wrap](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-wrap) 提供断行候选的思路。优先保证语义和可用宽度。
 - [W3C 中文排版需求](https://www.w3.org/TR/clreq/) 和 [Han.css](https://github.com/hanzipro/han.css) 用来核对中文行首行尾标点、汉字与西文混排等问题。遇到地区差异遵循项目要求。

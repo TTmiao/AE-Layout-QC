@@ -47,6 +47,20 @@ class Learning(unittest.TestCase):
         self.assertTrue(all(k.find(r["id"], 1)[0]["id"] == r["id"] for r in k.RULES))
         self.assertGreaterEqual(len(k.RULES), 11)
 
+    def test_typography_advice(self):
+        for query, topic in (("中英混排，基线偏低", "mixed"),
+                             ("句号影响光学居中", "optical"),
+                             ("版面灰度", "density"), ("降部裁切", "density"),
+                             ("行尾台阶", "wrap"), ("字体回退", "mixed"),
+                             ("标点挤压", "punctuation")):
+            with self.subTest(query=query):
+                first = k.find(query, 1)[0]
+                self.assertEqual(first["id"], topic)
+                self.assertEqual(first["mode"], "advice")
+                self.assertTrue(first["exception"] and first["check"])
+        self.assertEqual(k.find("参数表已确认", 3), [])
+        self.assertIn("动态", k.find("optical", 1)[0]["exception"])
+
     def test_review_a_short_example_even_without_dense_keywords(self):
         rows = [(0, 1, "标题大小"), (40, 42, "挤进"), (81, 83, "这一版")]
         self.assertEqual(k.select(rows, 1, topic="punctuation")[0]["start"], 38)

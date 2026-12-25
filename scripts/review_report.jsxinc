@@ -4,7 +4,8 @@ var QCReport=(function(){
     var titles={punctuation:"中文标点",spacing:"行间留白",wrap:"语义断行",hierarchy:"视觉层级",
                 reading:"阅读顺序",composition:"画面构图",background:"背景干扰",subject:"主体避让",
                 overlap:"重叠关系",region:"范围示意",callout:"引线标注",contrast:"文字对比",
-                orientation:"方向定位",integration:"实景融合",style:"风格统一",motion:"动效节奏"};
+                orientation:"方向定位",integration:"实景融合",style:"风格统一",motion:"动效节奏",
+                mixed:"中英混排",optical:"光学居中",density:"版面灰度"};
     var flags={error:"异常",risk:"风险",review:"复看",unknown:"未测"};
     function find(key){for(var i=0;i<rules.length;i++)if(rules[i].id===key)return rules[i];return null;}
     function guide(x){

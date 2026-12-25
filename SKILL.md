@@ -13,7 +13,7 @@ description: "AE 排版设计与自检。用于海报、字幕、信息板和多
 
 | 用户要做的事 | 从哪里开始 | 在哪里停下 |
 |---|---|---|
-| 版式评审或设计 | [版式检查与修订](references/layout-review.md)。玻璃发黑或环境透色直接看[材质诊断](references/glass.md) | 先说主次、风险和建议。仅评审不改稿。制作从最密、最长的样例起步 |
+| 版式评审或设计 | [版式检查与修订](references/layout-review.md)。混排、行距或居中问题看[文字细排](references/design.md#文字细排)。玻璃发黑或环境透色直接看[材质诊断](references/glass.md) | 先说主次、风险和建议。仅评审不改稿。制作从最密、最长的样例起步 |
 | AE 自检或编排 | [工程取证](references/ae.md)、[动态报告](references/workflow.md)、[文字动效](references/text-motion.md)或[智能标注](references/callouts.md) | 自检不应用编排、不改关键帧。区分抽查、逐帧、未完成和未测项。快速或表达式驱动的遮挡用逐帧复核 |
 | Pen 联调 | 海报和非标准卡片走[自由画板](references/studio.md)，按行排布的模板走[信息板](references/pen.md) | 「差异」和重绑候选只读（diff、mapping），不生成审核报告，不应用修改。同步、复用动效和回传按授权方向分别执行 |
 | 版本审核 | [版本、方案与审核](references/versions.md) | 查历史只读状态。生成对照会留下本地记录。采用、退回、归档、切换和新建方案各自需要相应意图 |

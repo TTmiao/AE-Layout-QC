@@ -289,7 +289,10 @@ assert.throws(()=>writeReview(mock,{},true),/关闭/);assert.equal(writes,1);
     def test_rule_lookup_report_and_escaping(self):
         self.js(r"""
 assert.equal(QCReport.lookup("标点")[0].rule.id,"punctuation");
-assert.equal(QCReport.lookup("").length,16);assert.equal(QCReport.lookup("unknown-query").length,0);
+assert.equal(QCReport.lookup("中英混排")[0].rule.id,"mixed");
+assert.equal(QCReport.lookup("光学居中")[0].rule.id,"optical");
+assert.equal(QCReport.lookup("版面灰度")[0].rule.id,"density");
+assert.equal(QCReport.lookup("").length,19);assert.equal(QCReport.lookup("unknown-query").length,0);
 for(const r of QCReport.rules)assert(QCReport.titles[r.id]&&QCReport.find(r.id));
 a.name='</td><script>alert("x")</script>\n\u2028<&\\';
 let r=scan([a],{seams:"x200",hold:33});
