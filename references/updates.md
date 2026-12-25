@@ -1,5 +1,13 @@
 # 版本记录 · Release notes
 
+## v1.2.2 · 文字细排 / Typography guidance
+
+- 「设计建议」新增中英混排、光学居中和版面灰度，共 19 个主题。试搜「光学居中」，对比固定片头与轮换读数的对齐方法。
+- 调整断行时连同前后行一起看。检查混排字面、字体替换和行距时，区分视觉建议与实际越界。自检判定保持不变。[文字细排](design.md#文字细排) · [升级](install.md)
+
+- Search the 19 guidance topics for `mixed`, `optical` or `density`. Compare visible glyph heights, check punctuation in centered titles and keep changing numbers anchored.
+- Recheck neighboring lines after a break moves. The new guidance leaves automated QC decisions unchanged. [Offline library](knowledge.md#english) · [Upgrade](install.md#english)
+
 ## v1.2.1 · 导入时启动 Pen / Start Pen during import
 
 - 在「自由画板」点「追加所选」或「全部导入」时，如果有新画板，插件会启动已安装且签名匹配的 Pen 桌面端并检查连接。仅选画板或复用已有合成不会启动 Pen。导入不自动安装或登录。
