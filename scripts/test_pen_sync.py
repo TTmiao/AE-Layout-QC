@@ -219,13 +219,17 @@ class OneClick(unittest.TestCase):
         expr = sync.ae_expression(example)
         self.assertRegex(expr, r"^\$\.evalFile\(File\('(?:\\u[0-9a-f]{4})+'\)\);$")
         self.assertIn(r"\ud83c\udf88", expr)
-        script = sync.wrapper(("lock", "nonce"), "V01", "V02", example, "marker")
+        lease = ("lock", "nonce", {"aePID": 42})
+        script = sync.wrapper(lease, "V01", "V02", example, "marker")
+        self.assertIn(r"^\s*42\s*$", script)
+        self.assertLess(script.index("system.callSystem"), script.index("p.close("))
+        self.assertLess(script.index("system.callSystem"), script.index("$.evalFile("))
         self.assertTrue(script.isascii())
         self.assertNotIn("#include", script)
         self.assertLess(script.index("!p.dirty"), script.index("p.close("))
         self.assertLess(script.index("Another AE project"), script.index("p.close("))
         self.assertLess(script.index("Candidate is not open"), script.index("p.close("))
-        opening = sync.wrapper(("lock", "nonce"), "V01", None, None, "marker", "open")
+        opening = sync.wrapper(lease, "V01", None, None, "marker", "open")
         self.assertIn('target=null,job=null,stage="open"', opening)
         self.assertIn('else if(prior&&!p.file)', opening)
 
@@ -239,7 +243,7 @@ class OneClick(unittest.TestCase):
         self.assertEqual(identity, ("PenQC.frame", 48))
         for stage in ("open", "rollback", "recover"):
             target = None if stage == "open" else "V01"
-            script = sync.wrapper(("lease", "nonce"), "V01", target, None, "result", stage, identity)
+            script = sync.wrapper(("lease", "nonce", {"aePID": 42}), "V01", target, None, "result", stage, identity)
             self.assertIn("stage==='" + stage + "'", script)
             self.assertIn('var expected=["PenQC.frame", 48]', script)
             self.assertIn("Duplicate target board", script)
@@ -325,10 +329,23 @@ class OneClick(unittest.TestCase):
                 sync.clear_pending(path)
         self.assertEqual(sync.bridge.load(path), dict(key="fresh"))
 
+    def test_standalone_inspection_does_not_create_pending_publication(self):
+        lease = (self.root / "lock", "nonce", {"aePID": 42})
+        with patch.object(sync, "desktop_ae", return_value="AfterFX"), \
+                patch.object(sync.subprocess, "Popen"), \
+                patch.object(sync.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(sync, "wait_for_ae", side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                sync.dispatch(self.root, lease, "V00", None, "inspect", "job", None, 1)
+        self.assertFalse(sync.pending_path(self.root).exists())
+
     def test_retry_only_probes_late_operation_and_refuses_mismatched_project(self):
         self.invoke()
         self.save(board("frame", [("a", "Edited")]))
-        with patch.object(sync, "desktop_ae", return_value="AfterFX"), \
+        def fake_desktop(override, lease):
+            lease[2]["aePID"] = 42
+            return Path("AfterFX")
+        with patch.object(sync, "desktop_ae", side_effect=fake_desktop), \
                 patch.object(sync.subprocess, "Popen"), \
                 patch.object(sync.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
                 patch.object(sync, "wait_for_ae", side_effect=TimeoutError):
@@ -358,12 +375,25 @@ class OneClick(unittest.TestCase):
 
 
 class RunningHostTest(unittest.TestCase):
-    def target(self, observations, override=None, trusted=True):
+    def target(self, observations, override=None, trusted=True, lease=None):
+        rows = [([(exe, i+1) for i, exe in enumerate(obs)] if isinstance(obs, list) else obs)
+                for obs in observations]
         with patch.object(sync, "os", SimpleNamespace(name="nt")), \
-                patch.object(sync.pen_hosts, "running_ae", side_effect=observations), \
+                patch.object(sync.pen_hosts, "ae_desktops", side_effect=rows), \
                 patch.object(sync.pen_hosts, "is_ae", return_value=trusted), \
                 patch.object(sync.time, "sleep"):
-            return sync.desktop_ae(override)
+            return sync.desktop_ae(override, lease)
+
+    def test_pin_desktop_for_entire_request(self):
+        path = Path("AE/Support Files/AfterFX.exe")
+        lease = ("lock", "nonce", {})
+        self.assertEqual(self.target([[path]], lease=lease), path)
+        self.assertEqual(lease[2]["aePID"], 1)
+        with self.assertRaisesRegex(RuntimeError, "窗口已更换"):
+            self.target([[path]], lease=("lock", "nonce", {"aePID": 2}))
+        for pid in (0, None, -1, "42", True):
+            with self.assertRaises(ValueError):
+                sync.wrapper(("lock", "nonce", {"aePID": pid}), None, None, None, "marker")
 
     def test_different_version_and_transient_sender(self):
         path = Path("自定义目录/AE 2024/Support Files/AfterFX.exe")

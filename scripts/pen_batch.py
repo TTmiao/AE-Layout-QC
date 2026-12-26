@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 import pen_canvas as canvas
+import pen_local
 import pen_sync as host
 from pen_setup import setup_pen
 from pen_artwork import capture, index_board
@@ -103,7 +104,7 @@ def ensure_pen(server):
     raise RuntimeError("Pen 桌面端未连接，尚未导入。请打开 Pen，检查 Settings → MCP，待就绪后重新导入。")
 
 
-def prepare(path, folder, raw, assets, keys, existing, fonts, server):
+def prepare(path, folder, raw, assets, keys, existing, fonts, server, plans=None):
     """Use private capture directories so no single-board revision is reserved or replaced."""
     parts, notes = [], []
     missing = [i for i, item in enumerate(existing) if not item]
@@ -115,7 +116,10 @@ def prepare(path, folder, raw, assets, keys, existing, fonts, server):
             source = snapshot(path, root, raw, assets)
         rev = "V%02d" % (1 + number % 99)
         try:
-            data = load(capture(source, rev, keys[i], server))
+            if plans is not None:
+                data = pen_local.store(plans[keys[i]], source, rev)
+            else:
+                data = load(capture(source, rev, keys[i], server))
         except (RuntimeError, TimeoutError, BrokenPipeError) as exc:
             if isinstance(exc, (TimeoutError, BrokenPipeError)) or str(exc).startswith(("Pen MCP", "Pen could not run")):
                 raise RuntimeError(f"Pen 读取画板 {keys[i]} 失败。请保持 Pen 打开并检查 MCP，再重试。{exc}") from exc
@@ -123,6 +127,8 @@ def prepare(path, folder, raw, assets, keys, existing, fonts, server):
         require(data["source"] == hashlib.sha256(raw).hexdigest() and data["board"] == keys[i]
                 and data["assets"] == assets and data["revision"] == rev, "画板或素材在采集期间改变")
         scene = compile_scene(data)
+        if plans is not None:
+            pen_local.mark(scene, data, plans[keys[i]])
         faces = {font_key(n["face"]) for n in scene["nodes"] if n["kind"] == "text"}
         apply_fonts(scene, {key: fonts[key] for key in faces if key in fonts})
         notes.extend(font_notes(scene["nodes"]))
@@ -154,9 +160,9 @@ def handoff(lane, lease, stage, prior, cfg, keys, *, expected=None, output=None,
     data = dict(stage=stage, options=cfg, keys=keys, reply=str(reply), output=str(output or ""),
                 parts=entries, targetId=expected[2] if verify else cfg["id"],
                 expected=json.dumps(expected, separators=(",", ":")))
+    exe = host.desktop_ae(None, lease)
     write_new(child, script(data))
     write_new(wrapper, host.wrapper(lease, prior, output if verify else None, child, marker, "collection"))
-    exe = host.desktop_ae(None)
     proc = subprocess.Popen([str(exe), "-s", host.ae_expression(wrapper)], stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             creationflags=subprocess.CREATE_NO_WINDOW)
@@ -206,7 +212,8 @@ def check_frames(parts, reopened):
                                   load(canvas.record(root, rev, "reopen.json")))
 
 
-def run(action, file, *, project="", destination="boards", board=None, font_map="", server=None, **params):
+def run(action, file, *, project="", destination="boards", board=None, font_map="", server=None,
+        local=False, expected_source=None, **params):
     prior, cfg = options(project, destination, **params)
     path = host.safe(Path(file).absolute())
     require(path.is_file() and path.suffix.lower() == ".pen", "请选择已保存的 Pen 文件")
@@ -214,24 +221,40 @@ def run(action, file, *, project="", destination="boards", board=None, font_map=
     with host.exclusive(root) as lease:
         canvas.progress(4, "核对当前 AE 工程与画板")
         raw = path.read_bytes()
-        doc = json.loads(raw)
+        doc = pen_local.document(raw) if local else json.loads(raw)
         keys = selected(doc, action, board)
         index_board(doc, keys[0])
+        assets = {}
+        if expected_source is not None:
+            check_assets(doc, root, assets)
+            require(canvas.digest([pen_local.sha(raw), assets]) == expected_source, "保存稿或图片已变化，请重新读取")
         host.begin_request(root, lease, root / "collection", None, action, None, 120)
         lane = host.safe(root / "work" / "requests" / lease[2]["ticket"])
         lane.mkdir(parents=True)
         before = handoff(lane, lease, "probe", prior, cfg, keys)
         added = before[0].count(0)
         message = f"新增 {added} · 复用 {len(keys) - added}"
+        if local and added < len(keys):
+            message += "\n已有合成按 ID 保留。改稿请用单画板同步或导入空工程。"
         if not added and (destination == "boards" or destination == "existing" and all(before[1])):
             return dict(status="unchanged", message=message + "\n已在当前工程中，无需重复导入。")
-        assets = {}
-        check_assets(doc, root, assets)
-        if added:
+        if expected_source is None:
+            check_assets(doc, root, assets)
+        plans = None
+        if local:
+            canvas.progress(9, "仅本地 · 核对已保存的画板和素材")
+            missing = [key for key, found in zip(keys, before[0]) if not found]
+            plans = pen_local.plan(path, raw, doc, missing, assets, fonts)
+            reused = sum(item[3] == "复用" for item in plans.values())
+            message += f"\n仅本地 · 复用记录 {reused} · 直读 {added - reused}"
+            if any(item[0].get("localDirect") for item in plans.values()):
+                message += "\n部分画板无已核验的 Pen 参考帧，请核对文字和渐变。"
+            message += pen_local.warning_text(plans.values())
+        elif added:
             ensure_pen(server)
         folder = reserve_folder(root)
         output = folder / (folder.name + ".aep")
-        parts, notes = prepare(path, folder, raw, assets, keys, before[0], fonts, server)
+        parts, notes = prepare(path, folder, raw, assets, keys, before[0], fonts, server, plans)
         require(source_check({"message": ""}, path, raw, assets)["sourceStatus"] == "current", "稿件已改变，请重新导入")
         canvas.progress(73, "保留已有合成，另存工程副本")
         try:
@@ -247,7 +270,8 @@ def run(action, file, *, project="", destination="boards", board=None, font_map=
                 raise RuntimeError(f"副本未通过核验，请勿覆盖原工程。{exc} · {output}") from exc
             raise
         write_new(folder / "import.json", json.dumps(dict(source=hashlib.sha256(raw).hexdigest(), options=cfg,
-                  keys=keys, before=before, after=after, fonts=notes), ensure_ascii=False, indent=2))
+                  keys=keys, before=before, after=after, fonts=notes,
+                  localRoutes={k: item[3] for k, item in plans.items()} if local else None), ensure_ascii=False, indent=2))
         canvas.progress(100, "工程副本已重开核验")
         place = {"boards": "按画板自身尺寸", "existing": f"已有合成 #{after[2]}", "new": cfg.get("name")}[destination]
         message += f"\n{place} · 重开通过\n{output}"
@@ -261,6 +285,9 @@ def main():
     parser.add_argument("action", choices=("append", "batch"))
     parser.add_argument("file", type=Path)
     parser.add_argument("--server", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", dest="local", action="store_true", default=True, help="Use only local files (default)")
+    mode.add_argument("--measure", dest="local", action="store_false", help="Measure in Pen, may consume quota")
     parser.add_argument("--board")
     for name in ("project", "comp-id", "comp-name", "width", "height", "fps", "seconds", "font-map"):
         parser.add_argument("--" + name, default="")

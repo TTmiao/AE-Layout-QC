@@ -21,6 +21,9 @@ class HostDiscoveryTests(unittest.TestCase):
         self.trusted = {}
         self.processes, self.registry = {"AfterFX": [], "Pen": []}, {"ae": [], "pen": []}
         for key, stub in (("_running", self.processes.__getitem__),
+                          ("_ae_snapshot", lambda: [dict(exe=str(path), pid=i+1, window=True,
+                                                       localSession=True, manager=None)
+                                                    for i, path in enumerate(self.processes["AfterFX"])]),
                           ("_registry", self.registry.__getitem__),
                           ("_roots", lambda: [self.root]),
                           ("_publisher_info", lambda p: self.trusted.get(p, ("", "", "")))):
@@ -57,6 +60,27 @@ class HostDiscoveryTests(unittest.TestCase):
                                str(self.root / "stale"), "", '"%s"' % active]
         self.assertEqual(hosts.running_ae(), [active, active])
         self.assertEqual(hosts.find_ae(), [active, custom, other])
+
+    def test_dynamic_link_does_not_hide_a_second_desktop_or_untrusted_worker(self):
+        exe = self.ae("Adobe/Adobe After Effects 2027")
+        parent = self.file(self.root / "Premiere/dynamiclinkmanager.exe",
+                           ("Adobe Inc.", "Dynamic Link", "dynamiclinkmanager.exe"))
+        desk = dict(exe=str(exe), pid=42, window=True, localSession=True, manager=None)
+        worker = dict(desk, pid=23, window=False, manager=str(parent))
+        with patch.object(hosts, "_ae_snapshot", return_value=[worker, desk]):
+            self.assertEqual(hosts.ae_desktops(), [(exe, 42)])
+            self.assertEqual(hosts.running_ae(), [exe])
+        with patch.object(hosts, "_ae_snapshot", return_value=[worker]):
+            self.assertEqual(hosts.running_ae(), [])
+        with patch.object(hosts, "_ae_snapshot", return_value=[dict(worker, window=True), desk]):
+            self.assertEqual(hosts.running_ae(), [exe, exe])
+        for change in (dict(manager=None), dict(manager=str(self.root / "dynamiclinkmanager.exe")),
+                       dict(manager=str(exe)), dict(localSession=False), dict(exe=str(self.root / "AfterFX.exe"))):
+            with self.subTest(change=change), patch.object(hosts, "_ae_snapshot",
+                                                         return_value=[desk, dict(worker, **change)]):
+                self.assertEqual(hosts.ae_desktops()[1][1], 0)
+                with self.assertRaises(RuntimeError):
+                    hosts.running_ae()
 
     def test_invalid_installations_are_not_a_fallback(self):
         self.ae("Adobe/Adobe After Effects 2027", None)

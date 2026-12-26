@@ -87,22 +87,27 @@ def exclusive(root):
             kernel.CloseHandle(mutex)
 
 
-def desktop_ae(override):
+def desktop_ae(override, lease=None):
     if os.name != "nt":
         raise OSError("Windows After Effects is required")
     # A transient AfterFX -s sender can still be exiting when a readback starts.
     # Wait for an unambiguous target. Never pick the first of multiple instances.
     for attempt in range(3):
-        paths = pen_hosts.running_ae()
-        if len(paths) == 1:
+        targets = pen_hosts.ae_desktops()
+        if len(targets) == 1 and targets[0][1]:
             break
         if attempt < 2:
             time.sleep(.35)
-    if len(paths) != 1:
-        raise RuntimeError("请只打开一个 After Effects 实例，并保存当前工程")
-    exe = Path(override) if override else paths[0]
-    if paths[0] != exe or not pen_hosts.is_ae(exe):
+    else:
+        if any(not pid for _, pid in targets):
+            raise RuntimeError("有未确认的 AE 后台进程，请等待 AE 就绪后再试")
+        raise RuntimeError("请只打开一个 After Effects 主窗口，并保存当前工程")
+    active, pid = targets[0]
+    exe = Path(override) if override else active
+    if active != exe or not pen_hosts.is_ae(exe):
         raise ValueError("AE 路径或签名不匹配，请用 --ae 指定已打开的官方 AfterFX.exe")
+    if lease is not None and lease[2].setdefault("aePID", pid) != pid:
+        raise RuntimeError("操作期间 AE 窗口已更换，请核对工程后重试")
     return exe
 
 
@@ -126,6 +131,13 @@ def board_identity(root, revision):
 def wrapper(lease, prior, target, job, marker, stage="import", identity=None, original=None):
     """Only reopen the expected, clean project. An expired request cannot run."""
     lock, nonce = lease[:2]
+    pid = lease[2].get("aePID")
+    if type(pid) is not int or pid <= 0:
+        raise ValueError("Missing AE desktop identity")
+    # AfterFX -s routes by application, not PID. Ask a direct child of the
+    # receiving AE for its parent, using base Python to avoid venv redirectors.
+    python = getattr(sys, "_base_executable", None) or sys.executable
+    probe = subprocess.list2cmdline([python, "-I", "-B", "-S", "-c", "import os;print(os.getppid())"])
     return """(function () {
 var lease=File(%s), marker=File(%s), p=app.project;
 function ensure(ok,msg){if(!ok)throw Error(msg);}
@@ -150,6 +162,8 @@ function checkBoard(p,id){
 var switched=false,wasOpen=!!p.file,original=%s;
 try {
  ensure(isCurrent(),'Expired request');
+ ensure(!app.isRenderEngine && /^\\s*%d\\s*$/.test(String(system.callSystem(%s))),
+        'Wrong AE process: check the active desktop');
  var started=File(marker.fsName+'.started');
  ensure(!started.exists&&started.open('w'),'Cannot record AE start');
  started.writeln('START');started.close();
@@ -221,7 +235,7 @@ try {
 }
 })();
 """ % (quote(lock), quote(marker), quote(nonce),
-       json.dumps(original, ensure_ascii=True).replace("#", r"\u0023"),
+       json.dumps(original, ensure_ascii=True).replace("#", r"\u0023"), pid, quote(probe),
        quote(prior) if prior else "null", quote(target) if target else "null",
        quote(job) if job else "null", quote(stage),
        json.dumps(identity, ensure_ascii=True).replace("#", r"\u0023"), quote(nonce))
@@ -349,7 +363,7 @@ def begin_request(root, lease, state, head, action, ae, timeout):
 
 def dispatch(root, lease, revision, previous, stage, job, ae, timeout):
     identity = board_identity(root, revision) if stage in ("open", "rollback", "recover") else None
-    exe = desktop_ae(ae)
+    exe = desktop_ae(ae, lease)
     lane = safe(root / "work" / revision)
     lane.mkdir(parents=True, exist_ok=True)
     basename = stage + "-" + secrets.token_hex(8)
@@ -369,7 +383,8 @@ def dispatch(root, lease, revision, previous, stage, job, ae, timeout):
     # later becomes unwritable. Only a terminal response clears this record.
     pending = pending_path(root)
     context = lease[2] if len(lease) > 2 else {}
-    tracked = bool(context) and stage != "probe"
+    # A standalone inspection has a bound PID but no publication to recover.
+    tracked = "ticket" in context and stage != "probe"
     if tracked:
         mark_pending(pending, dict(context, revision=revision, key=basename))
     try:
@@ -455,8 +470,28 @@ def verified(root, board, revision):
     return data
 
 
+def template_local(doc, rev, board, tree, raw, assets):
+    """Measure the same saved information-board tree without opening a Pen session."""
+    from pen_artwork import index_board
+    from pen_capture import freeze_images
+    from pen_components import expand
+    from pen_offline_layout import measure
+    _, index = index_board(tree, board)
+    rows = measure(expand(tree, board))
+    bridge.require([n["id"] for n, _, _, _ in rows] == list(index), "组件画板请用自由画板导入")
+    nodes = [dict(n, parent=parent, bounds=b) for n, parent, b, _ in rows]
+    data = dict(board=board, source=hashlib.sha256(raw).hexdigest(), revision=rev, nodes=nodes,
+                assets=assets, localDirect=True)
+    if assets:
+        data["media"] = freeze_images(doc.parent, assets, assets)
+    path = layout_path(doc.parent, rev)
+    path.parent.mkdir(exist_ok=True)
+    bridge.write_new(path, json.dumps(data, ensure_ascii=False, indent=1, allow_nan=False))
+    return path
+
+
 def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
-        keep=(), ae=None, server=None, timeout=120, target=None, driver=dispatch):
+        keep=(), ae=None, server=None, timeout=120, target=None, driver=dispatch, local=False):
     doc = safe(Path(file).absolute())
     if doc.suffix.lower() != ".pen":
         raise ValueError("Choose an existing .pen file")
@@ -521,7 +556,12 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
             return reply("pass", dest, "已回退 AE 工程，Pen 原稿保持不变")
 
         fingerprint = hashlib.sha256(raw).hexdigest()
-        binding = hashlib.sha256(json.dumps([list(nodes.values()), assets], sort_keys=True,
+        inputs = [list(nodes.values()), assets]
+        if local:
+            page_theme = next((p.get("theme") for p in tree["children"] if p.get("type") == "page"
+                               and any(c["id"] == board for c in p.get("children", []))), None)
+            inputs += ["local", tree.get("variables"), tree.get("themes"), tree.get("theme"), page_theme]
+        binding = hashlib.sha256(json.dumps(inputs, sort_keys=True,
                                             allow_nan=False).encode()).hexdigest()
         opts = dict(mode=mode, duration=duration, keep=sorted(set(keep)))
         if last:
@@ -530,7 +570,8 @@ def run(action, file, board=None, previous=None, mode="smart", duration=2.5,
                     history[last].get("options") == opts):
                 return reply("unchanged", last, "已保存的 Pen 画板和同步选项未变，未操作 AE。可用 open 打开当前验收版")
         rev = reserve(root)
-        layout = capture(doc, rev, board, server, snapshot_assets=assets)
+        layout = (template_local(doc, rev, board, tree, raw, assets) if local
+                  else capture(doc, rev, board, server, snapshot_assets=assets))
         if (layout != layout_path(root, rev) or bridge.load(layout)["source"] != fingerprint or
                 bridge.load(layout)["board"] != board):
             raise ValueError("Source changed during capture")
@@ -574,6 +615,7 @@ def main():
     parser.add_argument("--keep", action="append", default=[])
     parser.add_argument("--ae", type=Path)
     parser.add_argument("--server", type=Path)
+    parser.add_argument("--measure", dest="local", action="store_false", help="Explicitly request Pen measurement")
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
     try:

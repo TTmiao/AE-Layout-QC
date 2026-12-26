@@ -46,6 +46,7 @@ def num(value, label, low=-1e6, high=1e6):
 
 
 def paint(value, label):
+    opacity = 1
     if isinstance(value, list):
         enabled = [item for item in value if not isinstance(item, dict) or item.get("enabled", True)]
         require(len(enabled) <= 1, "Multiple paints at " + label)
@@ -57,6 +58,7 @@ def paint(value, label):
             value.get("blendMode", "normal") == "normal" and value.get("type") == "color",
             "Unsupported fill at " + label,
         )
+        opacity = num(value.get("opacity", 1), "paint opacity", 0, 1)
         value = value.get("color")
     if value is None:
         return None
@@ -69,7 +71,8 @@ def paint(value, label):
     s = value[1:]
     if len(s) < 5:
         s = "".join(c * 2 for c in s)
-    return (s + "ff" if len(s) == 6 else s).upper()
+    rgba = (s + "ff" if len(s) == 6 else s).upper()
+    return rgba[:6] + "%02X" % round(int(rgba[6:], 16) * opacity)
 
 
 def face(family, weight):
@@ -245,7 +248,7 @@ def item(n, parent, assets):
     color = paint(fill, key)
     stroke = paint(n.get("stroke"), key)
     if typ == "text":
-        text = n.get("content")
+        text = n.get("localWrappedText", n.get("content"))
         require(
             isinstance(text, str) and text.strip() and "\0" not in text and color and not stroke,
             "Use plain, nonempty text at " + key,
@@ -339,7 +342,7 @@ def compile_scene(data):
             node["visible"] &= by_id[n["parent"]]["visible"]
         result.append(node)
         children = groups[key]
-        if n.get("layoutIncludeStroke") and n.get("stroke"):
+        if n.get("layoutIncludeStroke") and n.get("stroke") and not n.get("localStrokeLayout"):
             require(not children, "Check stroke-dependent layout at " + key)
         for child in reversed(children) if n.get("layoutReversed") else children:
             walk(child, depth + 1)

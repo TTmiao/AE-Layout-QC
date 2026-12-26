@@ -39,7 +39,9 @@ def fingerprint(root, rev):
     """Bind review to the saved candidate, not the mutable working Pen document."""
     paths = [layout_path(root, rev), root / "work" / rev / "pen" / "input.pen"]
     paths += [record(root, rev, f) for f in ("scene.json", "AE.json", "reopen.json",
-                                            "AE.png", "reopen.png", "Pen.png")]
+                                            "AE.png", "reopen.png")]
+    if not load(record(root, rev, "scene.json")).get("localDirect"):
+        paths.append(record(root, rev, "Pen.png"))
     return digest([checksum(p) for p in paths])
 
 

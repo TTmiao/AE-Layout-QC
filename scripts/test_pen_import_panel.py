@@ -205,7 +205,8 @@ for(const action of ["append","batch"])for(let i=0;i<3;i++){
     @unittest.skipUnless(shutil.which("node"), "Node required for panel simulation")
     def test_board_browsing_keeps_import_failure_until_success_or_document_change(self):
         source = ui.panel_template()
-        functions = (source[source.index("    function trim("):source.index("    function setMode(")] +
+        functions = (source[source.index("    function sourcePicker("):source.index("    var notice=")] +
+                     source[source.index("    function trim("):source.index("    function setMode(")] +
                      source[source.index("    function report("):source.index("    function modal(")] +
                      source[source.index("    function waitingForImport("):
                             source.index("\n    }", source.index("    function selectBoard(")) + 6] + "\n" +
@@ -217,7 +218,9 @@ let ledger=null,sourceWarning="",pending=null,viewed=null,wired=false,checkedPro
 let problemState=false,response=2,labels=[],buttons={},list;
 const choose={},browse={},settings={},status={},statusLine={},controls=[],detail={},state={},summary={},progress={};
 const File=name=>({name,exists:true}),isCanvas=()=>true,repaint=()=>{},arrange=()=>{},readVersionsSoon=()=>{};
-const group=()=>({}),button=(_,icon,title)=>buttons[title]={enabled:true},dialogAction=()=>{},importTarget=()=>()=>[];
+let reader;
+const group=()=>({add(){return reader={preferredSize:{},set selection(i){this.item={index:i}},get selection(){return this.item}}}}),
+      button=(_,icon,title)=>buttons[title]={enabled:true},dialogAction=()=>{},importTarget=()=>()=>[];
 function label(_,value){const item={value};labels.push(item);return item;}
 const brand=0,ink=1,sub=2;
 function modal(){
@@ -233,6 +236,7 @@ for(const action of ["append","batch","sync"]){
     for(const input of [2,"double","pick"]){
         response=input;
         finish("boards",choices);
+        assert.equal(reader.selection.index,0);
         assert.equal(state.text,"待导入");assert.equal(progress.value,0);
         assert.ok(summary.text.includes(error));assert.ok(labels.some(l=>l.helpTip===error));
         if(input!==2)assert.equal(board.text,"a");

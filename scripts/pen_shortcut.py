@@ -50,6 +50,14 @@ def import_options(action, board, project, destination, comp_id, comp_name, widt
 
 def command(action, file, board, mode, duration, bind="", reuse="", follow="", target="", reviewed="",
             guard="", name="", title="", author="", note="", font_map="", *options):
+    reading = action in IMPORTS + ("sync", "fork")
+    measured = mode == "canvas-measured"
+    if mode in ("canvas-local", "canvas-measured"):
+        if not reading:
+            raise ValueError("读取模式只用于自由画板导入和同步")
+        mode = "canvas"
+    # Older running panels only know "canvas". A measurement must be explicit.
+    local = mode == "canvas" and reading and not measured
     if action not in PANEL_ACTIONS or mode not in MODES or not 1 <= float(duration) <= 3:
         raise ValueError("Expected a supported action, mode and 1–3 seconds")
     doc = Path(file)
@@ -89,7 +97,11 @@ def command(action, file, board, mode, duration, bind="", reuse="", follow="", t
     if mode != "canvas":
         argv.extend(["--mode", mode, "--duration", str(float(duration))])
     receipt = HERE.parent / ".ae-layout-qc-install.json"
-    if receipt.is_file():
+    if local:
+        argv.append("--local")
+    elif measured:
+        argv.append("--measure")
+    if measured and receipt.is_file():
         selected = json.loads(receipt.read_text("utf-8")).get("server")
         if selected:
             # The receiving process validates the executable and its publisher.
@@ -101,8 +113,7 @@ def command(action, file, board, mode, duration, bind="", reuse="", follow="", t
                 r"[0-9a-f]{16}=(?:inter|arial|yahei)(?:,[0-9a-f]{16}=(?:inter|arial|yahei))*", font_map):
             raise ValueError("Invalid panel font mapping")
         argv.append("--font-map=" + font_map)
-    if action=="pull":argv.append("--open-copy")
-    if action == "fork" or (action == "rollback" and target):
+    if action == "fork" and measured:
         argv.append("--open-copy")
     if target:argv.append("--target="+target)
     for key, value in (("guard", guard), ("name", name), ("title", title), ("author", author), ("note", note)):
@@ -147,9 +158,20 @@ def panel_faces(payload):
         selected = [row["id"] for row in boards(doc)]
         if not board and len(selected) != 1:
             return "PENQC_SELECT_BOARD"
-    groups = (board_nodes(doc, key, instances=True)[1] for key in selected if key not in excluded)
+    def text_nodes(key):
+        from pen_components import expand
+        try:
+            stack = [expand(doc, key)]
+        except ValueError:
+            # An explicit Pen measurement may still resolve unsupported local features.
+            yield from board_nodes(doc, key, instances=True)[1].values()
+            return
+        while stack:
+            current = stack.pop()
+            yield current
+            stack.extend(reversed(current.get("children", [])))
     rows = {}
-    for n in (node for group in groups for node in group.values()):
+    for n in (node for key in selected if key not in excluded for node in text_nodes(key)):
         family, weight = n.get("fontFamily"), n.get("fontWeight", 400)
         if (n["type"] != "text" or not isinstance(family, str)
                 or family.startswith("$") or str(weight).startswith("$")):

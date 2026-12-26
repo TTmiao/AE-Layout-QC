@@ -657,7 +657,8 @@ class Panel(unittest.TestCase):
 
     def test_legacy_actions_and_read_only_picker(self):
         self.assertIn("--mode", command("sync", self.file, "", "smart", 2.5))
-        self.assertIn("--open-copy", command("pull", self.file, "", "canvas", 2.5))
+        self.assertNotIn("--open-copy", command("pull", self.file, "", "canvas", 2.5))
+        self.assertNotIn("--open-copy", command("rollback", self.file, "", "canvas", 2.5, target="V12"))
         self.assertIn("--target=V12", command("rollback", self.file, "", "canvas", 2.5, target="V12"))
         self.assertRaises(ValueError, command, "pull", self.file, "", "smart", 2.5)
         self.assertNotIn("--mode", command("boards", self.file, "", "manual", 2.5))

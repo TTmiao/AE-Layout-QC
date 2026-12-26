@@ -7,6 +7,14 @@
     // Keep the working draft local to this panel. Settings are applied only on OK.
     var doc={text:cfg.file},board={text:cfg.board},seconds={text:String(cfg.duration)};
     var canvasMode=cfg.mode===3,modeIndex=canvasMode?0:cfg.mode;
+    function sourcePicker(d){
+        var row=group(d,false);
+        label(row,"读取方式",ink);
+        var choice=row.add("dropdownlist",undefined,["仅本地 · 不调用 Pen","本次 Pen 实测 · 可能消耗额度"]);
+        choice.preferredSize.width=260;
+        choice.selection=doc.measureOnce?1:0;
+        return choice;
+    }
     var notice=cfg.file?"点「选择画板」追加或全部导入。":"选择 .pen 文件，再选画板和导入目标。";
     var summary={text:notice},state={text:"就绪"},progress={value:0};
     var checkedProject="",ledger=null,sourceWarning="",importIssue=null;
@@ -36,7 +44,7 @@
         else if(project.numItems)aeState="未命名";
         destination=project&&project.file?brief(shortName(project.file),26):"AE "+app.version.split(".")[0];
         note=canvas?(pending?"绑定 "+pending.bind.length+"    复用 "+pending.reuse.length+
-             (pending.follow?"    跟随新组":"")+"    ·    本次生效":"自由画板 · 保留动效并另存"):
+             (pending.follow?"    跟随新组":"")+"    ·    本次生效":(doc.measureOnce?"自由画板 · 本次 Pen 实测":"自由画板 · 仅本地")):
              ["智能重排 · "+seconds.text+" 秒","锁定时间 · "+seconds.text+" 秒","新行静止"][modeIndex];
         choose.caption=file?shortName(file):"选择 Pen 设计稿";
         choose.placeholder=!file;
@@ -62,7 +70,7 @@
     }
     function setMode(canvas){
         if(working||canvas===canvasMode)return;
-        canvasMode=canvas;refresh();
+        doc.measureOnce=false;canvasMode=canvas;refresh();
         summary.text=note+(canvas?"":" · 在设置中调整");repaint(detail);
     }
     free.onClick=function(){setMode(true);};
@@ -176,7 +184,8 @@
         timing.visible=!isCanvas();if(isCanvas()){timing.maximumSize.height=0;timing.preferredSize.height=0;}
         mode.onChange=function(){dur.enabled=mode.selection.index!==2;};
         mode.onChange();
-        var hint=label(d,isCanvas()?"图层匹配按画板和图层 ID 识别。":"入场范围为 1 至 3 秒。",brand,true);
+        var reader=isCanvas()?sourcePicker(d):null;
+        var hint=label(d,isCanvas()?"仅本地优先复用记录，无法还原时会停止。":"入场范围为 1 至 3 秒。",brand,true);
         var row=group(d,false);
         dialogAction(row,d,"cancel","取消",false);
         var apply=dialogAction(row,d,"check","应用设置",true);
@@ -189,6 +198,7 @@
                 seconds.text=val;
             }
             modeIndex=mode.selection.index;
+            if(reader)doc.measureOnce=reader.selection.index===1;
             var changed=file!==trim(doc.text)||id!==trim(board.text);
             doc.text=file;board.text=id;
             if(changed)refresh();else describe();
@@ -204,7 +214,7 @@
         var picked=File.openDialog("选择 Pen 保存稿","*.pen");
         if(picked){
             if(doc.text!==picked.fsName)board.text="";
-            doc.text=picked.fsName;refresh();
+            doc.measureOnce=false;doc.text=picked.fsName;refresh();
         }
     };
     browse.onClick=function(){request("boards");};

@@ -240,6 +240,27 @@ class CaptureTest(unittest.TestCase):
 
 
 class DesktopBridgeTests(unittest.TestCase):
+    def test_plan_limit_is_terminal_and_never_leaks_service_details(self):
+        from pen_artwork import wait_for
+        from unittest.mock import MagicMock
+        text = "The user's pen.dev plan usage limit has been reached. extra details"
+        for error in ({"error": {"code": -32603, "message": text}},
+                      {"result": {"isError": True, "content": [{"type": "text", "text": text}]}}):
+            proc = MagicMock()
+            proc.stdin = BytesIO()
+            proc.stdout = BytesIO(b"".join(json.dumps(x).encode() + b"\n" for x in (
+                {"id": 1, "result": {"serverInfo": {"name": "pencil"}}},
+                {"id": 3, "result": {"tools": [{"name": "execute", "inputSchema": {}}]}},
+                {"id": 4, **error})))
+            with patch.object(pen.pen_hosts, "select_server", return_value="signed.exe"), \
+                    patch.object(pen.subprocess, "Popen", return_value=proc), \
+                    patch.object(pen.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                    pen.desktop(None) as (_, call), self.assertRaises(pen.PenUsageLimit) as exc:
+                wait_for(lambda: call("execute", {}))
+            self.assertIn("额度已用完", str(exc.exception))
+            self.assertNotIn("extra details", str(exc.exception))
+        self.assertIsNone(pen._check_usage("desktop unavailable"))
+
     def test_untrusted_or_ambiguous_bridge_never_runs(self):
         with patch.object(pen.pen_hosts, "select_server", side_effect=ValueError("untrusted")), \
                 patch.object(pen.subprocess, "Popen") as launch:

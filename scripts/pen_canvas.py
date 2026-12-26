@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import pen_sync as host
+import pen_local
 import pen_versions as versions
 from pen_artwork import capture, index_board
 from pen_bridge import load, require, valid_revision, write_new
@@ -202,7 +203,8 @@ def verify(root, board, rev):
     )
     prior = scene.get("previous")
     inspect_result(scene, saved, read, load(record(root, prior, "AE.json")) if prior else None)
-    frames = [record(root, rev, key + ".png") for key in ("AE", "reopen", "Pen")]
+    labels = ("AE", "reopen") if scene.get("localDirect") else ("AE", "reopen", "Pen")
+    frames = [record(root, rev, key + ".png") for key in labels]
     images = []
     for path in frames:
         with Image.open(path, formats=["PNG"]) as im:
@@ -388,8 +390,10 @@ class _Session:
             driver(root, lease, rev, rev, "reopen", second, ae, timeout)
             progress(91, "核对图层和渲染结果")
             _, measured = verify(root, self.board, rev)
-            progress(95, "生成差异分布和报告")
-            comparison = compare_frame(root, scene, record(root, rev, "AE.png"), sample=measured.get("sample"))
+            comparison = {}
+            if not scene.get("localDirect"):
+                progress(95, "生成差异分布和报告")
+                comparison = compare_frame(root, scene, record(root, rev, "AE.png"), sample=measured.get("sample"))
             versions.add_version(self.book, root, self.path, scene, prior, fork_name)
             history = self.state["history"]
             history[rev] = dict(previous=head, binding=binding, nativeAlignment=True, rootClip=True)
@@ -412,9 +416,21 @@ def _binding(root, doc, nodes, old_layout, previous, delta):
     """Compute the document identity and include same-path asset replacements in the diff."""
     assets = {}
     check_assets(doc, root, assets)
-    plan_view = listing(nodes)
+    has_refs = any(n["type"] == "ref" for n in nodes)
+    themed = doc.get("variables") or doc.get("themes") or doc.get("theme") or any(
+        p.get("theme") for p in doc["children"] if p.get("type") == "page")
+    try:
+        plan_view = listing(nodes)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        # The raw preview can contain unresolved paint variables. Do not require
+        # local measurement to open a verified snapshot or return existing edits.
+        if not (themed or has_refs):
+            raise
+        plan_view = listing([])
+        plan_view["instances"] = [n["id"] for n in nodes if n["type"] == "ref"]
+        plan_view["approximate"] = [nodes[0]["id"]]
     # References can depend on a component or variant outside the selected tree.
-    deps = doc if plan_view["instances"] else doc.get("variables")
+    deps = doc if has_refs or themed else doc.get("variables")
     binding = digest([nodes, assets, deps])
     if plan_view["instances"] and old_layout and previous["binding"] != binding:
         delta["changed"] += [k for k in plan_view["instances"] if k not in delta["changed"]]
@@ -428,20 +444,26 @@ def _binding(root, doc, nodes, old_layout, previous, delta):
     return assets, plan_view, binding
 
 
-def _prepare(session, prior, raw, nodes, assets, adopted, server, bind, reuse, follow, fork, fonts):
+def _prepare(session, prior, raw, nodes, assets, adopted, server, bind, reuse, follow, fork, fonts, local_item=None):
     root, path, board = session.root, session.path, session.board
     head, book = session.head, session.book
     rev = host.reserve(root)
-    progress(25, "Pen 实测尺寸与外观")
-    layout = capture(path, rev, board, server)
-    require(layout == host.layout_path(root, rev), "Unexpected capture path")
-    data = load(layout)
+    if local_item is not None:
+        progress(25, "仅本地 · " + local_item[3] + "画板")
+        data = pen_local.store(local_item, path, rev)
+    else:
+        progress(25, "Pen 实测尺寸与外观")
+        layout = capture(path, rev, board, server)
+        require(layout == host.layout_path(root, rev), "Unexpected capture path")
+        data = load(layout)
     require(
         data["board"] == board and data["source"] == hashlib.sha256(raw).hexdigest(),
         "Source changed during capture",
     )
     progress(45, "建立图层关系和素材快照")
     scene = compile_scene(data)
+    if local_item is not None:
+        pen_local.mark(scene, data, local_item)
     if fonts:
         apply_fonts(scene, fonts)
         scene["fontMap"] = fonts
@@ -484,10 +506,11 @@ def run(
     follow=False,
     reviewed=None,
     open_copy=False,
-    guard=None, name="", title="", author="", note="", font_map="",
+    guard=None, name="", title="", author="", note="", font_map="", local=False, expected_source=None,
 ):
     """Mutations always require one clean, known AE instance and a nonexpired lease."""
     path = _validate(action, file, timeout, target, guard, bind, reuse, follow, open_copy)
+    require(not local or (action in ("sync", "fork") and not open_copy), "仅本地模式不启动 Pen")
     root = path.parent
     fork = action == "fork"
     require(not font_map or action == "sync", "Font mappings require free canvas sync")
@@ -495,7 +518,7 @@ def run(
     with (host.nullcontext() if action in READ_ONLY else host.exclusive(root)) as lease:
         progress(6, "读取 Pen 保存稿")
         raw = path.read_bytes()
-        doc = json.loads(raw)
+        doc = pen_local.document(raw) if local else json.loads(raw)
         if action == "boards":
             options = boards(doc)
             return dict(status="pass", boards=options, message=f"找到 {len(options)} 个画板")
@@ -540,13 +563,15 @@ def run(
             )
 
         assets, plan_view, binding = _binding(root, doc, nodes, old_layout, history.get(head), delta)
+        if expected_source is not None:
+            require(digest([pen_local.sha(raw), assets]) == expected_source, "保存稿或图片已变化，请重新读取")
         rounded = nodes[0].get("clip") and nodes[0].get("cornerRadius")
         upgrade = bool(head and (not history[head].get("nativeAlignment")
                                  or (rounded and not history[head].get("rootClip"))))
         if action == "diff":
             hint = "升级图层对齐或圆角裁切，将另存一次新工程。\n" if upgrade else ""
             return dict(
-                result(head, hint + "保存稿预检 · 组件内部与变量以同步时实测为准\n" + summary(plan_view)),
+                result(head, hint + "保存稿预检 · 组件和变量在同步时展开\n" + summary(plan_view)),
                 appearance=plan_view,
                 suggestions=inspect_layers(nodes, old_layout["nodes"], {}, stamp)["suggestions"]
                 if head
@@ -557,18 +582,22 @@ def run(
         if fork:
             fonts = prior.get("fontMap", {})
         if action in ("pull", "compare"):
+            require(action != "compare" or not prior or not prior.get("localDirect"),
+                    "此版本为本地直读，没有 Pen 参考帧。如需对照，请选择 Pen 实测后同步。")
             return session.inspect(action, prior, report, raw, doc, old_layout, server, open_copy)
 
         adopted = receipt(path, prior, report, history, board, raw=raw)
         if not fork:
             versions.check_source(book, head, path, adopted)
         if (not fork and head and history[head]["binding"] == binding and not adopted
+                and (not prior.get("localDirect") or (local and prior.get("localEngine") == pen_local.ENGINE))
                 and prior.get("fontMap", {}) == fonts
                 and not upgrade and not versions.modified(root, head, book)):
             require(not (bind or reuse), "No new targets on the saved board")
             return result(head, "画板未改变，保留当前 AE 版本", "unchanged")
+        item = pen_local.plan(path, raw, doc, [board], assets, fonts)[board] if local else None
         data, scene, plan = _prepare(session, prior, raw, nodes, assets, adopted, server,
-                                     bind, reuse, follow, fork, fonts)
+                                     bind, reuse, follow, fork, fonts, item)
         rev = scene["revision"]
         comparison = session.apply(scene, prior, report, plan, raw, name if fork else None,
                                    binding, adopted)
@@ -586,6 +615,11 @@ def run(
             response = versions.open_source(response, path, server, open_copy)
         else:
             response["message"] += " · 待审核，确认稿未变"
+        if local:
+            response["message"] += "\n仅本地 · " + item[3] + "画板"
+            if scene["localDirect"]:
+                response["message"] += " · 无 Pen 参考帧，请核对文字和渐变"
+            response["message"] += pen_local.warning_text([item])
         notes = font_notes(scene["nodes"])
         if notes:
             response["fontNotes"] = notes
@@ -620,9 +654,14 @@ def main():
     )
     parser.add_argument("--reviewed", help="Require an unchanged mapping preview")
     parser.add_argument("--server", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--local", dest="local", action="store_true", default=None, help="Use local files for sync/fork (default)")
+    mode.add_argument("--measure", dest="local", action="store_false", help="Measure in Pen, may consume quota")
     parser.add_argument("--ae", type=Path)
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
+    if args.local is None:
+        args.local = args.action in ("sync", "fork")
     try:
         result = run(**vars(args))
     except Exception as exc:

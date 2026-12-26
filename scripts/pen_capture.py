@@ -22,6 +22,16 @@ from PIL import Image
 import pen_hosts
 
 
+class PenUsageLimit(Exception):
+    """A service limit is not a transient document or desktop connection failure."""
+
+
+def _check_usage(message):
+    # Never echo remote messages, document text or account details into the panel.
+    if isinstance(message, str) and "pen.dev plan usage limit has been reached" in message.lower():
+        raise PenUsageLimit("Pen 额度已用完，无法读取新画板。请在 Pen 查看额度恢复时间。")
+
+
 @contextmanager
 def desktop(server):
     """Start the installed local desktop bridge over stdio for one capture."""
@@ -60,6 +70,8 @@ def desktop(server):
             reply = inbox.get(timeout=40)
         except queue.Empty as e:
             raise TimeoutError("Pen MCP timed out. Check the desktop connection.") from e
+        if reply and reply.get("id") == seq and isinstance(reply.get("error"), dict):
+            _check_usage(reply["error"].get("message"))
         if not reply or reply.get("id") != seq or "error" in reply:
             raise RuntimeError("Pen MCP request failed during " + method)
         return reply["result"]
@@ -69,6 +81,9 @@ def desktop(server):
             raise ValueError("Unsupported tool")
         result = rpc("tools/call", dict(name=name, arguments=args))
         if result.get("isError"):
+            for item in result.get("content") or ():
+                if isinstance(item, dict) and item.get("type") == "text":
+                    _check_usage(item.get("text"))
             raise RuntimeError("Pen could not run " + name + ". Check the saved desktop document.")
         return "\n".join(x["text"] for x in result.get("content", []) if x.get("type") == "text")
 

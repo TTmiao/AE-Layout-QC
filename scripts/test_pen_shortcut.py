@@ -119,13 +119,19 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual(argv[5], action)
                 self.assertIn("--target=V03", argv)
                 self.assertIn("--guard=" + guard, argv)
-                self.assertEqual("--open-copy" in argv, action == "fork")
+                self.assertNotIn("--open-copy", argv)
+                self.assertEqual("--local" in argv, action == "fork")
+                if action == "fork":
+                    measured = request(action, mode="canvas-measured", **options)
+                    self.assertIn("--open-copy", measured)
+                    self.assertIn("--measure", measured)
                 for name, value in options.items():
                     self.assertIn("--" + name + "=" + value.strip(), argv)
                 for invalid in [dict(mode="manual"), dict(token=""), dict(token="g"*64), dict(target="../V03")]:
                     with self.assertRaises(ValueError):
                         request(action, **options, **invalid)
-        self.assertIn("--open-copy", request("rollback", token=""))
+        self.assertNotIn("--open-copy", request("rollback", token=""))
+        self.assertNotIn("--open-copy", ui.command("pull", str(self.doc), "Frame_15", "canvas", 2.5))
         for action, options in [
             ("sync", {}), ("fork", {}), ("fork", dict(name="x" * 33)), ("annotate", dict(author="AI")),
             ("review", dict(title="x")), ("approve", dict(note="a\nb")), ("reject", dict(note=" ")),

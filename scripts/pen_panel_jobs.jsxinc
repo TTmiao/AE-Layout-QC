@@ -273,6 +273,9 @@
     }
     function request(action,target,options){
         if(working)return;
+        var reading=isCanvas()&&/^(append|batch|sync|fork)$/.test(action);
+        var measure=reading&&doc.measureOnce;
+        if(reading||action==="pull"||action==="rollback"||action==="open")doc.measureOnce=false;
         if(tracked(action)&&resumePending(true))return;
         delete $.global[watch+"Read"];
         if(action==="sync"||action==="diff"){wired=false;describe();}
@@ -300,6 +303,7 @@
         }
         if(action==="rollback"&&!target&&!confirmBack())return;
         var option=canvas?"canvas":["smart","locked","manual"][modeIndex];
+        if(reading)option=measure?"canvas-measured":"canvas-local";
         var next=(action==="sync"&&canvas)?pending:null;
         var fields=[action==="snapshot"?"status":action,source,id,option,value,next?next.bind.join(","):"",next?next.reuse.join(","):"",
             next&&next.follow?"1":"",target||"",next?next.reviewHash:""];

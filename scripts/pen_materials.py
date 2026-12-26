@@ -80,6 +80,8 @@ def fallback(n):
         return "stroke"
     if len(items) > 1:
         return "paint stack"
+    if any(e["type"] == "shadow" and e.get("shadowType") == "inner" for e in enabled(n.get("effect"))):
+        return "inner shadow"
     if gradient:
         if (
             typ in ("rectangle", "frame", "ellipse", "path")
@@ -101,8 +103,6 @@ def fallback(n):
         return "paint"
     if typ == "path" and line and n.get("strokeAlignment", "center") != "center":
         return "edge alignment"
-    if any(e["type"] == "shadow" and e.get("shadowType") == "inner" for e in enabled(n.get("effect"))):
-        return "inner shadow"
 
 
 def effects(n):

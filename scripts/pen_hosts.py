@@ -113,9 +113,72 @@ def _running(name):
     return [Path(p) for p in output.splitlines() if p]
 
 
+def _ae_snapshot():
+    """Collect process identities, never project names or command lines in the result."""
+    if os.name != "nt":
+        return []
+    # A hidden process alone is not evidence of Dynamic Link. Check the live
+    # parent, its start time (PID reuse), session and the exact worker switch.
+    script = r"""
+$rows = @(foreach ($p in [Diagnostics.Process]::GetProcessesByName('AfterFX')) {
+    if ($p.HasExited) { continue }
+    $exe = $p.MainModule.FileName
+    if (!$exe) { throw 'Unreadable AfterFX process' }
+    if ($exe -like '*.com') { continue }
+    $window = $p.MainWindowHandle -ne [IntPtr]::Zero
+    $manager = $null
+    if (!$window) {
+        $child = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $p.Id)
+        if ($child -and $child.ExecutablePath -eq $exe -and
+            $child.CommandLine.Trim() -in @('-m', ('"' + $exe + '" -m'), ($exe + ' -m'))) {
+            $parent = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $child.ParentProcessId)
+            if ($parent -and $parent.Name -eq 'dynamiclinkmanager.exe' -and
+                $parent.SessionId -eq $child.SessionId -and $parent.CreationDate -and
+                $parent.CreationDate -le $child.CreationDate) {
+                $manager = $parent.ExecutablePath
+            }
+        }
+    }
+    if ($p.HasExited) { continue }
+    [pscustomobject]@{exe=$exe; pid=$p.Id; window=$window; manager=$manager;
+        localSession=($p.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId)}
+})
+ConvertTo-Json -Compress -InputObject $rows
+"""
+    try:
+        rows = json.loads(_powershell(script))
+        if not isinstance(rows, list):
+            raise ValueError("Invalid AE inventory")
+        return rows
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("无法核实 AE 进程，请检查运行权限") from exc
+
+
+def ae_desktops():
+    """Keep distinct PIDs, including unresolved workers as blockers (PID 0)."""
+    targets = []
+    for row in _ae_snapshot():
+        exe, pid = Path(row["exe"]), row["pid"]
+        if type(pid) is not int or pid <= 0:
+            raise RuntimeError("无法核实 AE 进程号")
+        if row["window"] is True and row["localSession"] is True:
+            targets.append((exe, pid))
+            continue
+        if row["window"] is False and row["localSession"] is True and row["manager"]:
+            manager = Path(row["manager"])
+            if (manager.name.lower() == "dynamiclinkmanager.exe" and is_ae(exe)
+                    and signed_by(manager, ADOBE_PUBLISHERS)):
+                continue
+        targets.append((exe, 0))
+    return targets
+
+
 def running_ae():
-    """Preserve duplicate paths: two PIDs of the same version are still ambiguous."""
-    return _running("AfterFX")
+    """Only verified desktop instances may be reported to the installer."""
+    targets = ae_desktops()
+    if any(not pid for _, pid in targets):
+        raise RuntimeError("存在未确认的 AE 进程，请等待 AE 就绪")
+    return [exe for exe, _ in targets]
 
 
 def running_pen():

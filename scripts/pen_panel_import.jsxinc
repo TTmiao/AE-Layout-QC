@@ -80,7 +80,7 @@
             if(r[1]===trim(board.text))idx=i;
         }
         var readTarget=canvas?importTarget(d):null;
-        if(canvas)label(d,"导入新画板时按需启动 Pen，不会自动安装。",sub,true);
+        var reader=canvas?sourcePicker(d):null;
         if(importIssue){
             var errorLine=label(d,"上次导入提示 · "+brief(importIssue.text.split(/\r?\n/)[0],22),brand,true);
             errorLine.preferredSize=[canvas?446:412,20];
@@ -100,6 +100,7 @@
         list.onChange=function(){yes.enabled=!!list.selection;if(canvas)add.enabled=yes.enabled;};
         list.selection=idx;list.onDoubleClick=function(){if(yes.enabled)d.close(1);};
         var result=d.show();
+        if(reader&&(result===1||result===3||result===4))doc.measureOnce=reader.selection.index===1;
         if(result===4&&options){request("batch","",options);return;}
         if((result!==1&&result!==3)||!list.selection)return;
         var item=rows[list.selection.index];

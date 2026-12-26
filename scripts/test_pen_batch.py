@@ -135,7 +135,9 @@ class ImportBoards(unittest.TestCase):
         self.assertEqual(self.project.read_bytes(), b"original")
 
     def test_collection_requires_exact_project_and_idle_handoff(self):
-        source = batch.host.wrapper(("lease", "nonce"), self.project, None, "job", "reply", "collection")
+        source = batch.host.wrapper(("lease", "nonce", {"aePID": 42}), self.project, None,
+                                    "job", "reply", "collection")
+        self.assertLess(source.index("system.callSystem"), source.index("$.evalFile"))
         self.assertLess(source.index("!!prior===!!p.file"), source.index("app.open(prior)"))
         self.assertIn("app.scheduleTask", source)
         self.assertIn("isCurrent())finish('DONE')", source)
