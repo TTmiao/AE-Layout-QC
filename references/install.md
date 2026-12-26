@@ -2,6 +2,20 @@
 
 [English](#english)　·　[中文首页](../README.md)　·　[画板练习](studio.md)　·　[排版自检](../docs/guide.zh-CN.md)
 
+<a id="pen-local"></a>
+## 仅本地导入与可选 MCP
+
+在解压目录先运行下方的 `plan`，再执行 `python -B scripts/pen_install.py install --agent codex`。升级时用 `repair` 替代 `install`，宿主按实际情况指定。省略下载和启动 Pen 的参数。检查安装结果中 `filesStatus` 为 `installed` 或 `unchanged`，且 `skill`、`panelFile` 均为 `verified`。安装器的 `verify` 还会检查官方 Pen 连接。未连接时总状态可能是 `pending`，请核对具体字段。保存工作并重启 AE，在「自由画板 → 选择画板 → 仅本地」用空工程试导入。PR 可保持打开。
+
+**可选的本地 MCP** 供智能体调用。只使用 AE 面板可以跳过。以下示例在解压目录用 PowerShell 和 Python 3.13 运行。先选定允许访问的本机项目目录，将其绝对路径替换到命令中。保留解压目录和此 Python 环境。
+
+1. 创建独立环境 `python -m venv .venv-pen-local`
+2. 安装依赖 `& .\.venv-pen-local\Scripts\python.exe -m pip install -r requirements.txt "mcp==1.30.0"`
+3. 先检查同名服务 `codex mcp get pen-local`
+4. 仅在尚未注册时添加 `codex mcp add pen-local -- (Resolve-Path .\.venv-pen-local\Scripts\python.exe).Path -I -B -X utf8 (Resolve-Path .\scripts\pen_mcp.py).Path --root "<项目目录绝对路径>"`
+
+若已有同名服务，请核对启动参数，保留原配置。重新加载客户端后，用 `pen_boards` 列出已保存文件的画板，`pen_inspect` 检查图层，`pen_changes` 检查文件或图片变化。写入前重新获取 `revision`。用 `pen_edit_copy` 另存修改，用 `ae_import_boards` 导入，或用 `ae_sync_board` 同步单板、`ae_return_copy` 回传副本。
+
 ## 从一台新电脑开始
 
 下列命令从官方仓库 [TTmiao/ae-layout-qc](https://github.com/TTmiao/ae-layout-qc/releases/latest) 的正式版解压目录运行。安装源和目标目录分开。请保留源文件，方便日后修复或卸载。安装器支持 Windows，自动获取 Pen 适用于 Windows x64。AE 由使用者自行安装并授权。旧版 AE 可能缺少字体、文字或图层接口，找到目录后仍要实测。
@@ -55,7 +69,7 @@ python -B scripts/pen_install.py verify --agent codex --smoke-dir "$check"
 
 ## 更新与修复
 
-- 升级至 v1.2.2 时，先保存工程并备份完整项目目录，连同 `work`、`核验`、素材和各方案的 Pen 文件一起保留。将新版解压到独立目录，按首次安装的步骤先用 `plan` 确认目标，再在新版目录运行 `repair`。沿用原宿主、目标与 Python 版本。面板已拆成多个源文件，请使用完整安装包。
+- 升级至 v1.3.0 时，先保存工程并备份完整项目目录，连同 `work`、`核验`、素材和各方案的 Pen 文件一起保留。将新版解压到独立目录，按首次安装的步骤先用 `plan` 确认目标，再在新版目录运行 `repair`。沿用原宿主、目标与 Python 版本。面板已拆成多个源文件，请使用完整安装包。
 - 检测到手动改动时先比对，处理冲突后再继续。只有明确同意备份并替换列出的文件时才加 `--replace`。替换和卸载前的文件在报告的 `backup` 目录，位于 Windows 本地应用数据的 `AELayoutQC/backups`。如需恢复，先保存工作，按备份内的 `skill` 和 `panel` 相对位置还原对应文件。安装程序不会自动提升权限。
 - 已通过 Git 安装的 Skill 需先保存本地改动并用 Git 更新。不覆盖有差异的仓库。从匹配版本运行安装器可单独装面板。
 
@@ -63,7 +77,7 @@ python -B scripts/pen_install.py verify --agent codex --smoke-dir "$check"
 python -B scripts/pen_install.py repair --agent codex
 ```
 
-核对 `filesStatus` 为 `installed` 或 `unchanged`，再按上文执行 `verify` 检查文件和连接。保存工作并重启 AE 后，从「窗口」打开面板，确认显示 v1.2.2。旧项目可先在副本上查阅历史，无须迁移记录。若本轮只要求修复，到此停止。
+核对 `filesStatus` 为 `installed` 或 `unchanged`，再按上文执行 `verify` 检查文件和连接。保存工作并重启 AE 后，从「窗口」打开面板，确认显示 v1.3.0。旧项目可先在副本上查阅历史，无须迁移记录。若本轮只要求修复，到此停止。
 
 ## 仅在明确要求卸载时执行
 
@@ -78,6 +92,20 @@ python -B scripts/pen_install.py uninstall --agent codex
 ## English
 
 [English home](../README.en.md) · [Panel and examples](../docs/guide.en.md#pen-desktop) · [Round trip](studio.md#english)
+
+<a id="pen-local-en"></a>
+### Local import and optional MCP
+
+Run `plan`, then `python -B scripts/pen_install.py install --agent codex` from the extracted directory. Substitute your client and use `repair` for upgrades. Omit the Pen download and launch flags. Look for `installed` or `unchanged` in `filesStatus` and `verified` in both `skill` and `panelFile`. The installer’s `verify` also checks the official Pen connection, so the overall status can remain `pending` without it. Save your work, restart AE and test **自由画板 → 选择画板 → 仅本地** with a blank project. Premiere Pro can stay open.
+
+The panel works without the optional local MCP. For agent access, run these PowerShell commands from the extracted folder with Python 3.13. Replace the placeholder with an absolute project folder path. Keep the folder and environment available.
+
+1. Create an isolated environment `python -m venv .venv-pen-local`
+2. Install dependencies `& .\.venv-pen-local\Scripts\python.exe -m pip install -r requirements.txt "mcp==1.30.0"`
+3. Check for an existing registration `codex mcp get pen-local`
+4. Register only if missing `codex mcp add pen-local -- (Resolve-Path .\.venv-pen-local\Scripts\python.exe).Path -I -B -X utf8 (Resolve-Path .\scripts\pen_mcp.py).Path --root "<absolute project path>"`
+
+Reload your client and start with `pen_boards`, `pen_inspect` and `pen_changes`. Use the latest `revision` for `pen_edit_copy`, `ae_import_boards`, `ae_sync_board` and `ae_return_copy`. Edits and return operations write separate copies.
 
 ### Install the Skill and panel together
 
@@ -118,13 +146,13 @@ Only `roundtrip-verified` confirms this test. Exit 2 indicates pending steps or 
 
 ### Update or repair
 
-Before upgrading to v1.2.2, save your work and back up the full project folder, including `work`, `核验`, assets and all Pen branches. Extract the full release to a separate directory. The panel now depends on several source files. Use the same client, Python version and AE selection. Check the targets with `plan`, then run `repair` from the new directory. Review conflicts before consenting to `--replace`. Backups are listed under `backup` in the report. To restore, copy the matching skill and panel files back from those folders. Setup never elevates itself. Update existing Git checkouts with Git after preserving edits.
+Before upgrading to v1.3.0, save your work and back up the full project folder, including `work`, `核验`, assets and all Pen branches. Extract the full release to a separate directory. The panel now depends on several source files. Use the same client, Python version and AE selection. Check the targets with `plan`, then run `repair` from the new directory. Review conflicts before consenting to `--replace`. Backups are listed under `backup` in the report. To restore, copy the matching skill and panel files back from those folders. Setup never elevates itself. Update existing Git checkouts with Git after preserving edits.
 
 ```powershell
 python -B scripts/pen_install.py repair --agent codex
 ```
 
-Check that `filesStatus` is `installed` or `unchanged`. Run `verify` as described above to check files and the connection. Save your work, restart AE and reopen the panel from Window. Confirm it shows v1.2.2. Try reading the history in a copy of an older project. No migration is required. Stop here after a repair.
+Check that `filesStatus` is `installed` or `unchanged`. Run `verify` as described above to check files and the connection. Save your work, restart AE and reopen the panel from Window. Confirm it shows v1.3.0. Try reading the history in a copy of an older project. No migration is required. Stop here after a repair.
 
 ### Remove only on explicit request
 

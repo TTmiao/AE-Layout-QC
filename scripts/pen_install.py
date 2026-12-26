@@ -12,7 +12,7 @@ from datetime import datetime
 import pen_hosts as hosts
 import pen_shortcut
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 NAME = "ae-layout-qc"
 PANEL = "Pen AE Layout QC.jsx"
 RECEIPT = ".ae-layout-qc-install.json"

@@ -1,5 +1,15 @@
 # 版本记录 · Release notes
 
+## v1.3.0 · 本地读取与 MCP / Local import and MCP
+
+- 自由画板默认读取已保存的 .pen 和本地图片。稿件、素材与替代字体设置一致时，可复用已核验的本地记录。无法解析的节点会报错，只有主动选「本次 Pen 实测」才会为本次导入连接 Pen。
+- 支持自动布局、同文件组件与覆盖、主题变量、渐变、裁剪和阴影。部分效果使用局部 PNG，玻璃为近似效果。PR 可以保持打开，插件会区分 AE 主窗口和已验证的 Dynamic Link 后台进程。
+- 可选的 [本地 MCP](install.md#pen-local) 提供 7 个工具，支持读稿、检查变化、另存修改、导入、同步和回传副本。[多画板导入](studio.md#multi-board)
+
+- Free canvas reads saved .pen files and local assets by default. Matching files, assets and font choices can reuse verified local records. Unsupported nodes stop the import. Only an explicit Pen measurement connects to Pen for that import.
+- The importer handles auto layout, same-file component overrides, theme variables, gradients, clipping and shadows. Some effects use local PNG layers. Glass is approximate. Premiere Pro can stay open alongside one desktop AE window.
+- The optional [local MCP](install.md#pen-local-en) adds seven tools for inspection, change detection, copy editing, AE import, sync and return copies. [Import multiple boards](studio.md#multi-board-en)
+
 ## v1.2.2 · 文字细排 / Typography guidance
 
 - 「设计建议」新增中英混排、光学居中和版面灰度，共 19 个主题。试搜「光学居中」，对比固定片头与轮换读数的对齐方法。

@@ -6,37 +6,31 @@
 
 在 Pen 里排版，在 After Effects 里做动效。改稿时按图层身份更新位置与文案，保留可编辑文字和已有动画。交付前，逐行检查字号、间距、裁切和入场节奏。
 
-**v1.2.2 · 文字细排**　标题已经居中，为什么看起来还偏左？在「设计建议」中搜「光学居中」「中英混排」或「版面灰度」，查看判断方法、例外与复核步骤。[查看更新](references/updates.md)
+**v1.3.0 · 本地读取与 MCP**　打开「自由画板 → 选择画板」，保留「仅本地」即可导入已保存的 .pen 文件。插件在本机计算自动布局、展开同文件组件并处理渐变与阴影。PR 可以保持打开。[更新记录](references/updates.md) · [配置本地 MCP](references/install.md#pen-local)
 
-[跟做光谱仪示例](references/workflow.md) · [看 AE 实机演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.2/demo.gif) · [查设计建议](references/knowledge.md)
+[跟做光谱仪示例](references/workflow.md) · [看 AE 实机演示](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.3.0/demo.gif) · [查设计建议](references/knowledge.md)
 
 ## 交给智能体安装
 
-**Windows · v1.2.2**　复制下面整段，发给能在本机执行命令的智能体。它会同时安装 **排版 Skill** 和 **AE 常驻面板**，并检查 Pen 桌面端。
+**Windows · v1.3.0**　将下面这段发给能在本机运行命令的智能体，安装排版 Skill 和 AE 常驻面板。读取本地文件无需启动 Pen。
 
 ```text
-请安装 AE Layout QC 的
-完整 Skill 和 AE 常驻面板。
-下载并解压此仓库最新版正式发布的 ZIP
+请安装 AE Layout QC 的 Skill 和常驻面板。
+下载并单独解压此仓库的正式版 ZIP
 https://github.com/TTmiao/ae-layout-qc
 先读 references/install.md。
-识别当前智能体，准备稳定的 Python 3.10+。
-在解压目录运行以下脚本，依次追加参数
+在解压目录用 Python 3.10+ 运行
 python -B scripts/pen_install.py
-先 plan，再 install，最后 verify。
-每步用 --agent 指定宿主，仅安装时加
---with-pen --launch-pen
-查找 AE 和 ScriptUI Panels，多版本不明再问我。
-复用 Pen，缺失时从官网下载，验签后安装。
-其余组件就绪后，如需登录请提示我在 Pen 操作。
-仅在独立空白 AE 工程中给 verify 加
---smoke-dir 和全新目录，运行双向联测。
-逐项报告 Skill 加载、面板、MCP、文字编辑、
-动效保留与回传。别关闭我的工程或强行覆盖文件。
-如实列出未测项。
+先 plan，再 install，均用 --agent 指定宿主。
+检查 AE 版本、面板文件和 Skill 状态。
+默认仅本地。不要启动或安装 Pen。
+只有我要求官方 Pen 联测时，才按需加
+--with-pen --launch-pen 并执行 verify。
+--smoke-dir 仅用于新目录和独立空工程。
+保留现有工程和冲突文件，报告未测项。
 ```
 
-**已有安装**　把新版解压到单独目录，保存工程，备份原安装。依次运行 `plan`、`repair`、`verify`。遇到文件冲突先对照本机修改。[升级步骤](references/install.md) · [下载 v1.2.2 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.2/ae-layout-qc-v1.2.2.zip) · [操作流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.2/workflow.png)
+**已有安装**　把新版解压到单独目录，保存工程，备份原安装。先检查安装计划，再运行修复，按需验证官方 Pen 连接。遇到文件冲突先对照本机修改。[升级步骤](references/install.md) · [下载 v1.3.0 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.3.0/ae-layout-qc-v1.3.0.zip) · [操作流程图](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.3.0/workflow.png)
 
 保存工程并重启 AE，打开 **Window → Pen AE Layout QC.jsx**。拖动标签停靠，保存工作区。Pen 需要登录时，请在官方客户端完成。多版本选择、权限提示和账号验证可能需要本人操作。
 
@@ -117,7 +111,7 @@ python -B scripts/audit_layout.py examples/manifest.json
 
 在 AE 改文案、文字样式或静态位置后，保存工程，点 **回传到 Pen**。支持的字段会合并到独立的 Pen 副本。双方改动同一字段且结果不同时会停下，保留原稿。点 **对照**，拖动分割线，看原尺寸、差异分布与报告中的取样时刻。用 **版本与审核**（窄面板显示 **版本**）切换工作工程、另建方案或[审核改稿](references/studio.md#版本历史方案分支与修改审核)。采用版本只更新确认稿标记。
 
-[轨道海报练习与双向同步](references/studio.md#轨道海报) · [版本与演示](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.2.2) · [离线流程图](docs/diagrams/studio-zh-cn.html)
+[轨道海报练习与双向同步](references/studio.md#轨道海报) · [版本与演示](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.3.0) · [离线流程图](docs/diagrams/studio-zh-cn.html)
 
 ![Pen 改稿、绑定、AE 复检与静态修改回传](docs/diagrams/studio-zh-cn.svg)
 

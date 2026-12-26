@@ -89,7 +89,7 @@ def desktop(server):
 
     try:
         hello = rpc("initialize", dict(protocolVersion="2025-03-26", capabilities={},
-                                       clientInfo=dict(name="ae-layout-qc", version="1.2.2")))
+                                       clientInfo=dict(name="ae-layout-qc", version="1.3.0")))
         if hello.get("serverInfo", {}).get("name") != "pencil":
             raise RuntimeError("Unexpected MCP server identity")
         rpc("notifications/initialized", {})

@@ -6,39 +6,33 @@
 
 Design in Pen and animate in After Effects. Keep text editable and preserve existing motion as the layout changes. Check type, spacing, clipping and entrance timing before delivery.
 
-**v1.2.2 · Typography**　Does a centered headline still look off? Search Design guidance for `optical`, `mixed` or `density` to review centering, mixed scripts and text density. [Release notes](references/updates.md)
+**v1.3.0 · Local import and MCP**　Choose **自由画板 → 选择画板** and keep **仅本地** (Local only) to import saved .pen files. The panel handles auto layout, same-file components, gradients and shadows while Premiere Pro stays open. [Release notes](references/updates.md) · [Local MCP setup](references/install.md#pen-local-en)
 
-[Build the instrument study](references/workflow.md#english) · [Watch the AE render](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.2/demo.gif) · [Find design guidance](references/knowledge.md)
+[Build the instrument study](references/workflow.md#english) · [Watch the AE render](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.3.0/demo.gif) · [Find design guidance](references/knowledge.md)
 
 ## Install with your agent
 
-**Windows · v1.2.2**　Copy this entire prompt into an agent that can run local commands. It installs both the **layout Skill** and the **dockable AE panel**, then checks Pen Desktop.
+**Windows · v1.3.0**　Give this prompt to an agent that can run local commands. It installs the Skill and dockable panel. Pen Desktop can stay closed for local imports.
 
 ```text
 Install the AE Layout QC Skill and AE panel.
-Extract the latest stable release ZIP from
+Extract the latest stable ZIP separately.
 https://github.com/TTmiao/ae-layout-qc
-Read references/install.md.
-Use a stable Python 3.10+ installation.
-From the extracted folder, run
-python -B scripts/pen_install.py
-with plan, install, then verify in order.
-Use --agent for my client at each step.
-Only for install, add these flags
---with-pen --launch-pen
-Find AE and ScriptUI Panels. Ask me if
-the target is ambiguous. Reuse Pen or
-verify and install its official download.
-Prompt for sign-in after setup if needed.
-Use verify --smoke-dir with a new folder
-and a separate blank AE project only.
-Report Skill loading, the panel, MCP,
-editable text, motion and the return copy.
-Flag untested steps. Never close my work
-or overwrite conflicting files.
+Read references/install.md first.
+Use Python 3.10+ in the extracted directory.
+Run python -B scripts/pen_install.py
+with plan, then install. Pass --agent to both.
+Check AE, the Skill and the panel files.
+Keep local mode. Leave Pen closed.
+Only if I request a Pen integration test,
+use --with-pen --launch-pen as needed
+during install and then run verify.
+Use --smoke-dir only with a new folder
+and a separate blank AE project.
+Keep my projects and edits. List test gaps.
 ```
 
-**Already installed?** Save your projects, back up the installation and extract the new ZIP separately. Run `plan`, `repair` and `verify` in order. Inspect local edits before resolving conflicts. [Upgrade instructions](references/install.md#english) · [Download v1.2.2 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.2/ae-layout-qc-v1.2.2.zip) · [Workflow diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.2.2/workflow.png)
+**Already installed?** Save your projects, back up the installation and extract the new ZIP separately. Run the plan and repair steps. Verify the official Pen connection only if needed. Inspect local edits before resolving conflicts. [Upgrade instructions](references/install.md#english) · [Download v1.3.0 ZIP](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.3.0/ae-layout-qc-v1.3.0.zip) · [Workflow diagram](https://github.com/TTmiao/ae-layout-qc/releases/download/v1.3.0/workflow.png)
 
 Save your work and restart AE. Choose **Window → Pen AE Layout QC.jsx**, dock the tab and save your workspace. Complete any account, permission or version selection prompts yourself.
 
@@ -122,7 +116,7 @@ Move a headline into a new group, replace an image or redraw a title in Pen. **�
 
 Edit copy, text styles or a static position in AE. Save the project and click **回传到 Pen** to merge supported fields into a separate Pen document. Conflicting edits to the same field stop the merge. **对照** compares the last Pen snapshot to the AE frame at the reported sample time with a wipe, an actual-size view and a heatmap. Use **版本与审核** (版本 on a narrow panel) to switch projects, branch or [review changes](references/studio.md#english). Approving a version updates the confirmed snapshot without switching projects.
 
-[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.2.2) · [Offline diagram](docs/diagrams/studio-en.html)
+[Orbit exercise and round trip](references/studio.md#orbit-exercise) · [Download and demo](https://github.com/TTmiao/ae-layout-qc/releases/tag/v1.3.0) · [Offline diagram](docs/diagrams/studio-en.html)
 
 ![Pen revision, layer matching, AE verification and a separate return copy](docs/diagrams/studio-en.svg)
 
